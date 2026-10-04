@@ -3,12 +3,11 @@
 This is the basic structure for the Swift application.
 
 - **Docs/**: Documentation files.
-- **Sources/**: Source code directories.
-  - **MainApp/**: Main application code.
+- C**ontents/**: Assets and resources.
   - **Features/**: Feature modules.
   - **Models/**: Data models.
   - **Utilities/**: Utility functions.
-- **Resources/**: Assets and resources.
+  - Views/: views
 - **Tests/**: Test files.
 
 # Coding standards
