@@ -1,14 +1,27 @@
-# Project Structure
+## 5. Project Structure
 
-This is the basic structure for the Swift application.
-
-- **Docs/**: Documentation files.
-- C**ontents/**: Assets and resources.
-  - **Features/**: Feature modules.
-  - **Models/**: Data models.
-  - **Utilities/**: Utility functions.
-  - Views/: views
-- **Tests/**: Test files.
+```
+SakuraAgent/
+├── Docs/
+│   ├── Architecture/             ← this plan
+│   └── Decisions/                ← package choices, architecture notes
+├── Contents/
+│   ├── Features/
+│   │   ├── ServiceStartup/       ← Ollama and model checks, update check, install console, Homebrew start prompt
+│   │   ├── ModelRouting/         ← router + manual override
+│   │   ├── Language/             ← detection, selector, bilingual title
+│   │   ├── WebsiteHelper/        ← Wix guidance, plan import, page opener
+│   │   ├── GeneralHelper/        ← everyday computer-task guidance
+│   │   ├── FloatingChecklist/    ← always-on-top panel, hover guidance cards
+│   │   ├── WebSearch/            ← search providers, coordinator, result sanitizing
+│   │   └── HomeworkHelper/       ← Socratic guide + answer checker
+│   ├── Models/                   ← data types (modes, routing decisions, plan items)
+│   ├── Utilities/                ← process runner, logging
+│   └── Views/                    ← shared views (mode dropdown, language picker, title)
+├── Resources/                    ← assets, Localizable.xcstrings
+├── Tests/                        ← mirrors Sources/
+└── Scripts/                      ← build, test, package
+```
 
 # Coding standards
 

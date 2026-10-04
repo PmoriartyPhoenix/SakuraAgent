@@ -1,0 +1,17 @@
+# Phase 0: Fixes Needed to Get a Green Build
+
+**Date:** 2026-10-04
+
+The project did not actually build when Phase 0 work started, despite the plan checklist marking "create the project" done. These fixes were required, in order, to reach a real green `build.sh`/`test.sh`/`package.sh`.
+
+**Dangling `MyApp.swift` reference and a stray `Package.swift` compiled as source.** The app target had no valid source: the pbxproj referenced a `MyApp.swift` that no longer existed on disk, and a leftover `Package.swift` (from an earlier, abandoned SPM-package approach to this project) was sitting in the target's Compile Sources, failing with "Unable to resolve module dependency: 'PackageDescription'". Fix: removed `Package.swift`, added a minimal `SakuraAgentApp.swift` + `Contents/Views/ContentView.swift` entry point. **Why it matters:** anyone running `swift build` or expecting a `Package.swift`-driven project will be confused — this is a plain `.xcodeproj` app target; the dependencies are added as Xcode package references, not an SPM manifest.
+
+**Xcode "synced folder" groups bundle everything by default.** This project uses Xcode's file-system-synchronized groups (whole folders auto-included, not per-file `PBXBuildFile` entries). Writing `Docs/*.md`, `Scripts/*.sh`, and `.swiftlint.yml` into the target's folder tree caused them to be copied into `Contents/Resources` in the `.app` bundle, and multiple same-named `README.md` files collided ("Multiple commands produce ... README.md"). Fix: set `EXCLUDED_SOURCE_FILE_NAMES = "*.md *.sh .swiftlint.yml"` on the `SakuraAgent` target so these stay visible in the navigator without being bundled. **How to apply:** any new non-source file type added under the target's folder needs a matching entry in this exclusion list, or it will silently end up in the shipped app bundle.
+
+**`SUPPORTED_PLATFORMS` included iOS/visionOS, which broke `xcodebuild archive`.** The target's default `SUPPORTED_PLATFORMS` was `iphoneos iphonesimulator macosx xros xrsimulator`. `xcodebuild archive` with no explicit destination defaulted to iOS, which has no signing set up here, and failed before ever reaching macOS. Per the plan (§3, scope: macOS 27+ only, iOS/iPadOS out of scope), narrowed `SUPPORTED_PLATFORMS` to `macosx`. `Scripts/package.sh` also now pins `-destination 'generic/platform=macOS'` explicitly as a second line of defense.
+
+**CLI builds need plugin/macro validation skipped.** `SwiftTerm`'s `SwiftTermBuildInfoPlugin` (a build-tool plugin) and ManifoldKit's macro plugin both require one-time interactive trust in Xcode's GUI; from the command line (`xcodebuild`, and therefore CI) they fail outright unless `-skipPackagePluginValidation -skipMacroValidation` are passed. All three scripts (`build.sh`, `test.sh`, `package.sh`) pass both flags.
+
+**Metal Toolchain is a separate downloadable Xcode component.** `SwiftTerm`'s Metal-accelerated renderer failed with "cannot execute tool 'metal' due to missing Metal Toolchain" until `xcodebuild -downloadComponent MetalToolchain` was run once on this machine. This is a per-machine setup step, not a project file — CI runners and other contributors' Macs will need it too if they hit the same error (Xcode normally prompts for this automatically the first time a Metal shader needs compiling).
+
+**How to apply going forward:** run `Scripts/build.sh`, `Scripts/test.sh`, and `Scripts/package.sh` after any Package Dependencies change or new top-level folder, since both plugin-trust and resource-bundling issues only surface at build time, not when adding files.

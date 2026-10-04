@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test-coverage:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build
+        run: ./SakuraAgent/Scripts/build.sh
+
+      - name: Test
+        run: ./SakuraAgent/Scripts/test.sh
+
+      - name: Coverage gate (touched files >= 90%)
+        env:
+          BASE_REF: origin/main
+        run: ./SakuraAgent/Scripts/coverage_gate.sh

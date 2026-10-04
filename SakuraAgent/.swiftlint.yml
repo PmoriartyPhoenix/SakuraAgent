@@ -1,0 +1,21 @@
+# Backs the "descriptive names" coding standard (AGENTS.md): identifiers that
+# are too short to be descriptive get flagged instead of waved through.
+included:
+  - Contents
+
+identifier_name:
+  min_length:
+    warning: 3
+    error: 2
+  excluded:
+    - id
+    - ok
+    - i
+    - j
+    - x
+    - y
+
+type_name:
+  min_length:
+    warning: 3
+    error: 2

@@ -1,6 +1,6 @@
 # SakuraAgent: Bilingual Local-LLM Assistant for macOS (SwiftUI)
 
-**Status:** 🟡 Draft, not started
+**Status:** 🟡 Implementation started
 **Location:** `Docs/Architecture/SakuraAgent-Application-Plan.md`
 **Last updated:** 2026-10-04
 
@@ -88,7 +88,7 @@ SakuraAgent/
 ├── Docs/
 │   ├── Architecture/             ← this plan
 │   └── Decisions/                ← package choices, architecture notes
-├── Sources/
+├── Contents/
 │   ├── Features/
 │   │   ├── ServiceStartup/       ← Ollama and model checks, update check, install console, Homebrew start prompt
 │   │   ├── ModelRouting/         ← router + manual override
@@ -118,16 +118,16 @@ SakuraAgent/
 
 *Goal: a green build, a green (empty) test run, and a packaging script before any feature code.*
 
-- [ ] Create the Xcode project / Swift package `SakuraAgent` with the folder structure above
-- [ ] Confirm the ManifoldKit repository URL and pin a version; add via Swift Package Manager
-- [ ] Verify `ManifoldOllama` capabilities (list models, health check, streaming); record findings in `Docs/Decisions/Package-Choices.md`
-- [ ] Verify `swift-markdown` and the Markdown renderer choice; record decisions
-- [ ] Add `Scripts/build.sh` (build), `Scripts/test.sh` (tests plus coverage report), `Scripts/package.sh` (archive and `.app`/`.dmg`)
-- [ ] Add a coverage gate: fail if touched-file coverage is under 90%
-- [ ] Add CI (GitHub Actions on a macOS runner) running build, test, and coverage
-- [ ] Add SwiftLint (community package) with a naming-length rule to back the descriptive-names standard
-- [ ] Add a README per top-level folder describing its purpose
-- [ ] Decide sandbox and entitlements (non-sandboxed for `brew` access); document the decision
+- [x] Create the Xcode project / Swift package `SakuraAgent` with the folder structure above
+- [x] Confirm the ManifoldKit repository URL and pin a version; add via Swift Package Manager
+- [x] Verify `ManifoldOllama` capabilities (list models, health check, streaming); record findings in `Docs/Decisions/Package-Choices.md`
+- [x] Verify `swift-markdown` and the Markdown renderer choice; record decisions
+- [x] Add `Scripts/build.sh` (build), `Scripts/test.sh` (tests plus coverage report), `Scripts/package.sh` (archive and `.app`/`.dmg`)
+- [x] Add a coverage gate: fail if touched-file coverage is under 90%
+- [x] Add CI (GitHub Actions on a macOS runner) running build, test, and coverage
+- [ ] Add SwiftLint (community package) with a naming-length rule to back the descriptive-names standard — `.swiftlint.yml` and `Scripts/lint.sh` are in place; the SwiftLint binary/package itself still needs to be added (user adds packages via Xcode UI)
+- [x] Add a README per top-level folder describing its purpose
+- [x] Decide sandbox and entitlements (non-sandboxed for `brew` access); document the decision
 
 **Exit criteria:** `build.sh`, `test.sh`, and `package.sh` all succeed on a clean checkout.
 
@@ -135,6 +135,8 @@ SakuraAgent/
 
 *Goal: at launch, make sure Ollama is installed, running, and up to date, and that the models the app needs are present; offer to fix whatever is missing.*
 
+- [ ] `SplashScreenView`: shown at launch while startup checks run (every launch, not only when something needs fixing). Cherry blossom icon paired with an agent "sparkle" indicator. **Artwork decision:** default to the native Unicode cherry blossom emoji (🌸, U+1F338) rendered via `Text`, paired with the SF Symbol `sparkles` — zero extra dependencies, no licensing question, already correct on every Mac. No Swift-native "FontAwesome" equivalent carries a cherry blossom glyph (FontAwesome is UI icons, not nature/emoji icons), so if the native emoji's style doesn't fit later, the fallback is importing a cherry blossom SVG from an open-source emoji set as a vector image into `Assets.xcassets` (no package needed): **OpenMoji** (CC BY-SA 4.0, `github.com/hfg-gmuend/openmoji`) or **Noto Emoji** (Apache 2.0, `github.com/googlefonts/noto-emoji`)
+- [ ] Splash screen shows the same live startup checklist as the install console below (shared `InstallStepChecklist` model: Homebrew found, Ollama running, required models present), so the steps are visible on every launch, not just when the install console opens to fix something
 - [ ] `OllamaServiceHealthChecker`: HTTP check against `http://localhost:11434`, with timeout
 - [ ] `HomebrewServiceLauncher`: runs `brew services start ollama` via an injectable `ProcessRunner` protocol (so tests never touch the real system)
 - [ ] Locate `brew` (`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`); handle "Homebrew not installed"
@@ -354,3 +356,4 @@ The app talks to a `WebSearchProvider` protocol, so the provider can be swapped 
 | 2026-10-04 | Memory plan for the 24 GB M5 Pro target: router and one answer model stay resident |
 | 2026-10-04 | Router set to `qwen3:8b` (optional `qwen3:4b` trial), default model roles from the installed list, explicit context settings, and a router evaluation gate |
 | 2026-10-04 | Added floating checklist window with hover guidance (new Phase 5); renumbered later phases; updated objectives, dependencies, structure, risks, and QA |
+| 2026-10-04 | Executed most of Phase 0: fixed a broken build (dangling file reference, stray `Package.swift` compiled as source), confirmed ManifoldKit/ManifoldOllama/swift-markdown decisions, added `Scripts/*.sh`, CI workflow, coverage gate, sandbox decision, and per-folder READMEs; see `Docs/Decisions/Phase0-Build-Fixes.md`. SwiftLint package addition still open. |

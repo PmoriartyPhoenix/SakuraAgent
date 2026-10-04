@@ -6,8 +6,27 @@
 	objectVersion = 90;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		F90EAF363072B82800F98275 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF353072B82800F98275 /* MarkdownUI */; };
+		F90EAF393072B84300F98275 /* Markdown in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF383072B84300F98275 /* Markdown */; };
+		F90EAF3C3072B85900F98275 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF3B3072B85900F98275 /* KeyboardShortcuts */; };
+		F90EAF3F3072B8A900F98275 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF3E3072B8A900F98275 /* KeychainAccess */; };
+		F90EAF423072B8CA00F98275 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF413072B8CA00F98275 /* SwiftTerm */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F90EAF4F3072B9FA00F98275 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000100000000;
+			remoteInfo = SakuraAgent;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		000000000000000000000120 /* SakuraAgent.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SakuraAgent.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F90EAF4B3072B9FA00F98275 /* SakuraAgentTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SakuraAgentTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +35,25 @@
 			path = SakuraAgent;
 			sourceTree = "<group>";
 		};
+		F90EAF4C3072B9FA00F98275 /* SakuraAgentTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SakuraAgentTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		000000000000000130000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				F90EAF3F3072B8A900F98275 /* KeychainAccess in Frameworks */,
+				F90EAF423072B8CA00F98275 /* SwiftTerm in Frameworks */,
+				F90EAF363072B82800F98275 /* MarkdownUI in Frameworks */,
+				F90EAF393072B84300F98275 /* Markdown in Frameworks */,
+				F90EAF3C3072B85900F98275 /* KeyboardShortcuts in Frameworks */,
+			);
+		};
+		F90EAF483072B9FA00F98275 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
 			);
@@ -31,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000010 /* SakuraAgent */,
+				F90EAF4C3072B9FA00F98275 /* SakuraAgentTests */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -39,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000120 /* SakuraAgent.app */,
+				F90EAF4B3072B9FA00F98275 /* SakuraAgentTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -60,9 +96,37 @@
 				000000000000000000000010 /* SakuraAgent */,
 			);
 			name = SakuraAgent;
+			packageProductDependencies = (
+				F90EAF353072B82800F98275 /* MarkdownUI */,
+				F90EAF383072B84300F98275 /* Markdown */,
+				F90EAF3B3072B85900F98275 /* KeyboardShortcuts */,
+				F90EAF3E3072B8A900F98275 /* KeychainAccess */,
+				F90EAF413072B8CA00F98275 /* SwiftTerm */,
+			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* SakuraAgent.app */;
 			productType = "com.apple.product-type.application";
+		};
+		F90EAF4A3072B9FA00F98275 /* SakuraAgentTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F90EAF513072B9FA00F98275 /* Build configuration list for PBXNativeTarget "SakuraAgentTests" */;
+			buildPhases = (
+				F90EAF473072B9FA00F98275 /* Sources */,
+				F90EAF483072B9FA00F98275 /* Frameworks */,
+				F90EAF493072B9FA00F98275 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F90EAF503072B9FA00F98275 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F90EAF4C3072B9FA00F98275 /* SakuraAgentTests */,
+			);
+			name = SakuraAgentTests;
+			productName = SakuraAgentTests;
+			productReference = F90EAF4B3072B9FA00F98275 /* SakuraAgentTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -71,11 +135,15 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 2630;
+				LastSwiftUpdateCheck = 2700;
 				LastUpgradeCheck = 2700;
 				TargetAttributes = {
 					000000000000000100000000 = {
 						CreatedOnToolsVersion = 26.3;
+					};
+					F90EAF4A3072B9FA00F98275 = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = 000000000000000100000000;
 					};
 				};
 			};
@@ -88,18 +156,32 @@
 			);
 			mainGroup = 000000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */,
+				F90EAF343072B82800F98275 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */,
+				F90EAF373072B84300F98275 /* XCRemoteSwiftPackageReference "swift-markdown" */,
+				F90EAF3A3072B85900F98275 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				F90EAF3D3072B8A900F98275 /* XCRemoteSwiftPackageReference "KeychainAccess" */,
+				F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
+			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				000000000000000100000000 /* SakuraAgent */,
+				F90EAF4A3072B9FA00F98275 /* SakuraAgentTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		000000000000000140000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		F90EAF493072B9FA00F98275 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -112,7 +194,20 @@
 			files = (
 			);
 		};
+		F90EAF473072B9FA00F98275 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F90EAF503072B9FA00F98275 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 000000000000000100000000 /* SakuraAgent */;
+			targetProxy = F90EAF4F3072B9FA00F98275 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		000000000000000011000000 /* Debug configuration for PBXProject "SakuraAgent" */ = {
@@ -252,9 +347,14 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"*.md",
+					"*.sh",
+					.swiftlint.yml,
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SakuraAgent;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -275,7 +375,7 @@
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -290,9 +390,14 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_APP_SANDBOX = YES;
+				ENABLE_APP_SANDBOX = NO;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"*.md",
+					"*.sh",
+					.swiftlint.yml,
+				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = SakuraAgent;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -313,13 +418,53 @@
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
+			};
+			name = Release;
+		};
+		F90EAF523072B9FA00F98275 /* Debug configuration for PBXNativeTarget "SakuraAgentTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = devplaceholder.VQWKTMVI.SakuraAgent.SakuraAgentTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SakuraAgent.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SakuraAgent";
+			};
+			name = Debug;
+		};
+		F90EAF533072B9FA00F98275 /* Release configuration for PBXNativeTarget "SakuraAgentTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = devplaceholder.VQWKTMVI.SakuraAgent.SakuraAgentTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SakuraAgent.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SakuraAgent";
 			};
 			name = Release;
 		};
@@ -342,7 +487,94 @@
 			);
 			defaultConfigurationName = Release;
 		};
+		F90EAF513072B9FA00F98275 /* Build configuration list for PBXNativeTarget "SakuraAgentTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F90EAF523072B9FA00F98275 /* Debug configuration for PBXNativeTarget "SakuraAgentTests" */,
+				F90EAF533072B9FA00F98275 /* Release configuration for PBXNativeTarget "SakuraAgentTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ManifoldKit/ManifoldKit.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.79.0;
+			};
+		};
+		F90EAF343072B82800F98275 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/gonzalezreal/swift-markdown-ui.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.4.1;
+			};
+		};
+		F90EAF373072B84300F98275 /* XCRemoteSwiftPackageReference "swift-markdown" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-markdown.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.9.0;
+			};
+		};
+		F90EAF3A3072B85900F98275 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.0;
+			};
+		};
+		F90EAF3D3072B8A900F98275 /* XCRemoteSwiftPackageReference "KeychainAccess" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kishikawakatsumi/KeychainAccess.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 4.2.2;
+			};
+		};
+		F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/migueldeicaza/SwiftTerm.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F90EAF353072B82800F98275 /* MarkdownUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF343072B82800F98275 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;
+			productName = MarkdownUI;
+		};
+		F90EAF383072B84300F98275 /* Markdown */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF373072B84300F98275 /* XCRemoteSwiftPackageReference "swift-markdown" */;
+			productName = Markdown;
+		};
+		F90EAF3B3072B85900F98275 /* KeyboardShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF3A3072B85900F98275 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
+		};
+		F90EAF3E3072B8A900F98275 /* KeychainAccess */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF3D3072B8A900F98275 /* XCRemoteSwiftPackageReference "KeychainAccess" */;
+			productName = KeychainAccess;
+		};
+		F90EAF413072B8CA00F98275 /* SwiftTerm */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */;
+			productName = SwiftTerm;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 000000000000000000000000 /* Project object */;
 }
