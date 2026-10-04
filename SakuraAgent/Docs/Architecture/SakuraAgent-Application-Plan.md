@@ -126,7 +126,7 @@ SakuraAgent/
 - [x] Add a coverage gate: fail if touched-file coverage is under 90%
 - [x] Add CI (GitHub Actions on a macOS runner) running build, test, and coverage
 - [ ] Add SwiftLint (community package) with a naming-length rule to back the descriptive-names standard — `.swiftlint.yml` and `Scripts/lint.sh` are in place; the SwiftLint binary/package itself still needs to be added (user adds packages via Xcode UI)
-- [x] Add a README per top-level folder describing its purpose
+- [x] Document each top-level folder's purpose — consolidated into the root `README.md` (one section per folder) rather than a separate `README.md` per folder, per author preference
 - [x] Decide sandbox and entitlements (non-sandboxed for `brew` access); document the decision
 
 **Exit criteria:** `build.sh`, `test.sh`, and `package.sh` all succeed on a clean checkout.
