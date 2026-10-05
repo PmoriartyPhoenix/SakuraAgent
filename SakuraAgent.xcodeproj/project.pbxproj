@@ -12,6 +12,37 @@
 		F90EAF3C3072B85900F98275 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF3B3072B85900F98275 /* KeyboardShortcuts */; };
 		F90EAF3F3072B8A900F98275 /* KeychainAccess in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF3E3072B8A900F98275 /* KeychainAccess */; };
 		F90EAF423072B8CA00F98275 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF413072B8CA00F98275 /* SwiftTerm */; };
+		F90EAFA23073585B00F98275 /* fuzz-chat in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFA13073585B00F98275 /* fuzz-chat */; };
+		F90EAFA43073585B00F98275 /* manifold-tools in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFA33073585B00F98275 /* manifold-tools */; };
+		F90EAFA63073585B00F98275 /* ManifoldAgentInstructions in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFA53073585B00F98275 /* ManifoldAgentInstructions */; };
+		F90EAFA83073585B00F98275 /* ManifoldAppEval in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFA73073585B00F98275 /* ManifoldAppEval */; };
+		F90EAFAA3073585B00F98275 /* ManifoldAppIntents in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFA93073585B00F98275 /* ManifoldAppIntents */; };
+		F90EAFAE3073585B00F98275 /* ManifoldCloudCore in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFAD3073585B00F98275 /* ManifoldCloudCore */; };
+		F90EAFB03073585B00F98275 /* ManifoldCloudSaaS in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFAF3073585B00F98275 /* ManifoldCloudSaaS */; };
+		F90EAFB23073585B00F98275 /* ManifoldContract in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFB13073585B00F98275 /* ManifoldContract */; };
+		F90EAFB43073585B00F98275 /* ManifoldFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFB33073585B00F98275 /* ManifoldFoundation */; };
+		F90EAFB63073585B00F98275 /* ManifoldFuzz in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFB53073585B00F98275 /* ManifoldFuzz */; };
+		F90EAFB83073585B00F98275 /* ManifoldHardware in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFB73073585B00F98275 /* ManifoldHardware */; };
+		F90EAFBA3073585B00F98275 /* ManifoldHuggingFace in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFB93073585B00F98275 /* ManifoldHuggingFace */; };
+		F90EAFBC3073585B00F98275 /* ManifoldInference in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFBB3073585B00F98275 /* ManifoldInference */; };
+		F90EAFBE3073585B00F98275 /* ManifoldKit in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFBD3073585B00F98275 /* ManifoldKit */; };
+		F90EAFC03073585B00F98275 /* ManifoldMCP in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFBF3073585B00F98275 /* ManifoldMCP */; };
+		F90EAFC23073585B00F98275 /* ManifoldMCPHost in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFC13073585B00F98275 /* ManifoldMCPHost */; };
+		F90EAFC43073585B00F98275 /* ManifoldModelCatalog in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFC33073585B00F98275 /* ManifoldModelCatalog */; };
+		F90EAFC63073585B00F98275 /* ManifoldNetworking in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFC53073585B00F98275 /* ManifoldNetworking */; };
+		F90EAFC83073585B00F98275 /* ManifoldOllama in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFC73073585B00F98275 /* ManifoldOllama */; };
+		F90EAFCA3073585B00F98275 /* ManifoldPersistenceSwiftData in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFC93073585B00F98275 /* ManifoldPersistenceSwiftData */; };
+		F90EAFCC3073585B00F98275 /* ManifoldPersistenceTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFCB3073585B00F98275 /* ManifoldPersistenceTestSupport */; };
+		F90EAFCE3073585B00F98275 /* ManifoldRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFCD3073585B00F98275 /* ManifoldRuntime */; };
+		F90EAFD03073585B00F98275 /* ManifoldSecrets in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFCF3073585B00F98275 /* ManifoldSecrets */; };
+		F90EAFD23073585B00F98275 /* ManifoldServer in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFD13073585B00F98275 /* ManifoldServer */; };
+		F90EAFD43073585B00F98275 /* ManifoldServerKit in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFD33073585B00F98275 /* ManifoldServerKit */; };
+		F90EAFD63073585B00F98275 /* ManifoldTelemetryOTLP in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFD53073585B00F98275 /* ManifoldTelemetryOTLP */; };
+		F90EAFD83073585B00F98275 /* ManifoldTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFD73073585B00F98275 /* ManifoldTestSupport */; };
+		F90EAFDA3073585B00F98275 /* ManifoldTools in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFD93073585B00F98275 /* ManifoldTools */; };
+		F90EAFDC3073585B00F98275 /* ManifoldUI in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFDB3073585B00F98275 /* ManifoldUI */; };
+		F90EAFDE3073585B00F98275 /* ManifoldUIModelManagement in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFDD3073585B00F98275 /* ManifoldUIModelManagement */; };
+		F90EAFE03073585B00F98275 /* ManifoldVoice in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFDF3073585B00F98275 /* ManifoldVoice */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -46,11 +77,42 @@
 		000000000000000130000000 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				F90EAFBC3073585B00F98275 /* ManifoldInference in Frameworks */,
+				F90EAFD03073585B00F98275 /* ManifoldSecrets in Frameworks */,
+				F90EAFDA3073585B00F98275 /* ManifoldTools in Frameworks */,
+				F90EAFAA3073585B00F98275 /* ManifoldAppIntents in Frameworks */,
 				F90EAF3F3072B8A900F98275 /* KeychainAccess in Frameworks */,
 				F90EAF423072B8CA00F98275 /* SwiftTerm in Frameworks */,
+				F90EAFC63073585B00F98275 /* ManifoldNetworking in Frameworks */,
+				F90EAFDE3073585B00F98275 /* ManifoldUIModelManagement in Frameworks */,
 				F90EAF363072B82800F98275 /* MarkdownUI in Frameworks */,
+				F90EAFBE3073585B00F98275 /* ManifoldKit in Frameworks */,
 				F90EAF393072B84300F98275 /* Markdown in Frameworks */,
+				F90EAFB63073585B00F98275 /* ManifoldFuzz in Frameworks */,
+				F90EAFC23073585B00F98275 /* ManifoldMCPHost in Frameworks */,
+				F90EAFC03073585B00F98275 /* ManifoldMCP in Frameworks */,
+				F90EAFB43073585B00F98275 /* ManifoldFoundation in Frameworks */,
+				F90EAFE03073585B00F98275 /* ManifoldVoice in Frameworks */,
 				F90EAF3C3072B85900F98275 /* KeyboardShortcuts in Frameworks */,
+				F90EAFA43073585B00F98275 /* manifold-tools in Frameworks */,
+				F90EAFC43073585B00F98275 /* ManifoldModelCatalog in Frameworks */,
+				F90EAFB83073585B00F98275 /* ManifoldHardware in Frameworks */,
+				F90EAFDC3073585B00F98275 /* ManifoldUI in Frameworks */,
+				F90EAFCE3073585B00F98275 /* ManifoldRuntime in Frameworks */,
+				F90EAFD83073585B00F98275 /* ManifoldTestSupport in Frameworks */,
+				F90EAFCC3073585B00F98275 /* ManifoldPersistenceTestSupport in Frameworks */,
+				F90EAFA83073585B00F98275 /* ManifoldAppEval in Frameworks */,
+				F90EAFA23073585B00F98275 /* fuzz-chat in Frameworks */,
+				F90EAFBA3073585B00F98275 /* ManifoldHuggingFace in Frameworks */,
+				F90EAFD43073585B00F98275 /* ManifoldServerKit in Frameworks */,
+				F90EAFB23073585B00F98275 /* ManifoldContract in Frameworks */,
+				F90EAFD63073585B00F98275 /* ManifoldTelemetryOTLP in Frameworks */,
+				F90EAFB03073585B00F98275 /* ManifoldCloudSaaS in Frameworks */,
+				F90EAFA63073585B00F98275 /* ManifoldAgentInstructions in Frameworks */,
+				F90EAFAE3073585B00F98275 /* ManifoldCloudCore in Frameworks */,
+				F90EAFCA3073585B00F98275 /* ManifoldPersistenceSwiftData in Frameworks */,
+				F90EAFC83073585B00F98275 /* ManifoldOllama in Frameworks */,
+				F90EAFD23073585B00F98275 /* ManifoldServer in Frameworks */,
 			);
 		};
 		F90EAF483072B9FA00F98275 /* Frameworks */ = {
@@ -66,6 +128,7 @@
 			children = (
 				000000000000000000000010 /* SakuraAgent */,
 				F90EAF4C3072B9FA00F98275 /* SakuraAgentTests */,
+				F90EAFA03073585B00F98275 /* Frameworks */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -77,6 +140,13 @@
 				F90EAF4B3072B9FA00F98275 /* SakuraAgentTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		F90EAFA03073585B00F98275 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -102,6 +172,37 @@
 				F90EAF3B3072B85900F98275 /* KeyboardShortcuts */,
 				F90EAF3E3072B8A900F98275 /* KeychainAccess */,
 				F90EAF413072B8CA00F98275 /* SwiftTerm */,
+				F90EAFA13073585B00F98275 /* fuzz-chat */,
+				F90EAFA33073585B00F98275 /* manifold-tools */,
+				F90EAFA53073585B00F98275 /* ManifoldAgentInstructions */,
+				F90EAFA73073585B00F98275 /* ManifoldAppEval */,
+				F90EAFA93073585B00F98275 /* ManifoldAppIntents */,
+				F90EAFAD3073585B00F98275 /* ManifoldCloudCore */,
+				F90EAFAF3073585B00F98275 /* ManifoldCloudSaaS */,
+				F90EAFB13073585B00F98275 /* ManifoldContract */,
+				F90EAFB33073585B00F98275 /* ManifoldFoundation */,
+				F90EAFB53073585B00F98275 /* ManifoldFuzz */,
+				F90EAFB73073585B00F98275 /* ManifoldHardware */,
+				F90EAFB93073585B00F98275 /* ManifoldHuggingFace */,
+				F90EAFBB3073585B00F98275 /* ManifoldInference */,
+				F90EAFBD3073585B00F98275 /* ManifoldKit */,
+				F90EAFBF3073585B00F98275 /* ManifoldMCP */,
+				F90EAFC13073585B00F98275 /* ManifoldMCPHost */,
+				F90EAFC33073585B00F98275 /* ManifoldModelCatalog */,
+				F90EAFC53073585B00F98275 /* ManifoldNetworking */,
+				F90EAFC73073585B00F98275 /* ManifoldOllama */,
+				F90EAFC93073585B00F98275 /* ManifoldPersistenceSwiftData */,
+				F90EAFCB3073585B00F98275 /* ManifoldPersistenceTestSupport */,
+				F90EAFCD3073585B00F98275 /* ManifoldRuntime */,
+				F90EAFCF3073585B00F98275 /* ManifoldSecrets */,
+				F90EAFD13073585B00F98275 /* ManifoldServer */,
+				F90EAFD33073585B00F98275 /* ManifoldServerKit */,
+				F90EAFD53073585B00F98275 /* ManifoldTelemetryOTLP */,
+				F90EAFD73073585B00F98275 /* ManifoldTestSupport */,
+				F90EAFD93073585B00F98275 /* ManifoldTools */,
+				F90EAFDB3073585B00F98275 /* ManifoldUI */,
+				F90EAFDD3073585B00F98275 /* ManifoldUIModelManagement */,
+				F90EAFDF3073585B00F98275 /* ManifoldVoice */,
 			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* SakuraAgent.app */;
@@ -573,6 +674,161 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */;
 			productName = SwiftTerm;
+		};
+		F90EAFA13073585B00F98275 /* fuzz-chat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = "fuzz-chat";
+		};
+		F90EAFA33073585B00F98275 /* manifold-tools */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = "manifold-tools";
+		};
+		F90EAFA53073585B00F98275 /* ManifoldAgentInstructions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldAgentInstructions;
+		};
+		F90EAFA73073585B00F98275 /* ManifoldAppEval */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldAppEval;
+		};
+		F90EAFA93073585B00F98275 /* ManifoldAppIntents */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldAppIntents;
+		};
+		F90EAFAD3073585B00F98275 /* ManifoldCloudCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldCloudCore;
+		};
+		F90EAFAF3073585B00F98275 /* ManifoldCloudSaaS */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldCloudSaaS;
+		};
+		F90EAFB13073585B00F98275 /* ManifoldContract */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldContract;
+		};
+		F90EAFB33073585B00F98275 /* ManifoldFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldFoundation;
+		};
+		F90EAFB53073585B00F98275 /* ManifoldFuzz */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldFuzz;
+		};
+		F90EAFB73073585B00F98275 /* ManifoldHardware */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldHardware;
+		};
+		F90EAFB93073585B00F98275 /* ManifoldHuggingFace */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldHuggingFace;
+		};
+		F90EAFBB3073585B00F98275 /* ManifoldInference */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldInference;
+		};
+		F90EAFBD3073585B00F98275 /* ManifoldKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldKit;
+		};
+		F90EAFBF3073585B00F98275 /* ManifoldMCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldMCP;
+		};
+		F90EAFC13073585B00F98275 /* ManifoldMCPHost */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldMCPHost;
+		};
+		F90EAFC33073585B00F98275 /* ManifoldModelCatalog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldModelCatalog;
+		};
+		F90EAFC53073585B00F98275 /* ManifoldNetworking */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldNetworking;
+		};
+		F90EAFC73073585B00F98275 /* ManifoldOllama */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldOllama;
+		};
+		F90EAFC93073585B00F98275 /* ManifoldPersistenceSwiftData */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldPersistenceSwiftData;
+		};
+		F90EAFCB3073585B00F98275 /* ManifoldPersistenceTestSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldPersistenceTestSupport;
+		};
+		F90EAFCD3073585B00F98275 /* ManifoldRuntime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldRuntime;
+		};
+		F90EAFCF3073585B00F98275 /* ManifoldSecrets */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldSecrets;
+		};
+		F90EAFD13073585B00F98275 /* ManifoldServer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldServer;
+		};
+		F90EAFD33073585B00F98275 /* ManifoldServerKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldServerKit;
+		};
+		F90EAFD53073585B00F98275 /* ManifoldTelemetryOTLP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldTelemetryOTLP;
+		};
+		F90EAFD73073585B00F98275 /* ManifoldTestSupport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldTestSupport;
+		};
+		F90EAFD93073585B00F98275 /* ManifoldTools */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldTools;
+		};
+		F90EAFDB3073585B00F98275 /* ManifoldUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldUI;
+		};
+		F90EAFDD3073585B00F98275 /* ManifoldUIModelManagement */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldUIModelManagement;
+		};
+		F90EAFDF3073585B00F98275 /* ManifoldVoice */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
+			productName = ManifoldVoice;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

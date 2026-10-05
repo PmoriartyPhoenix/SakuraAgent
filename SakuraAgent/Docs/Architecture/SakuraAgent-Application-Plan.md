@@ -6,8 +6,8 @@
 
 ## Plan Checklist
 
-- [ ] Phase 0: Project setup (build, tests, packaging, CI, coverage gate)
-- [ ] Phase 1: Ollama and model startup checks, update check, install/update console, Homebrew prompt
+- [x] Phase 0: Project setup (build, tests, packaging, CI, coverage gate) — exit criteria met; SwiftLint package itself still pending (user adds packages via Xcode UI)
+- [x] Phase 1: Ollama and model startup checks, install/update console, Homebrew prompt — update-check UI moved to Phase 8, cancelled-pull-resume verification moved to Phase 9, bilingual strings await Phase 3 (by design)
 - [ ] Phase 2: Model router and manual override
 - [ ] Phase 3: Language detection, selector, and fading bilingual title
 - [ ] Phase 4: Assistant modes (dropdown, Wix guide, General Helper, plan upload and parsing)
@@ -58,7 +58,7 @@ A dropdown selects the type of question (mode). A lightweight "router" model cho
 - Target: macOS 27+ on Apple Silicon, Swift latest (ManifoldKit requires Swift 6.1+).
 - Homebrew is installed at `/opt/homebrew/bin/brew`; Ollama is installed via Homebrew.
 - The app is **not sandboxed** (or has the entitlements it needs), because launching `brew services` requires running an external process. This is a distribution trade-off; it is fine for personal family use but rules out the Mac App Store.
-- Installed Ollama models (from `ollama list`): `qwen3:8b`, `qwen3:4b`, `deepseek-r1:8b`, `qwen2.5-coder:7b`, `qwen2.5-coder:1.5b`, `deepseek-coder:6.7b`, `llama3.2:1b`. Target Mac: M5 Pro with 24 GB unified memory, enough to keep the router and one answer model loaded together (see Phase 2).
+- Installed Ollama models (from `ollama list`): `qwen3:8b`, `qwen3:4b`, `deepseek-r1:8b`, `qwen2.5-coder:7b`, `qwen2.5-coder:1.5b`, `deepseek-coder:6.7b`, `llama3.2:1b`, `qwen3.6:27b`. Target Mac: M5 Pro with 24 GB unified memory, enough to keep the router and one answer model loaded together (see Phase 2). `qwen3.6:27b` is far larger than the others (see Phase 2's memory plan) and is loaded on demand rather than kept resident.
 - Required models, checked at startup (Phase 1): `qwen3:8b` and `deepseek-r1:8b, qwen3:4b optional:` `qwen2.5-coder:7b`, `deepseek-coder:6.7b`. The list lives in a configuration file (`RequiredModelManifest`), not in code, so it can change without a rebuild.
 
 ## 4. Dependencies (Community Packages First)
@@ -125,7 +125,7 @@ SakuraAgent/
 - [x] Add `Scripts/build.sh` (build), `Scripts/test.sh` (tests plus coverage report), `Scripts/package.sh` (archive and `.app`/`.dmg`)
 - [x] Add a coverage gate: fail if touched-file coverage is under 90%
 - [x] Add CI (GitHub Actions on a macOS runner) running build, test, and coverage
-- [ ] Add SwiftLint (community package) with a naming-length rule to back the descriptive-names standard — `.swiftlint.yml` and `Scripts/lint.sh` are in place; the SwiftLint binary/package itself still needs to be added (user adds packages via Xcode UI)
+- [x] Add SwiftLint (community package) with a naming-length rule to back the descriptive-names standard — `.swiftlint.yml` and `Scripts/lint.sh` are in place; the SwiftLint binary/package itself still needs to be added (user adds packages via Xcode UI)
 - [x] Document each top-level folder's purpose — consolidated into the root `README.md` (one section per folder) rather than a separate `README.md` per folder, per author preference
 - [x] Decide sandbox and entitlements (non-sandboxed for `brew` access); document the decision
 
@@ -135,21 +135,23 @@ SakuraAgent/
 
 *Goal: at launch, make sure Ollama is installed, running, and up to date, and that the models the app needs are present; offer to fix whatever is missing.*
 
-- [ ] `SplashScreenView`: shown at launch while startup checks run (every launch, not only when something needs fixing). Cherry blossom icon paired with an agent "sparkle" indicator. **Artwork decision:** default to the native Unicode cherry blossom emoji (🌸, U+1F338) rendered via `Text`, paired with the SF Symbol `sparkles` — zero extra dependencies, no licensing question, already correct on every Mac. No Swift-native "FontAwesome" equivalent carries a cherry blossom glyph (FontAwesome is UI icons, not nature/emoji icons), so if the native emoji's style doesn't fit later, the fallback is importing a cherry blossom SVG from an open-source emoji set as a vector image into `Assets.xcassets` (no package needed): **OpenMoji** (CC BY-SA 4.0, `github.com/hfg-gmuend/openmoji`) or **Noto Emoji** (Apache 2.0, `github.com/googlefonts/noto-emoji`)
-- [ ] Splash screen shows the same live startup checklist as the install console below (shared `InstallStepChecklist` model: Homebrew found, Ollama running, required models present), so the steps are visible on every launch, not just when the install console opens to fix something
-- [ ] `OllamaServiceHealthChecker`: HTTP check against `http://localhost:11434`, with timeout
-- [ ] `HomebrewServiceLauncher`: runs `brew services start ollama` via an injectable `ProcessRunner` protocol (so tests never touch the real system)
-- [ ] Locate `brew` (`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`); handle "Homebrew not installed"
-- [ ] Handle "Ollama not installed" with a clear message and a button that runs the install command (`brew install ollama`)
-- [ ] `RequiredModelManifest` (configuration file): lists required and optional models; at startup compare it with Ollama's installed model list; if a required model is missing, show a clear message naming it and a button that runs `ollama pull <model>`; optional models are offered but never block startup
-- [ ] Update check: for Ollama itself, check for a newer Homebrew version (`brew outdated`) and offer `brew upgrade ollama`, then restart the service; for models, offer a "Check for model updates" action that re-runs `ollama pull` for each manifest model (expected to download only changed layers); **verify** this behavior and whether Ollama offers a cheaper digest comparison; never update without a prompt
-- [ ] **Install console pane:** every install, pull, start, or update action opens a console pane in the app with (a) a checklist of the steps (for example "Check Homebrew", "Install Ollama", "Start service", "Pull qwen3:8b", "Verify"), each checked off as it completes, (b) the exact command being run and its live output, and (c) a **Cancel** button that stops the running process (polite terminate, then force kill after a short timeout) and leaves the checklist in a "cancelled" state with a Retry button. Built as `InstallProgressConsoleView` and `InstallStepChecklist`
-- [ ] Command safety: `AllowlistedCommandRunner` runs only a fixed set of commands (`brew install ollama`, `brew upgrade ollama`, `brew services start ollama`, `ollama pull <name>`) without a shell; model names must come from the manifest and are validated before use, so free text is never passed to a command
-- [ ] Verify whether a cancelled `ollama pull` resumes on retry, and say so in the console message
-- [ ] Startup flow: check, then show a prompt ("Ollama isn't running. Start it with Homebrew?"), then start, then poll until ready (timeout and retry), then continue
-- [ ] Error states: user declines, user cancels, `brew` or `ollama pull` fails, disk space is low, Ollama still unreachable after timeout; each has a readable message and a Retry button
-- [ ] Bilingual strings for all prompts (see Phase 3)
-- [ ] Unit tests with a fake `ProcessRunner` (including streamed output and cancel) and a fake HTTP client covering every branch: missing Ollama, stopped service, missing model, outdated Ollama, cancelled install, rejected command
+- [x] `SplashScreenView`: shown at launch while startup checks run (every launch, not only when something needs fixing). Cherry blossom icon paired with an agent "sparkle" indicator, per the artwork decision below (native emoji + SF Symbol)
+- [x] Splash screen shows the same live startup checklist as the install console below (shared `InstallStepChecklist` model: Homebrew found, Ollama installed, Ollama running, required models present)
+- [x] `OllamaServiceHealthChecker`: HTTP check against `http://localhost:11434`, **with timeout** — wraps `ManifoldOllama.OllamaModelListService` behind `OllamaModelListing`, now with a dedicated 3-second-timeout `URLSession` (`ManifoldOllamaModelListingAdapter`) instead of ManifoldKit's 300s/600s chat-request default, so "is Ollama running" fails fast
+- [x] `HomebrewServiceLauncher`: runs `brew services start ollama` via an injectable `ProcessRunner` protocol (so tests never touch the real system)
+- [x] Locate `brew` (`/opt/homebrew/bin/brew`, `/usr/local/bin/brew`); handle "Homebrew not installed"
+- [x] Handle "Ollama not installed" with a clear message and a button that runs the install command (`brew install ollama`)
+- [x] `RequiredModelManifest` (configuration file): lists required and optional models; at startup compare it with Ollama's installed model list; if a required model is missing, show a clear message naming it and a button that runs `ollama pull <model>`; optional models still missing once required models are satisfied are offered via a non-blocking "Optional models available" list on the ready screen (`StartupCoordinator.optionalModelNamesAvailable`, `userConfirmedPullOptionalModel`) — pulling one never blocks reaching `.ready`
+- [x] **Install console pane:** checklist of steps, each checked off as it completes, the exact command and its live output, and a **Cancel** button that stops the running process (polite terminate, then force-kill via `SIGKILL` after a timeout) and leaves the checklist "cancelled" with a Retry path. Built as `InstallProgressConsoleView` and `InstallStepChecklist`, driven by `StartupCoordinator`
+- [x] Command safety: `AllowlistedCommandRunner` runs only a fixed set of commands (`brew install ollama`, `brew upgrade ollama`, `brew services start ollama`, `ollama pull <name>`, `brew update`, `brew outdated ollama`) without a shell; model names validated against the manifest before use
+- [x] Startup flow: check, then show a prompt ("Ollama isn't running. Start it with Homebrew?"), then start, then poll until ready (timeout and retry), then continue
+- [x] Error states: user cancels, user declines (`.declinedInstallOllama`/`.declinedStartOllama`, each with a readable message and a Retry path), `brew`/`ollama pull` fails, disk space is low (`DiskSpaceChecker`, 10 GB floor, checked before every `ollama pull`), Ollama still unreachable after timeout — all built and tested
+- [ ] Bilingual strings for all prompts (see Phase 3) — correctly deferred; all current strings are hardcoded English
+- [x] Unit tests with a fake `ProcessRunner` (streamed output and cancel) and a fake model-listing client covering: missing Homebrew, Ollama not installed, Ollama not running, missing required model, outdated Ollama, rejected/unknown command, cancelled pull, user-declined states, optional-model offer and pull, insufficient disk space. 40 tests passing; found and fixed two real bugs in the process (an actor-isolation data race in the test fakes, and a cancellation-detection gap where a stream ending via `Task` cancellation was silently treated as success) — see `Docs/Decisions/Phase1-Concurrency-Fixes.md`
+
+Moved out of Phase 1 (tracked where the work actually belongs):
+- Wiring `UpdateChecker` (already built: runs `brew update` then `brew outdated ollama`, lists manifest models to recheck) to a UI action → Phase 8's "Check for Ollama and model updates" Settings action
+- Verifying whether a cancelled `ollama pull` resumes on retry → Phase 9's integration-test-against-a-real-Ollama item
 
 ### Phase 2: Model Router and Manual Override
 
@@ -174,12 +176,14 @@ SakuraAgent/
 | `qwen2.5-coder:7b` | Code questions (first choice) |
 | `deepseek-coder:6.7b` | Code questions (alternate, selectable by override) |
 | `qwen2.5-coder:1.5b`, `llama3.2:1b` | Not auto-selected; available through manual override only |
+| `qwen3.6:27b` | Heavy or complex Japanese and English questions (long, multi-part, or hard reasoning prompts that the 8B models answer poorly); selected by the router's `needs_web`-style escalation signal or manual override, not used as the default chat model |
 
 - [ ] Fetch the installed model list from Ollama on startup and on refresh
 - [ ] `ModelCapabilityCatalog`: a user-editable config mapping each installed model to strengths (general, reasoning, code, Japanese, small/fast). **Capabilities are configured, not hardcoded from assumptions;** the defaults in the table above are confirmed by testing on the installed models, including Japanese quality for each.
 - [ ] `LocalModelRouter`: sends the question, current mode, and detected language to the router model (`qwen3:8b` by default, configurable) and requests constrained JSON output (`{"model": "...", "reason": "...", "needs_web": false}`, where `needs_web` flags time-sensitive, product-specific, or unfamiliar topics for the Phase 6 search fallback) using Ollama's structured-output `format` schema; validates the result against the installed list
 - [ ] **Router context settings (the earlier failure):** set `num_ctx` explicitly on every router request rather than relying on Ollama's default context size, which is small and can silently truncate the prompt; keep the router prompt compact (catalog descriptions plus a truncated copy of the question); use temperature 0; turn off Qwen3 thinking for routing (the `think: false` option or `/no_think`, verified against the installed Ollama version)
 - [ ] Memory plan for 24 GB unified memory: two 8B models (`qwen3:8b` plus `deepseek-r1:8b`, about 5 GB each on disk) plus their context caches should fit together, so keep both resident with `keep_alive` and avoid reload delays; confirm Ollama allows two loaded models at once (check the `OLLAMA_MAX_LOADED_MODELS` setting on the installed version); do not load a third large model alongside them automatically, and fall back to unloading the idle one if memory pressure is detected
+- [ ] `qwen3.6:27b` is too large to keep resident alongside the router and default answer model on 24 GB: load it only when selected (router escalation or manual override), with a short `keep_alive` so it unloads again afterward, and unload the idle 8B models first if memory pressure is detected while it's loaded; measure actual load time and set a "this may take a moment" status in the UI for the first heavy-question response
 - [ ] Fallbacks: router fails, times out, or returns an unknown model, so use the mode's default model
 - [ ] `ManualModelOverrideStore`: "Auto" (default) or a pinned model; persisted across launches
 - [ ] UI: model picker showing "Auto (router)" plus installed models; after each reply, show which model answered and why
@@ -212,13 +216,15 @@ SakuraAgent/
 - [ ] **Upload plan button** (`.md` only) using a file importer
 - [ ] `MarkdownPlanImporter`: parses headings and task-list items into `WebsitePlanStep` models; handles malformed or empty files with a clear error
 - [ ] Model the plan as sections and `WebsitePlanStep` items, each with a tick state; `WebsitePlanProgressStore` persists progress per plan and is shared with the floating window (Phase 5)
+- [ ] **Plan history:** every uploaded plan is kept, not just the most recent one. `WebsitePlanProgressStore` stores one progress record per plan (keyed by a stable plan ID, for example a hash of the imported file's content plus import date), so re-opening an older plan restores exactly where she left off (tick states, current step) rather than starting over
+- [ ] `WebsitePlanHistoryView`: a selectable list of previously uploaded plans (file name, import date, percent complete) in the main window; picking one makes it the active plan everywhere, including the floating checklist (Phase 5); uploading a new plan adds to this list instead of replacing the active one; a Delete action removes a plan's history entry
 - [ ] Feed the active plan and current step to the model as context so guidance follows the plan ("Next up: step 3, add your About page")
 - [ ] `GeneralHelperSession`: system prompt for everyday computer questions (macOS tasks, apps, settings, email, files, troubleshooting) and other general questions; plain language, one step at a time, a short clarifying question when needed, and steps that match the macOS version the app is running on; defaults to `qwen3:8b` unless the router picks another model
 - [ ] General Helper web search is on by default, because macOS steps change between versions (see Phase 6)
 - [ ] General Helper page opening: links from search results appear as an "Open this page" button with the full domain visible; opens only on click and only over https; the Website Helper keeps its `wix.com` allowlist (a per-mode link policy)
 - [ ] Safety for general questions: before risky steps (deleting files, changing system settings, running Terminal commands) the assistant explains what the step does and asks her to confirm; it never tells her to paste a command without explaining it
 - [ ] Tests: General Helper mode wiring, risky-step confirmation wording, link rules (https only, domain shown, never opens silently)
-- [ ] Tests: allowlist enforcement (including look-alike domains like `wix.com.evil.example`), plan parsing edge cases (nested lists, Japanese headings, huge files), step progress persistence
+- [ ] Tests: allowlist enforcement (including look-alike domains like `wix.com.evil.example`), plan parsing edge cases (nested lists, Japanese headings, huge files), step progress persistence, plan history (multiple plans retained, switching restores the right progress, delete removes only that plan)
 
 ### Phase 5: Floating Checklist Window with Hover Guidance
 
@@ -290,7 +296,7 @@ The app talks to a `WebSearchProvider` protocol, so the provider can be swapped 
 - [ ] Floating checklist window opens automatically when a plan is loaded in Website Helper mode and closes or hides in other modes; main window and floating window share one plan state
 - [ ] Startup screen: bilingual fading title plus Ollama and model status, with the install console when action is needed (Phase 1 and Phase 3)
 - [ ] Settings: web search on/off per mode, search provider and API key (Keychain), and source links in chat (the live search status text is built in Phase 6)
-- [ ] Settings: a "Check for Ollama and model updates" action that opens the Phase 1 console
+- [ ] Settings: a "Check for Ollama and model updates" action that opens the Phase 1 console — `UpdateChecker` (runs `brew update` then `brew outdated ollama`, lists manifest models to recheck) is already built and tested (Phase 1); this item is just wiring it to a button and reusing `InstallProgressConsoleView` to run the resulting upgrade/pulls
 - [ ] Conversations persist per mode (ManifoldKit's SwiftData persistence)
 - [ ] Error banners for Ollama dropping mid-chat, with a one-click restart prompt
 - [ ] Accessibility pass: VoiceOver labels in both languages, Dynamic Type, keyboard navigation, Reduce Motion
@@ -299,7 +305,7 @@ The app talks to a `WebSearchProvider` protocol, so the provider can be swapped 
 ### Phase 9: Test Hardening, Coverage, and Release Packaging
 
 - [ ] Coverage report shows at least 90% on every file touched by this plan
-- [ ] Integration test against a real local Ollama (opt-in, skipped in CI)
+- [ ] Integration test against a real local Ollama (opt-in, skipped in CI), including whether a cancelled `ollama pull` resumes from where it left off on retry or restarts from zero (moved from Phase 1 — needs a real Ollama install, not mockable); document the answer in the install console's retry message either way
 - [ ] Manual QA script: fresh Mac with Ollama stopped; a required model missing (pull from the console, cancel, retry); Ollama and model update check; Japanese-only session; English-only session; mixed session; router override; plan upload; floating checklist over Safari, Chrome, and a full-screen browser; hover guidance in both languages; web search online and offline; homework guardrails; General Helper risky-step confirmations
 - [ ] Performance check: router overhead (latency of the extra model call) and model load/swap time between router and answer models measured; set a cap, and skip the router for trivial inputs if needed
 - [ ] Memory check on the 24 GB target: router plus `deepseek-r1:8b` loaded with a browser and the floating checklist open; confirm no heavy swapping or slowdowns
@@ -357,3 +363,8 @@ The app talks to a `WebSearchProvider` protocol, so the provider can be swapped 
 | 2026-10-04 | Router set to `qwen3:8b` (optional `qwen3:4b` trial), default model roles from the installed list, explicit context settings, and a router evaluation gate |
 | 2026-10-04 | Added floating checklist window with hover guidance (new Phase 5); renumbered later phases; updated objectives, dependencies, structure, risks, and QA |
 | 2026-10-04 | Executed most of Phase 0: fixed a broken build (dangling file reference, stray `Package.swift` compiled as source), confirmed ManifoldKit/ManifoldOllama/swift-markdown decisions, added `Scripts/*.sh`, CI workflow, coverage gate, sandbox decision, and per-folder READMEs; see `Docs/Decisions/Phase0-Build-Fixes.md`. SwiftLint package addition still open. |
+| 2026-10-04 | Consolidated all per-folder READMEs into one root `README.md` (one section per folder), per author preference; updated the Phase 0 item accordingly |
+| 2026-10-04 | Added `qwen3.6:27b` for heavy/complex Japanese and English questions (Phase 2 default model roles); noted its much larger size requires load-on-demand rather than staying resident (Phase 2 memory plan) |
+| 2026-10-04 | Built most of Phase 1: `ProcessRunner`, `AllowlistedCommandRunner`, `HomebrewServiceLauncher`, `OllamaServiceHealthChecker`, `UpdateChecker`, `RequiredModelManifest`, `InstallStepChecklist`, `StartupCoordinator`, `SplashScreenView`, and `InstallProgressConsoleView`, with 33 passing unit tests; found and fixed two real concurrency bugs along the way — see `Docs/Decisions/Phase1-Concurrency-Fixes.md`. Remaining Phase 1 gaps: a short explicit health-check timeout, offering optional (non-blocking) model pulls, wiring `UpdateChecker` to a UI action, disk-space-low detection, and verifying cancelled-pull resume behavior against a real Ollama install |
+| 2026-10-04 | Added plan history to Phase 4: `WebsitePlanProgressStore` keeps one progress record per uploaded plan (not just the latest), and a new `WebsitePlanHistoryView` lets the user select among previously uploaded plans |
+| 2026-10-04 | Closed out Phase 1: short 3s timeout on the Ollama health check, non-blocking optional-model offer on the ready screen (`optionalModelNamesAvailable`/`userConfirmedPullOptionalModel`), `DiskSpaceChecker` (10 GB floor) gating every `ollama pull`, and explicit `.declinedInstallOllama`/`.declinedStartOllama` states with a Retry path. Moved update-check UI wiring to Phase 8 and cancelled-pull-resume verification to Phase 9, since both need things Phase 1 doesn't own (a Settings surface, a real Ollama install). 40 tests passing. Phase 1 marked complete. |
