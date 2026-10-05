@@ -1,0 +1,11 @@
+# Phase 2: Router Talks to Ollama Directly, Not Through `OllamaBackend`
+
+**Date:** 2026-10-04
+
+**Context:** ManifoldKit's `ManifoldOllama` module ships a full `OllamaBackend` conforming to `InferenceBackend` — the same abstraction the real chat UI will use in Phase 8. It already handles `num_ctx`, `keep_alive`, `think`, structured output (`GenerationRuntimeHints.jsonMode`/`.structuredOutput`), and streaming NDJSON parsing. The obvious choice was to route through it.
+
+**Decision:** `LocalModelRouter` does not use `OllamaBackend`. It calls Ollama's `/api/chat` directly via a thin `URLSession`-based client (`OllamaRouterInferenceClient`), non-streaming, with the response `format` constrained to the exact JSON Schema the router needs.
+
+**Why:** `OllamaBackend` is built around a load → generate (streaming) → unload lifecycle for a *loaded, conversational* model (`loadModel(from:plan:)` must run first; `generate` returns a `GenerationStream` of NDJSON events meant for incremental chat UI rendering). The router's need is different in kind: one-shot, stateless, non-streaming, already-loaded-or-not-irrelevant (the router model `qwen3:8b` is expected to already be resident per the Phase 2 memory plan). Forcing the router through the full backend lifecycle would mean either keeping a second `InferenceBackend` instance alive just for routing, or paying a `loadModel` round-trip per question — both solve a problem the router doesn't have, in exchange for a much larger, harder-to-test surface (NDJSON stream parsing, backend capability negotiation) for a call that's fundamentally "POST one JSON object, parse one JSON object back." `OllamaModelListService` in the same `ManifoldOllama` module already establishes this precedent: Phase 1's health check bypasses the backend lifecycle the same way, for the same reason.
+
+**How to apply:** When Phase 8 wires the real chat pipeline, use `OllamaBackend`/`InferenceService` there — that's exactly the conversational, streaming, stateful use case it's built for. Don't retrofit the router onto it later just for consistency; the two have genuinely different shapes. If a future need arises for the router to share KV cache or loaded-model state with the chat backend (e.g., to avoid a double-load of `qwen3:8b`), revisit this decision then, not preemptively.
