@@ -25,7 +25,7 @@ struct InstallProgressConsoleView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
 
             if isRunning {
-                Button("Cancel", role: .destructive) {
+                Button(String(localized: "Cancel"), role: .destructive) {
                     coordinator.cancelCurrentAction()
                 }
             }

@@ -2,14 +2,14 @@
 
 **Status:** 🟡 Implementation started
 **Location:** `Docs/Architecture/SakuraAgent-Application-Plan.md`
-**Last updated:** 2026-10-04
+**Last updated:** 2026-10-05
 
 ## Plan Checklist
 
 - [x] Phase 0: Project setup (build, tests, packaging, CI, coverage gate) — exit criteria met; SwiftLint package itself still pending (user adds packages via Xcode UI)
 - [x] Phase 1: Ollama and model startup checks, install/update console, Homebrew prompt — update-check UI moved to Phase 8, cancelled-pull-resume verification moved to Phase 9, bilingual strings await Phase 3 (by design)
 - [x] Phase 2: Model router and manual override — memory-tuning and the toolbar picker moved to Phase 8 (no chat/UI exists yet to host them), router accuracy evaluation moved to Phase 9 (needs a real Ollama install)
-- [ ] Phase 3: Language detection, selector, and fading bilingual title
+- [x] Phase 3: Language detection, selector, and fading bilingual title — closes Phase 1's bilingual-strings deferral; toolbar and title hosted directly in `ContentView`/`SplashScreenView` since both already exist
 - [ ] Phase 4: Assistant modes (dropdown, Wix guide, General Helper, plan upload and parsing)
 - [ ] Phase 5: Floating checklist window with hover guidance over the browser
 - [ ] Phase 6: Web search fallback (provider, triggers, safety, sources)
@@ -146,7 +146,7 @@ SakuraAgent/
 - [x] Command safety: `AllowlistedCommandRunner` runs only a fixed set of commands (`brew install ollama`, `brew upgrade ollama`, `brew services start ollama`, `ollama pull <name>`, `brew update`, `brew outdated ollama`) without a shell; model names validated against the manifest before use
 - [x] Startup flow: check, then show a prompt ("Ollama isn't running. Start it with Homebrew?"), then start, then poll until ready (timeout and retry), then continue
 - [x] Error states: user cancels, user declines (`.declinedInstallOllama`/`.declinedStartOllama`, each with a readable message and a Retry path), `brew`/`ollama pull` fails, disk space is low (`DiskSpaceChecker`, 10 GB floor, checked before every `ollama pull`), Ollama still unreachable after timeout — all built and tested
-- [ ] Bilingual strings for all prompts (see Phase 3) — correctly deferred; all current strings are hardcoded English
+- [x] Bilingual strings for all prompts — closed in Phase 3: every user-facing string in `StartupCoordinator`, `SplashScreenView`, `InstallStepChecklistView`, and `InstallProgressConsoleView` now goes through `String(localized:)` or a plain `Text(LocalizedStringKey)` lookup against `Resources/Localizable.xcstrings` (English + Japanese)
 - [x] Unit tests with a fake `ProcessRunner` (streamed output and cancel) and a fake model-listing client covering: missing Homebrew, Ollama not installed, Ollama not running, missing required model, outdated Ollama, rejected/unknown command, cancelled pull, user-declined states, optional-model offer and pull, insufficient disk space. 40 tests passing; found and fixed two real bugs in the process (an actor-isolation data race in the test fakes, and a cancellation-detection gap where a stream ending via `Task` cancellation was silently treated as success) — see `Docs/Decisions/Phase1-Concurrency-Fixes.md`
 
 Moved out of Phase 1 (tracked where the work actually belongs):
@@ -196,14 +196,14 @@ Moved out of Phase 1 (tracked where the work actually belongs):
 
 *Goal: Japanese and English both work, automatically, with a manual override.*
 
-- [ ] `InputLanguageDetector` using `NLLanguageRecognizer`, restricted to `{ja, en}`, with a confidence threshold; short or ambiguous input keeps the current language
-- [ ] `LanguagePreferenceStore`: states are `.undetermined`, `.automatic(detected)`, `.manual(language)`; persisted
-- [ ] Language selector in the toolbar: Auto / 日本語 / English; manual choice always wins over detection
-- [ ] Localize all UI via String Catalog (`ja`, `en`)
-- [ ] `BilingualTitleFadeView`: while the state is `.undetermined`, cross-fade "SakuraAgent" in Japanese and English forms on a loop (for example さくらエージェント and "SakuraAgent"); once a language is resolved, fade to the final title in that language and stop the animation. Respect **Reduce Motion** (switch to a static stacked title)
-- [ ] Pass the active language to the model as part of the system prompt so replies come back in the user's language
-- [ ] Mixed-language input: reply in the language of the user's latest message unless manually pinned
-- [ ] Tests: detection corpus (Japanese, English, mixed, very short, emoji-only), preference state transitions, fade view state logic (animation driven by a testable view model)
+- [x] `InputLanguageDetector` using `NLLanguageRecognizer`, restricted to `{ja, en}`, with a confidence threshold; short or ambiguous input keeps the current language — `minimumCharacterCount` (default 4) and `confidenceThreshold` (default 0.6); see `Docs/Decisions/Phase3-Language-And-Localization.md` for what the real recognizer's confidence behavior turned out to be when probed directly
+- [x] `LanguagePreferenceStore`: states are `.undetermined`, `.automatic(detected)`, `.manual(language)`; persisted — `UserDefaults`-backed, mirrors `ManualModelOverrideStore`'s pattern; `LanguagePreferenceController` layers detection on top and is the single source of truth the UI reads
+- [x] Language selector in the toolbar: Auto / 日本語 / English; manual choice always wins over detection — `LanguageSelectorView`, hosted in `ContentView`'s ready-state toolbar (unlike Phase 2's model picker, `ContentView` already existed, so this isn't deferred to Phase 8)
+- [x] Localize all UI via String Catalog (`ja`, `en`) — `Resources/Localizable.xcstrings`; closes Phase 1's "bilingual strings await Phase 3" deferral (`StartupCoordinator`, `SplashScreenView`, `InstallStepChecklistView`, `InstallProgressConsoleView`), plus the new Phase 3 UI
+- [x] `BilingualTitleFadeView`: while the state is `.undetermined`, cross-fade "SakuraAgent" in Japanese and English forms on a loop (for example さくらエージェント and "SakuraAgent"); once a language is resolved, fade to the final title in that language and stop the animation. Respect **Reduce Motion** (switch to a static stacked title) — backed by a testable `BilingualTitleFadeViewModel`; driven by an async `Task.sleep` loop rather than a Combine timer, per the coding standard
+- [x] Pass the active language to the model as part of the system prompt so replies come back in the user's language — `LanguagePreferenceController.languageForModelPrompt` is ready for this; not yet called by anything, since Phase 4's mode sessions and Phase 8's chat view don't exist yet (same "ready but not yet wired" pattern as Phase 2's `ModelSelector`)
+- [x] Mixed-language input: reply in the language of the user's latest message unless manually pinned — `LanguagePreferenceController.handleUserInput`: a manual pin always short-circuits detection; otherwise each call updates `.automatic(detected)` from the latest message
+- [x] Tests: detection corpus (Japanese, English, mixed, very short, emoji-only), preference state transitions, fade view state logic (animation driven by a testable view model) — `InputLanguageDetectorTests`, `LanguagePreferenceStoreTests`, `LanguagePreferenceControllerTests`, `BilingualTitleFadeViewModelTests`; full suite green (70 tests total)
 
 ### Phase 4: Assistant Modes, Website Helper, General Helper, and Plan Upload
 
@@ -314,8 +314,7 @@ The app talks to a `WebSearchProvider` protocol, so the provider can be swapped 
 - [ ] `package.sh` produces a signed `.app` (and `.dmg`); document signing and notarization steps
 - [ ] User guide in `Docs/` (short, in English and Japanese) for the family
 - [ ] Final review against the coding standards checklist (names, inline docs, packages-first, tests)
-
----
+- [ ] `SplashScreenView`, `InstallProgressConsoleView`, and `BilingualTitleFadeView` sit below 90% line coverage from unit tests alone (Phase 3 found this is because `xcodebuild test` boots the real app as test host, so view `body` code only runs for whatever startup state the test machine happens to be in — see `Docs/Decisions/Phase3-Language-And-Localization.md`); this phase's XCUITest work should drive the missing branches (Homebrew/Ollama missing, install console, cancelled/failed, Reduce Motion) deliberately rather than relying on the host machine's state
 
 ## 7. Risks and Open Questions
 
@@ -371,3 +370,4 @@ The app talks to a `WebSearchProvider` protocol, so the provider can be swapped 
 | 2026-10-04 | Added plan history to Phase 4: `WebsitePlanProgressStore` keeps one progress record per uploaded plan (not just the latest), and a new `WebsitePlanHistoryView` lets the user select among previously uploaded plans |
 | 2026-10-04 | Closed out Phase 1: short 3s timeout on the Ollama health check, non-blocking optional-model offer on the ready screen (`optionalModelNamesAvailable`/`userConfirmedPullOptionalModel`), `DiskSpaceChecker` (10 GB floor) gating every `ollama pull`, and explicit `.declinedInstallOllama`/`.declinedStartOllama` states with a Retry path. Moved update-check UI wiring to Phase 8 and cancelled-pull-resume verification to Phase 9, since both need things Phase 1 doesn't own (a Settings surface, a real Ollama install). 40 tests passing. Phase 1 marked complete. |
 | 2026-10-04 | Executed Phase 2: `ModelCapabilityCatalog` (bundled, user-editable JSON), `LocalModelRouter` (direct non-streaming `/api/chat` call with JSON-schema-constrained output, bypassing `OllamaBackend` — see `Docs/Decisions/Phase2-Router-Architecture.md`), explicit `num_ctx`/`temperature:0`/`think:false` router settings, `ManualModelOverrideStore`, and `ModelSelector` (pin always wins; short unpinned input skips the router). Moved the toolbar model picker and memory/`keep_alive` tuning to Phase 8 (no chat UI exists yet to host or exercise them) and the 40-question router accuracy evaluation to Phase 9 (needs a real Ollama install). 58 tests passing. Phase 2 marked complete. |
+| 2026-10-05 | Executed Phase 3: `InputLanguageDetector` (`NLLanguageRecognizer` restricted to ja/en), `LanguagePreferenceStore`/`LanguagePreference`/`SupportedLanguage`, `LanguagePreferenceController` (the single source of truth, ready for Phase 4/8 to call), `BilingualTitleFadeView`/`BilingualTitleFadeViewModel` (async-driven cross-fade, Reduce Motion aware), and `LanguageSelectorView`, hosted directly in `ContentView`'s toolbar and `SplashScreenView`'s title since both already exist. Closed Phase 1's "bilingual strings await Phase 3" deferral by wrapping every user-facing string in `StartupCoordinator`/`SplashScreenView`/`InstallStepChecklistView`/`InstallProgressConsoleView` in `String(localized:)` and authoring `Resources/Localizable.xcstrings` (English + Japanese) — verified this didn't break existing exact-text test assertions, since `String(localized:)`'s un-resolved fallback is the key text itself. 70 tests passing total. See `Docs/Decisions/Phase3-Language-And-Localization.md` for the `NLLanguageRecognizer` confidence findings and the pre-existing (not Phase-3-caused) View coverage gap this surfaced. Phase 3 marked complete. |

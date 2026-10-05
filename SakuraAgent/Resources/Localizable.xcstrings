@@ -1,0 +1,282 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Auto" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Auto" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "自動" } }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "キャンセル" } }
+      }
+    },
+    "Cancelled." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancelled." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "キャンセルされました。" } }
+      }
+    },
+    "Check Homebrew" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check Homebrew" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Homebrewを確認" } }
+      }
+    },
+    "Check Ollama is installed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check Ollama is installed" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaのインストールを確認" } }
+      }
+    },
+    "Check Ollama is running" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check Ollama is running" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaの起動状態を確認" } }
+      }
+    },
+    "Check required models" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check required models" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "必要なモデルを確認" } }
+      }
+    },
+    "Checking..." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checking..." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "確認中..." } }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Continue" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "続ける" } }
+      }
+    },
+    "Couldn't install Ollama: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't install Ollama: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaをインストールできませんでした: %@" } }
+      }
+    },
+    "Couldn't pull %@: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't pull %@: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "%@ を取得できませんでした: %@" } }
+      }
+    },
+    "Couldn't start Ollama: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't start Ollama: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaを起動できませんでした: %@" } }
+      }
+    },
+    "Download" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Download" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ダウンロード" } }
+      }
+    },
+    "Download missing models" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Download missing models" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "不足しているモデルをダウンロード" } }
+      }
+    },
+    "English" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "English" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "English" } }
+      }
+    },
+    "Homebrew was not found" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Homebrew was not found" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Homebrewが見つかりませんでした" } }
+      }
+    },
+    "Homebrew wasn't found." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Homebrew wasn't found." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Homebrewが見つかりませんでした。" } }
+      }
+    },
+    "Install finished but Ollama still isn't found" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Install finished but Ollama still isn't found" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "インストールは完了しましたが、Ollamaが見つかりません" } }
+      }
+    },
+    "Install it from brew.sh, then relaunch SakuraAgent." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Install it from brew.sh, then relaunch SakuraAgent." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "brew.sh からインストールしてから、SakuraAgentを再起動してください。" } }
+      }
+    },
+    "Install Ollama" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Install Ollama" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaをインストール" } }
+      }
+    },
+    "Language" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Language" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "言語" } }
+      }
+    },
+    "Missing models: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Missing models: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "不足しているモデル: %@" } }
+      }
+    },
+    "Missing: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Missing: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "不足: %@" } }
+      }
+    },
+    "Not enough free disk space" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not enough free disk space" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "空きディスク容量が不足しています" } }
+      }
+    },
+    "Not enough free disk space to download %@. Free up space and try again." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not enough free disk space to download %@. Free up space and try again." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "%@ をダウンロードするための空き容量が不足しています。空き容量を確保してから再試行してください。" } }
+      }
+    },
+    "Not now" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not now" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "後で" } }
+      }
+    },
+    "Ollama is not installed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama is not installed" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaがインストールされていません" } }
+      }
+    },
+    "Ollama isn't installed." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama isn't installed." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaがインストールされていません。" } }
+      }
+    },
+    "Ollama isn't running" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama isn't running" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaが起動していません" } }
+      }
+    },
+    "Ollama isn't running." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama isn't running." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaが起動していません。" } }
+      }
+    },
+    "Ollama still isn't responding after starting it" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama still isn't responding after starting it" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "起動後もOllamaが応答していません" } }
+      }
+    },
+    "Optional models available" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Optional models available" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "利用可能なオプションモデル" } }
+      }
+    },
+    "Pull %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pull %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "%@ を取得" } }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Retry" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "再試行" } }
+      }
+    },
+    "SakuraAgent" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "SakuraAgent" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "さくらエージェント" } }
+      }
+    },
+    "SakuraAgent needs Ollama installed to work." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "SakuraAgent needs Ollama installed to work." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "SakuraAgentを動かすには、Ollamaのインストールが必要です。" } }
+      }
+    },
+    "SakuraAgent needs Ollama running to work." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "SakuraAgent needs Ollama running to work." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "SakuraAgentを動かすには、Ollamaが起動している必要があります。" } }
+      }
+    },
+    "Start Ollama with Homebrew" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start Ollama with Homebrew" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Homebrewを使ってOllamaを起動" } }
+      }
+    },
+    "You can install it anytime and retry." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You can install it anytime and retry." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "いつでもインストールして、再試行できます。" } }
+      }
+    },
+    "You can start it anytime and retry." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You can start it anytime and retry." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "いつでも起動して、再試行できます。" } }
+      }
+    },
+    "cancelled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "cancelled" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "キャンセル済み" } }
+      }
+    },
+    "done" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "done" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "完了" } }
+      }
+    },
+    "failed, %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "failed, %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "失敗、%@" } }
+      }
+    },
+    "in progress" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "in progress" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "実行中" } }
+      }
+    },
+    "pending" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "pending" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "保留中" } }
+      }
+    },
+    "日本語" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "日本語" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "日本語" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -34,6 +34,10 @@ private enum StartupStepID {
 /// `InstallProgressConsoleView` render `phase`, `checklist`, and
 /// `consoleLines`; neither talks to `ProcessRunner` or
 /// `OllamaServiceHealthChecker` directly.
+///
+/// All user-facing text here is wrapped in `String(localized:)` so it goes
+/// through the String Catalog (Phase 3) instead of staying hardcoded
+/// English, per Phase 1's "bilingual strings await Phase 3" deferral.
 @MainActor
 @Observable
 final class StartupCoordinator {
@@ -89,10 +93,10 @@ final class StartupCoordinator {
         self.maxPollAttempts = maxPollAttempts
 
         self.checklist = InstallStepChecklist(steps: [
-            InstallStep(id: StartupStepID.checkHomebrew, title: "Check Homebrew"),
-            InstallStep(id: StartupStepID.checkOllamaInstalled, title: "Check Ollama is installed"),
-            InstallStep(id: StartupStepID.checkOllamaRunning, title: "Check Ollama is running"),
-            InstallStep(id: StartupStepID.checkRequiredModels, title: "Check required models"),
+            InstallStep(id: StartupStepID.checkHomebrew, title: String(localized: "Check Homebrew")),
+            InstallStep(id: StartupStepID.checkOllamaInstalled, title: String(localized: "Check Ollama is installed")),
+            InstallStep(id: StartupStepID.checkOllamaRunning, title: String(localized: "Check Ollama is running")),
+            InstallStep(id: StartupStepID.checkRequiredModels, title: String(localized: "Check required models")),
         ])
     }
 
@@ -103,7 +107,7 @@ final class StartupCoordinator {
 
         checklist.start(StartupStepID.checkHomebrew)
         guard isHomebrewInstalled() else {
-            checklist.fail(StartupStepID.checkHomebrew, message: "Homebrew was not found")
+            checklist.fail(StartupStepID.checkHomebrew, message: String(localized: "Homebrew was not found"))
             phase = .homebrewMissing
             return
         }
@@ -111,7 +115,7 @@ final class StartupCoordinator {
 
         checklist.start(StartupStepID.checkOllamaInstalled)
         guard isOllamaInstalled() else {
-            checklist.fail(StartupStepID.checkOllamaInstalled, message: "Ollama is not installed")
+            checklist.fail(StartupStepID.checkOllamaInstalled, message: String(localized: "Ollama is not installed"))
             phase = .promptInstallOllama
             return
         }
@@ -178,12 +182,13 @@ final class StartupCoordinator {
             return
         } catch {
             checklist.fail(StartupStepID.checkOllamaInstalled, message: "\(error)")
-            phase = .failed(message: "Couldn't install Ollama: \(error)")
+            phase = .failed(message: String(localized: "Couldn't install Ollama: \(error)"))
             return
         }
         guard isOllamaInstalled() else {
-            checklist.fail(StartupStepID.checkOllamaInstalled, message: "Install finished but Ollama still isn't found")
-            phase = .failed(message: "Install finished but Ollama still isn't found")
+            let message = String(localized: "Install finished but Ollama still isn't found")
+            checklist.fail(StartupStepID.checkOllamaInstalled, message: message)
+            phase = .failed(message: message)
             return
         }
         checklist.succeed(StartupStepID.checkOllamaInstalled)
@@ -206,7 +211,7 @@ final class StartupCoordinator {
             return
         } catch {
             checklist.fail(StartupStepID.checkOllamaRunning, message: "\(error)")
-            phase = .failed(message: "Couldn't start Ollama: \(error)")
+            phase = .failed(message: String(localized: "Couldn't start Ollama: \(error)"))
             return
         }
 
@@ -225,8 +230,9 @@ final class StartupCoordinator {
                 try? await Task.sleep(for: pollInterval)
             }
         }
-        checklist.fail(StartupStepID.checkOllamaRunning, message: "Ollama still isn't responding after starting it")
-        phase = .failed(message: "Ollama still isn't responding after starting it")
+        let message = String(localized: "Ollama still isn't responding after starting it")
+        checklist.fail(StartupStepID.checkOllamaRunning, message: message)
+        phase = .failed(message: message)
     }
 
     private func performPullMissingModels() async {
@@ -236,13 +242,13 @@ final class StartupCoordinator {
         for modelName in missing {
             guard hasSufficientDiskSpace() else {
                 let stepID = StartupStepID.pullModel(modelName)
-                checklist.appendStep(id: stepID, title: "Pull \(modelName)")
-                checklist.fail(stepID, message: "Not enough free disk space")
-                phase = .failed(message: "Not enough free disk space to download \(modelName). Free up space and try again.")
+                checklist.appendStep(id: stepID, title: String(localized: "Pull \(modelName)"))
+                checklist.fail(stepID, message: String(localized: "Not enough free disk space"))
+                phase = .failed(message: String(localized: "Not enough free disk space to download \(modelName). Free up space and try again."))
                 return
             }
             let stepID = StartupStepID.pullModel(modelName)
-            checklist.appendStep(id: stepID, title: "Pull \(modelName)")
+            checklist.appendStep(id: stepID, title: String(localized: "Pull \(modelName)"))
             checklist.start(stepID)
             do {
                 for await line in try commandRunner.run(.pullModel(name: modelName)) {
@@ -257,7 +263,7 @@ final class StartupCoordinator {
                 return
             } catch {
                 checklist.fail(stepID, message: "\(error)")
-                phase = .failed(message: "Couldn't pull \(modelName): \(error)")
+                phase = .failed(message: String(localized: "Couldn't pull \(modelName): \(error)"))
                 return
             }
         }
@@ -268,13 +274,13 @@ final class StartupCoordinator {
     private func performPullOptionalModel(_ modelName: String) async {
         guard hasSufficientDiskSpace() else {
             optionalModelPullInProgress = nil
-            phase = .failed(message: "Not enough free disk space to download \(modelName). Free up space and try again.")
+            phase = .failed(message: String(localized: "Not enough free disk space to download \(modelName). Free up space and try again."))
             return
         }
         optionalModelPullInProgress = modelName
         consoleLines = []
         let stepID = StartupStepID.pullModel(modelName)
-        checklist.appendStep(id: stepID, title: "Pull \(modelName)")
+        checklist.appendStep(id: stepID, title: String(localized: "Pull \(modelName)"))
         checklist.start(stepID)
         do {
             for await line in try commandRunner.run(.pullModel(name: modelName)) {
@@ -296,7 +302,7 @@ final class StartupCoordinator {
         checklist.start(StartupStepID.checkOllamaRunning)
         switch await healthChecker.checkHealth() {
         case .unreachable:
-            checklist.fail(StartupStepID.checkOllamaRunning, message: "Ollama isn't running")
+            checklist.fail(StartupStepID.checkOllamaRunning, message: String(localized: "Ollama isn't running"))
             phase = .promptStartOllama
         case .reachable(let installedModelNames):
             checklist.succeed(StartupStepID.checkOllamaRunning)
@@ -318,7 +324,7 @@ final class StartupCoordinator {
             checklist.succeed(StartupStepID.checkRequiredModels)
             phase = .ready
         } else {
-            checklist.fail(StartupStepID.checkRequiredModels, message: "Missing: \(missing.joined(separator: ", "))")
+            checklist.fail(StartupStepID.checkRequiredModels, message: String(localized: "Missing: \(missing.joined(separator: ", "))"))
             phase = .promptPullMissingModels(missing)
         }
     }

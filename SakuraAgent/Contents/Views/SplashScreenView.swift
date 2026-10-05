@@ -12,15 +12,19 @@ import SwiftUI
 /// `Assets.xcassets` (see the plan for the exact packages).
 struct SplashScreenView: View {
     let coordinator: StartupCoordinator
+    let languageController: LanguagePreferenceController
     let onReady: () -> Void
+
+    @State private var titleFadeViewModel = BilingualTitleFadeViewModel()
 
     var body: some View {
         VStack(spacing: 24) {
             titleIcon
 
-            Text("SakuraAgent")
-                .font(.title)
-                .bold()
+            BilingualTitleFadeView(
+                viewModel: titleFadeViewModel,
+                resolvedLanguage: languageController.preference.resolvedLanguage
+            )
 
             InstallStepChecklistView(checklist: coordinator.checklist)
                 .frame(maxWidth: 320)
@@ -51,14 +55,14 @@ struct SplashScreenView: View {
                 .foregroundStyle(.yellow)
                 .offset(x: 10, y: -6)
         }
-        .accessibilityLabel("SakuraAgent")
+        .accessibilityLabel(String(localized: "SakuraAgent"))
     }
 
     @ViewBuilder
     private var actionArea: some View {
         switch coordinator.phase {
         case .checking:
-            ProgressView("Checking...")
+            ProgressView(String(localized: "Checking..."))
 
         case .homebrewMissing:
             VStack(spacing: 8) {
@@ -72,10 +76,10 @@ struct SplashScreenView: View {
         case .promptInstallOllama:
             VStack(spacing: 8) {
                 Text("Ollama isn't installed.")
-                Button("Install Ollama") {
+                Button(String(localized: "Install Ollama")) {
                     coordinator.userConfirmedInstallOllama()
                 }
-                Button("Not now") {
+                Button(String(localized: "Not now")) {
                     coordinator.userDeclinedInstallOllama()
                 }
                 .buttonStyle(.plain)
@@ -88,17 +92,17 @@ struct SplashScreenView: View {
                 Text("You can install it anytime and retry.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Retry") { Task { await coordinator.retry() } }
+                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
             }
             .multilineTextAlignment(.center)
 
         case .promptStartOllama:
             VStack(spacing: 8) {
                 Text("Ollama isn't running.")
-                Button("Start Ollama with Homebrew") {
+                Button(String(localized: "Start Ollama with Homebrew")) {
                     coordinator.userConfirmedStartOllama()
                 }
-                Button("Not now") {
+                Button(String(localized: "Not now")) {
                     coordinator.userDeclinedStartOllama()
                 }
                 .buttonStyle(.plain)
@@ -111,7 +115,7 @@ struct SplashScreenView: View {
                 Text("You can start it anytime and retry.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Retry") { Task { await coordinator.retry() } }
+                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
             }
             .multilineTextAlignment(.center)
 
@@ -119,7 +123,7 @@ struct SplashScreenView: View {
             VStack(spacing: 8) {
                 Text("Missing models: \(missing.joined(separator: ", "))")
                     .multilineTextAlignment(.center)
-                Button("Download missing models") {
+                Button(String(localized: "Download missing models")) {
                     coordinator.userConfirmedPullMissingModels()
                 }
             }
@@ -130,7 +134,7 @@ struct SplashScreenView: View {
         case .cancelled:
             VStack(spacing: 8) {
                 Text("Cancelled.")
-                Button("Retry") { Task { await coordinator.retry() } }
+                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
             }
 
         case .failed(let message):
@@ -138,7 +142,7 @@ struct SplashScreenView: View {
                 Text(message)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
-                Button("Retry") { Task { await coordinator.retry() } }
+                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
             }
 
         case .ready:
@@ -163,14 +167,14 @@ struct SplashScreenView: View {
                         if coordinator.optionalModelPullInProgress == modelName {
                             ProgressView().controlSize(.small)
                         } else {
-                            Button("Download") {
+                            Button(String(localized: "Download")) {
                                 coordinator.userConfirmedPullOptionalModel(modelName)
                             }
                             .disabled(coordinator.optionalModelPullInProgress != nil)
                         }
                     }
                 }
-                Button("Continue") { onReady() }
+                Button(String(localized: "Continue")) { onReady() }
                     .padding(.top, 4)
             }
             .frame(maxWidth: 320)

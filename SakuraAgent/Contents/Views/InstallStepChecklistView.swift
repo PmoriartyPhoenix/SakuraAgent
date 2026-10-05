@@ -43,11 +43,11 @@ struct InstallStepChecklistView: View {
 
     private func accessibilityDescription(for state: InstallStepState) -> String {
         switch state {
-        case .pending: return "pending"
-        case .running: return "in progress"
-        case .succeeded: return "done"
-        case .failed(let message): return "failed, \(message)"
-        case .cancelled: return "cancelled"
+        case .pending: return String(localized: "pending")
+        case .running: return String(localized: "in progress")
+        case .succeeded: return String(localized: "done")
+        case .failed(let message): return String(localized: "failed, \(message)")
+        case .cancelled: return String(localized: "cancelled")
         }
     }
 }
