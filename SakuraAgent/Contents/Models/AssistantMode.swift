@@ -49,14 +49,10 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         self == .generalHelper
     }
 
-    /// The system prompt for this mode, in the given language.
-    ///
-    /// Website Helper and General Helper delegate to their own session
-    /// types (`WixGuidanceSession`, `GeneralHelperSession`) so prompt
-    /// wording lives next to the feature it belongs to. Homework Helper's
-    /// full Socratic/guardrailed prompt is Phase 7 scope
-    /// (`HomeworkHelperSession`, per the plan); this is a minimal interim
-    /// prompt so the mode is still usable end to end before Phase 7 lands.
+    /// The system prompt for this mode, in the given language. Each mode
+    /// delegates to its own session type (`WixGuidanceSession`,
+    /// `GeneralHelperSession`, `HomeworkHelperSession`) so prompt wording
+    /// lives next to the feature it belongs to.
     func systemPrompt(language: SupportedLanguage) -> String {
         switch self {
         case .websiteHelper:
@@ -64,23 +60,7 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         case .generalHelper:
             return GeneralHelperSession.systemPrompt(language: language)
         case .homeworkHelper:
-            return Self.interimHomeworkHelperSystemPrompt(language: language)
-        }
-    }
-
-    private static func interimHomeworkHelperSystemPrompt(language: SupportedLanguage) -> String {
-        switch language {
-        case .english:
-            return """
-            You help a student work toward the answer herself. Ask what she's \
-            already tried, explain the method rather than the result, and never \
-            state the final answer.
-            """
-        case .japanese:
-            return """
-            生徒が自分で答えにたどり着けるように手伝ってください。すでに試したことを尋ね、\
-            結果ではなく方法を説明し、最終的な答えは決して言わないでください。
-            """
+            return HomeworkHelperSession.systemPrompt(language: language)
         }
     }
 }
