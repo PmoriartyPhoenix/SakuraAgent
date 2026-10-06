@@ -49,3 +49,45 @@ Decisions about third-party packages adopted (or rejected) per the "community pa
 **Why:** Confirmed by reading `ManifoldKit/Sources/ManifoldUI/Views/Chat/AssistantMarkdownView.swift` directly — no conflict between ManifoldKit's internal rendering and adding these packages for plan-specific needs.
 
 **How to apply:** Use `swift-markdown`'s `Document`/`Markup` walker in `MarkdownPlanImporter`. Reach for `swift-markdown-ui` only when rendering plan content outside the chat transcript (plan view, floating checklist); never reimplement chat-bubble rendering with it.
+
+## Floating panel: no ready-made package fits, build a thin `NSPanel` wrapper
+
+**Date:** 2026-10-05
+
+**Context:** Phase 5 needs an always-on-top checklist window that stays visible while the browser is
+the active app, follows the user across Spaces and over full-screen windows, and never steals focus.
+The plan's Dependencies table already flagged one candidate (`FloatingPanel` from
+`UsefulThingsSwiftUI`) as a poor fit (no titlebar, dismisses on focus loss) and asked Phase 5 to
+re-check the Swift Package Index before building a custom wrapper.
+
+**Decision:** No SPM package is listed among this project's resolved dependencies that provides a
+configurable, non-activating, all-Spaces `NSPanel` (confirmed: the resolved package list has no
+floating-panel entry). Built `FloatingChecklistPanelController` as a thin wrapper instead — the
+handful of AppKit properties the plan calls for (`level`, `styleMask`, `hidesOnDeactivate`,
+`collectionBehavior`, frame autosave) don't justify a dependency, and a thin wrapper keeps every
+setting visible and testable in one place.
+
+**How to apply:** If a well-maintained package surfaces later that specifically supports
+non-activating + all-Spaces + full-screen-auxiliary behavior together, it can replace
+`FloatingChecklistPanelController`'s internals without changing its public interface.
+
+## Global show/hide shortcut: `KeyboardShortcuts` (sindresorhus), confirmed
+
+**Date:** 2026-10-05
+
+**Context:** Phase 5 needs a user-customizable global shortcut to show/hide the floating checklist
+window. The plan listed `KeyboardShortcuts` as a candidate to verify.
+
+**Decision:** Adopted. Confirmed by reading the resolved package directly (`SourcePackages/checkouts/KeyboardShortcuts`,
+version 3.1.0): `KeyboardShortcuts.Name` registers a named shortcut, `KeyboardShortcuts.onKeyUp(for:action:)`
+listens for it, and `KeyboardShortcuts.Recorder` is a ready-made SwiftUI view for letting the user
+pick their own binding — exactly what `GlobalChecklistShortcut` needs, with no custom key-event
+handling to write.
+
+**Why:** Fully sandboxed-compatible, stores the user's chosen binding in `UserDefaults` itself, and
+warns the user if a shortcut conflicts with the system or the app's own menu — all handled by the
+package.
+
+**How to apply:** Register the show/hide shortcut's `KeyboardShortcuts.Name` once at launch;
+`GlobalChecklistShortcut` wraps `onKeyUp` so the rest of the app never calls the package directly. A
+`KeyboardShortcuts.Recorder` for re-binding it belongs in Settings (Phase 8).

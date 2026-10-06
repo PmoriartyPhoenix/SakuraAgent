@@ -1,0 +1,70 @@
+import Foundation
+
+nonisolated enum OllamaOneShotChatError: Error, Equatable {
+    case requestFailed
+}
+
+/// Sends one non-streaming `/api/chat` request to Ollama and returns the
+/// raw reply content — the shape every one-shot (non-conversational) call
+/// in this app needs: Phase 5's step-guidance generator and quick-ask
+/// responder. Each caller supplies its own optional JSON-schema `format`
+/// and temperature; this just owns the `URLSession`/`URLRequest` plumbing
+/// once rather than each caller repeating it.
+///
+/// Phase 2's `OllamaRouterInferenceClient` predates this and isn't
+/// retrofitted to use it — refactoring already-shipped, tested Phase 2
+/// code for a Phase 5 convenience wasn't worth the risk; see
+/// `Docs/Decisions/Phase5-Floating-Checklist.md`.
+nonisolated struct OllamaOneShotChatClient: Sendable {
+    private let baseURL: URL
+    private let urlSession: URLSession
+
+    init(baseURL: URL = URL(string: "http://localhost:11434")!, timeout: TimeInterval = 20) {
+        self.baseURL = baseURL
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
+        self.urlSession = URLSession(configuration: configuration)
+    }
+
+    func send(
+        systemPrompt: String,
+        userPrompt: String,
+        modelName: String,
+        numCtx: Int,
+        temperature: Double,
+        responseSchema: [String: Any]?
+    ) async throws -> String {
+        let url = baseURL.appendingPathComponent("api/chat")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        var body: [String: Any] = [
+            "model": modelName,
+            "messages": [
+                ["role": "system", "content": systemPrompt],
+                ["role": "user", "content": userPrompt],
+            ],
+            "stream": false,
+            "think": false,
+            "options": ["temperature": temperature, "num_ctx": numCtx],
+        ]
+        if let responseSchema {
+            body["format"] = responseSchema
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await urlSession.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+            throw OllamaOneShotChatError.requestFailed
+        }
+
+        struct ChatResponse: Decodable {
+            struct Message: Decodable { let content: String }
+            let message: Message
+        }
+        let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+        return decoded.message.content
+    }
+}

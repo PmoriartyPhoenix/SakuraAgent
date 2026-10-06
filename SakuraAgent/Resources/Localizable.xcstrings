@@ -301,6 +301,36 @@
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "削除" } }
       }
     },
+    "Open this page" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open this page" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "このページを開く" } }
+      }
+    },
+    "Look this up" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Look this up" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "調べる" } }
+      }
+    },
+    "Ask about this step..." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask about this step..." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "この手順について質問する..." } }
+      }
+    },
+    "Ask" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ask" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "質問する" } }
+      }
+    },
+    "No plan loaded" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No plan loaded" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "プランが読み込まれていません" } }
+      }
+    },
     "日本語" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "日本語" } },
