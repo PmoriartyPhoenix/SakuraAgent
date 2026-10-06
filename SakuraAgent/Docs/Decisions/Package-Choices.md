@@ -91,3 +91,56 @@ package.
 **How to apply:** Register the show/hide shortcut's `KeyboardShortcuts.Name` once at launch;
 `GlobalChecklistShortcut` wraps `onKeyUp` so the rest of the app never calls the package directly. A
 `KeyboardShortcuts.Recorder` for re-binding it belongs in Settings (Phase 8).
+
+## Web search: self-hosted SearXNG, through ManifoldKit's own `WebSearchRuntime` port
+
+**Date:** 2026-10-05
+
+**Context:** The plan's own Dependencies table and Phase 6 provider-decision table already struck
+through "Ollama hosted web search" (needs an account API key) and marked self-hosted SearXNG as the
+chosen option. Phase 6 also asks to verify whether a Swift client exists, and separately asks Phase 6
+to verify whether ManifoldKit lets custom status rows be inserted into chat.
+
+**Decision, part 1 (provider):** Self-hosted SearXNG, confirmed. No SPM package wraps its API, so
+`SearxngRawWebSearchClient` is a thin `URLSession` call to `<baseURL>/search?q=<query>&format=json`.
+The JSON shape (`{"results": [{"title", "url", "content", ...}], ...}`) was confirmed against
+SearXNG's own documentation (`docs.searxng.org/dev/search_api.html`,
+`github.com/searxng/searxng/blob/master/docs/dev/search_api.rst`) rather than assumed.
+
+**Decision, part 2 (integration point) — the bigger finding:** ManifoldKit already ships the
+extension point the plan asks Phase 6 to build from scratch. Reading
+`Sources/ManifoldRuntime/Services/WebSearchRuntime.swift` and
+`Sources/ManifoldUI/Tools/WebSearchToolSource.swift` directly (both exported through
+`import ManifoldKit` via `@_exported import ManifoldRuntime`/`ManifoldUI`) shows:
+
+- `WebSearchRuntime` is a one-method `@MainActor` protocol (`search(query:) async throws -> String`)
+  — this *is* the plan's "`WebSearchProvider` protocol," already defined upstream.
+- `WebSearchToolSource` already advertises a `search_web` tool to the model, parses its JSON
+  arguments, and forwards to `ChatViewModel.searchWeb(query:)` — this *is* the plan's trigger 1 ("the
+  model decides it does not know and calls a `search_web` tool"), already built and shipped by
+  ManifoldKit.
+- `ChatViewModel.configure(webSearchRuntime:)` installs any conformer; `DefaultWebSearchRuntime`
+  (ManifoldKit's own concrete implementation, in `ManifoldCloudCore`) is a Bearer-token call to an
+  OpenAI-chat-completions-shaped cloud endpoint (`api.x.ai`-style) — the exact kind of hosted,
+  key-requiring provider the plan's own table rejects. Not used.
+
+**Decision:** `SearxngWebSearchRuntime` conforms to ManifoldKit's `WebSearchRuntime` directly, rather
+than inventing a parallel `WebSearchProvider` protocol and a hand-rolled tool-calling loop.
+`WebSearchToolSource` is reused as-is once Phase 8 calls `chatViewModel.configure(webSearchRuntime:)`
+and installs the tool source — no new code needed for trigger 1.
+
+**Decision, part 3 (live status text):** `ChatViewModel+WebSearch.swift`'s own doc comments say web
+search is "request/response... there is therefore no event-drain task and no progress dictionary,"
+unlike image/video generation. ManifoldKit gives no hook to stream intermediate status into the chat
+transcript during a search call. Per the plan's own fallback ("if not, render it in a thin strip above
+the input field"), the live status is built as a side-channel: `SearxngWebSearchRuntime` reports
+progress into a `SearchActivityStatusReporter` *while* `search(query:)` is still running, and
+`SearchActivityStatusView` observes that reporter independently of the chat transcript. Phase 8 decides
+where that thin strip actually sits once a chat view exists.
+
+**How to apply:** Phase 8 calls `chatViewModel.configure(webSearchRuntime: SearxngWebSearchRuntime(...))`
+and installs `WebSearchToolSource(viewModel: chatViewModel)` as a session tool source, gated by
+`AssistantMode.allowedTools.contains(.searchWeb)` (Phase 4) and `WebSearchSettingsStore.isEnabled(for:)`
+(Phase 6). Triggers 2 (router's `needs_web`) and 3 ("Look this up") don't go through the tool-calling
+path at all — they can call `SearxngWebSearchRuntime.search(query:)` (or `ChatViewModel.searchWeb`)
+directly once Phase 8/5's UI owns a live instance.

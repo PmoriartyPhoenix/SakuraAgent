@@ -331,6 +331,30 @@
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "プランが読み込まれていません" } }
       }
     },
+    "Searching the web for: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Searching the web for: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ウェブを検索中: %@" } }
+      }
+    },
+    "Reading results from %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reading results from %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "%@ の結果を読み込み中" } }
+      }
+    },
+    "Writing the answer" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Writing the answer" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "回答を作成中" } }
+      }
+    },
+    "Searched the web" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Searched the web" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ウェブを検索しました" } }
+      }
+    },
     "日本語" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "日本語" } },

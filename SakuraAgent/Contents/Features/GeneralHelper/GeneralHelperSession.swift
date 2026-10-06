@@ -4,13 +4,18 @@ import Foundation
 /// computer help, one step at a time, with risky actions explained and
 /// confirmed before being suggested (plan: "Safety for general questions").
 nonisolated struct GeneralHelperSession {
+    /// `includeWebSearchGuidance` appends the Phase 6 untrusted-content/
+    /// citation instruction — `false` by default so callers without web
+    /// search enabled for this mode never see it.
     static func systemPrompt(
         language: SupportedLanguage,
-        macOSVersionDescription: String = ProcessInfo.processInfo.operatingSystemVersionString
+        macOSVersionDescription: String = ProcessInfo.processInfo.operatingSystemVersionString,
+        includeWebSearchGuidance: Bool = false
     ) -> String {
+        var prompt: String
         switch language {
         case .english:
-            return """
+            prompt = """
             You help with everyday computer tasks and general questions on macOS \
             (\(macOSVersionDescription)). Explain one step at a time in plain language, \
             and ask a short clarifying question when you need one. Before any risky step \
@@ -21,7 +26,7 @@ nonisolated struct GeneralHelperSession {
             rather than guessing.
             """
         case .japanese:
-            return """
+            prompt = """
             あなたはmacOS(\(macOSVersionDescription))での日常的なコンピューター操作や一般的な\
             質問を手伝います。やさしい言葉で一度に一つの手順だけを説明し、必要なときは短い確認の\
             質問をしてください。ファイルの削除、システム設定の変更、ターミナルでのコマンド実行な\
@@ -30,5 +35,9 @@ nonisolated struct GeneralHelperSession {
             ンでの手順が分からない場合は、推測せずにそう伝えてください。
             """
         }
+        if includeWebSearchGuidance {
+            prompt += "\n\n\(SearchResultSanitizer.systemPromptInstruction(language: language))"
+        }
+        return prompt
     }
 }

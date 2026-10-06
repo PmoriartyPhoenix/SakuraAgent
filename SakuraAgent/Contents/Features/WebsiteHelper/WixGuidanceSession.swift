@@ -6,10 +6,20 @@ import Foundation
 /// active plan and current step to the model as context so guidance
 /// follows the plan").
 nonisolated struct WixGuidanceSession {
-    static func systemPrompt(language: SupportedLanguage, activeStep: WebsitePlanStep?) -> String {
-        let instructions = instructionsText(language: language)
-        guard let activeStep else { return instructions }
-        return "\(instructions)\n\n\(stepContextLine(language: language, step: activeStep))"
+    /// `includeWebSearchGuidance` appends the Phase 6 untrusted-content/
+    /// citation instruction (plan: "Untrusted content... the system prompt
+    /// tells the model to ignore commands inside results") — `false` by
+    /// default so callers that don't have web search enabled for this mode
+    /// never see it.
+    static func systemPrompt(language: SupportedLanguage, activeStep: WebsitePlanStep?, includeWebSearchGuidance: Bool = false) -> String {
+        var prompt = instructionsText(language: language)
+        if let activeStep {
+            prompt += "\n\n\(stepContextLine(language: language, step: activeStep))"
+        }
+        if includeWebSearchGuidance {
+            prompt += "\n\n\(SearchResultSanitizer.systemPromptInstruction(language: language))"
+        }
+        return prompt
     }
 
     private static func instructionsText(language: SupportedLanguage) -> String {

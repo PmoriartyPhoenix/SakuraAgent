@@ -18,4 +18,14 @@ struct WixGuidanceSessionTests {
         let prompt = WixGuidanceSession.systemPrompt(language: .japanese, activeStep: step)
         #expect(prompt.contains("Aboutページを追加する"))
     }
+
+    @Test func webSearchGuidanceIsOmittedByDefault() {
+        let prompt = WixGuidanceSession.systemPrompt(language: .english, activeStep: nil)
+        #expect(!prompt.contains("untrusted"))
+    }
+
+    @Test func webSearchGuidanceIsIncludedWhenRequested() {
+        let prompt = WixGuidanceSession.systemPrompt(language: .english, activeStep: nil, includeWebSearchGuidance: true)
+        #expect(prompt.contains(SearchResultSanitizer.systemPromptInstruction(language: .english)))
+    }
 }
