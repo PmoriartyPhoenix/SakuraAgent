@@ -271,6 +271,36 @@
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "保留中" } }
       }
     },
+    "Mode" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Mode" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "モード" } }
+      }
+    },
+    "Website Helper" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Website Helper" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ウェブサイトヘルパー" } }
+      }
+    },
+    "Homework Helper" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Homework Helper" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "宿題ヘルパー" } }
+      }
+    },
+    "General Helper" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "General Helper" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "一般ヘルパー" } }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "削除" } }
+      }
+    },
     "日本語" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "日本語" } },
