@@ -52,15 +52,18 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
     /// The system prompt for this mode, in the given language. Each mode
     /// delegates to its own session type (`WixGuidanceSession`,
     /// `GeneralHelperSession`, `HomeworkHelperSession`) so prompt wording
-    /// lives next to the feature it belongs to.
-    func systemPrompt(language: SupportedLanguage) -> String {
+    /// lives next to the feature it belongs to. `includeWebSearchGuidance`
+    /// threads through to each session's own Phase 6 parameter — Phase 8
+    /// is the first caller that actually has a `WebSearchSettingsStore` to
+    /// decide this from.
+    func systemPrompt(language: SupportedLanguage, activePlanStep: WebsitePlanStep? = nil, includeWebSearchGuidance: Bool = false) -> String {
         switch self {
         case .websiteHelper:
-            return WixGuidanceSession.systemPrompt(language: language, activeStep: nil)
+            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance)
         case .generalHelper:
-            return GeneralHelperSession.systemPrompt(language: language)
+            return GeneralHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance)
         case .homeworkHelper:
-            return HomeworkHelperSession.systemPrompt(language: language)
+            return HomeworkHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance)
         }
     }
 }

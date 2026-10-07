@@ -7,6 +7,120 @@
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "自動" } }
       }
     },
+    "Check for updates" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Check for updates" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "更新を確認" } }
+      }
+    },
+    "Everything is up to date." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Everything is up to date." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "すべて最新の状態です。" } }
+      }
+    },
+    "An Ollama update is available." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "An Ollama update is available." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaの更新があります。" } }
+      }
+    },
+    "Models to re-check: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Models to re-check: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "再確認するモデル: %@" } }
+      }
+    },
+    "Download updates" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Download updates" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "更新をダウンロード" } }
+      }
+    },
+    "Upgrade Ollama" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Upgrade Ollama" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaをアップグレード" } }
+      }
+    },
+    "%@ failed: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ failed: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "%@ が失敗しました: %@" } }
+      }
+    },
+    "Couldn't check for updates: %@" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't check for updates: %@" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "更新を確認できませんでした: %@" } }
+      }
+    },
+    "Web Search" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Web Search" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "ウェブ検索" } }
+      }
+    },
+    "SearXNG address" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "SearXNG address" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "SearXNGのアドレス" } }
+      }
+    },
+    "Ollama" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollama" } }
+      }
+    },
+    "Upload Plan" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Upload Plan" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "プランをアップロード" } }
+      }
+    },
+    "Checklist" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Checklist" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "チェックリスト" } }
+      }
+    },
+    "Toggle floating checklist" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Toggle floating checklist" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "フローティングチェックリストの表示を切り替え" } }
+      }
+    },
+    "Settings" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "設定" } }
+      }
+    },
+    "Model" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Model" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "モデル" } }
+      }
+    },
+    "Ollama stopped responding." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ollama stopped responding." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "Ollamaが応答しなくなりました。" } }
+      }
+    },
+    "Restart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restart" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "再起動" } }
+      }
+    },
+    "Couldn't start the chat." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Couldn't start the chat." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "チャットを開始できませんでした。" } }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },

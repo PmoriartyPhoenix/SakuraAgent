@@ -1,43 +1,87 @@
 import SwiftUI
 
 /// Root view: shows `SplashScreenView` while Phase 1's startup checks run,
-/// then the (still placeholder) main window once Ollama and the required
-/// models are confirmed ready. The main window itself is Phase 8 work; the
-/// language toolbar control (Phase 3) is hosted here since this is the
-/// first real window SakuraAgent has.
+/// then bootstraps the real ManifoldKit chat runtime and hosts
+/// `MainChatWindowView` (plan, Phase 8: "one cohesive app window").
 struct ContentView: View {
     @State private var isReady = false
     @State private var titleFadeViewModel = BilingualTitleFadeViewModel()
+    @State private var chatRuntimeCoordinator: ChatRuntimeCoordinator?
+    @State private var startupError: Error?
+
     private let coordinator: StartupCoordinator
     private let languageController: LanguagePreferenceController
+    private let planProgressController = WebsitePlanProgressController()
+    private let floatingChecklistController = FloatingChecklistPanelController()
+    private let connectionMonitor: OllamaConnectionMonitor
+    private let updateCheckCoordinator: UpdateCheckCoordinator
+    private let webSearchSettings = WebSearchSettingsStore()
 
     init() {
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
         let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
+        let homebrewLauncher = HomebrewServiceLauncher(commandRunner: commandRunner)
         coordinator = StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(),
-            homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner),
+            homebrewLauncher: homebrewLauncher,
             commandRunner: commandRunner,
             manifest: manifest
         )
         languageController = LanguagePreferenceController()
+        connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
+        updateCheckCoordinator = UpdateCheckCoordinator(
+            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest),
+            commandRunner: commandRunner
+        )
     }
 
     var body: some View {
         if isReady {
-            BilingualTitleFadeView(
-                viewModel: titleFadeViewModel,
-                resolvedLanguage: languageController.preference.resolvedLanguage
-            )
-            .padding()
-            .toolbar {
-                LanguageSelectorView(controller: languageController)
+            if let chatRuntimeCoordinator {
+                MainChatWindowView(
+                    coordinator: chatRuntimeCoordinator,
+                    languageController: languageController,
+                    planProgressController: planProgressController,
+                    floatingChecklistController: floatingChecklistController,
+                    connectionMonitor: connectionMonitor,
+                    updateCheckCoordinator: updateCheckCoordinator,
+                    webSearchSettings: webSearchSettings
+                )
+            } else if let startupError {
+                VStack(spacing: 8) {
+                    Text("Couldn't start the chat.")
+                    Text(startupError.localizedDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+            } else {
+                BilingualTitleFadeView(
+                    viewModel: titleFadeViewModel,
+                    resolvedLanguage: languageController.preference.resolvedLanguage
+                )
+                .padding()
+                .task {
+                    await startChatRuntime()
+                }
             }
         } else {
             SplashScreenView(coordinator: coordinator, languageController: languageController) {
                 isReady = true
             }
+        }
+    }
+
+    private func startChatRuntime() async {
+        do {
+            chatRuntimeCoordinator = try await ChatRuntimeCoordinator.start(
+                initialMode: .generalHelper,
+                languageController: languageController,
+                webSearchSettings: webSearchSettings
+            )
+        } catch {
+            startupError = error
         }
     }
 }

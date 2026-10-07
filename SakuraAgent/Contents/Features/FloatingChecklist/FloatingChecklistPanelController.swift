@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// A thin `NSPanel` wrapper configured exactly as the plan calls for: stays
 /// above the browser without stealing focus, follows the user across
@@ -52,5 +53,13 @@ final class FloatingChecklistPanelController {
         } else {
             show()
         }
+    }
+
+    /// Replaces the hosted SwiftUI content. Call once per plan/session — the
+    /// hosted view's own `@State` (see `FloatingChecklistHostView`) handles
+    /// reacting to further changes, so this doesn't need to be called again
+    /// on every update.
+    func setContent<Content: View>(@ViewBuilder _ content: () -> Content) {
+        panel.contentViewController = NSHostingController(rootView: content())
     }
 }

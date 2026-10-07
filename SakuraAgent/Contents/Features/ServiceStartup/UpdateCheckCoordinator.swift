@@ -1,0 +1,99 @@
+import Foundation
+import Observation
+
+/// Drives the Settings "Check for Ollama and model updates" action (plan,
+/// Phase 8): runs Phase 1's `UpdateChecker`, then — if the user confirms —
+/// runs the upgrade and any model re-pulls through the same allowlisted
+/// command machinery `StartupCoordinator` uses, reusing `InstallStepChecklist`
+/// so the result renders through the same checklist UI piece.
+enum UpdateCheckPhase: Equatable {
+    case idle
+    case checking
+    case upToDate
+    case updatesAvailable(ollamaUpdateAvailable: Bool, modelNamesToRecheck: [String])
+    case applyingUpdates
+    case cancelled
+    case failed(message: String)
+}
+
+@MainActor
+@Observable
+final class UpdateCheckCoordinator {
+    private(set) var phase: UpdateCheckPhase = .idle
+    let checklist = InstallStepChecklist(steps: [])
+    private(set) var consoleLines: [String] = []
+
+    private let updateChecker: UpdateChecker
+    private let commandRunner: AllowlistedCommandRunner
+    private var runningTask: Task<Void, Never>?
+
+    init(updateChecker: UpdateChecker, commandRunner: AllowlistedCommandRunner) {
+        self.updateChecker = updateChecker
+        self.commandRunner = commandRunner
+    }
+
+    func checkForUpdates() async {
+        phase = .checking
+        do {
+            let result = try await updateChecker.checkForUpdates()
+            if result.ollamaUpdateAvailable || !result.modelNamesToRecheck.isEmpty {
+                phase = .updatesAvailable(ollamaUpdateAvailable: result.ollamaUpdateAvailable, modelNamesToRecheck: result.modelNamesToRecheck)
+            } else {
+                phase = .upToDate
+            }
+        } catch {
+            phase = .failed(message: String(localized: "Couldn't check for updates: \(error)"))
+        }
+    }
+
+    func cancelCurrentAction() {
+        runningTask?.cancel()
+    }
+
+    /// Runs the Ollama upgrade (if available) then re-pulls `modelNames` in
+    /// order, streaming output into `consoleLines` and `checklist` exactly
+    /// like `StartupCoordinator`'s install flow.
+    func applyUpdates(modelNames: [String]) {
+        guard case .updatesAvailable(let ollamaUpdateAvailable, _) = phase else { return }
+        runningTask = Task { [weak self] in
+            await self?.performApplyUpdates(ollamaUpdateAvailable: ollamaUpdateAvailable, modelNames: modelNames)
+        }
+    }
+
+    private func performApplyUpdates(ollamaUpdateAvailable: Bool, modelNames: [String]) async {
+        phase = .applyingUpdates
+        consoleLines = []
+
+        if ollamaUpdateAvailable {
+            guard await runStep(id: "upgradeOllama", title: String(localized: "Upgrade Ollama"), command: .upgradeOllama) else { return }
+        }
+        for modelName in modelNames {
+            guard await runStep(id: "pull.\(modelName)", title: String(localized: "Pull \(modelName)"), command: .pullModel(name: modelName)) else { return }
+        }
+        phase = .upToDate
+    }
+
+    /// Returns `true` if the step succeeded and the caller should continue;
+    /// `false` if it was cancelled or failed, having already set `phase`.
+    private func runStep(id: String, title: String, command: AllowlistedCommand) async -> Bool {
+        checklist.appendStep(id: id, title: title)
+        checklist.start(id)
+        do {
+            for await line in try commandRunner.run(command) {
+                try Task.checkCancellation()
+                consoleLines.append(line.text)
+            }
+            try Task.checkCancellation()
+            checklist.succeed(id)
+            return true
+        } catch is CancellationError {
+            checklist.cancel(id)
+            phase = .cancelled
+            return false
+        } catch {
+            checklist.fail(id, message: "\(error)")
+            phase = .failed(message: String(localized: "\(title) failed: \(error)"))
+            return false
+        }
+    }
+}

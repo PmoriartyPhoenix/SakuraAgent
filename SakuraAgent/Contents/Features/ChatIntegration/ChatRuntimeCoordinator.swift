@@ -1,0 +1,166 @@
+import Foundation
+import Observation
+import ManifoldKit
+
+/// Owns the real ManifoldKit chat runtime (plan: "Wire ManifoldKit's
+/// `ChatView` and conversation runtime to the Ollama backend") and ties it
+/// to everything built in Phases 2–7: the mode/language system prompt, the
+/// web-search tool and its runtime, and per-message model routing.
+///
+/// Ollama-only, no cloud backends — `ManifoldKit.quickStart(configuration:)`
+/// registers Ollama *and* the cloud SaaS families together (they're bundled
+/// as "the default backends"), so this calls the `backends:` overload with
+/// `includeDefaultBackends: false` instead. See
+/// `Docs/Decisions/Phase8-Main-UI-Integration.md`.
+@MainActor
+@Observable
+final class ChatRuntimeCoordinator {
+    let viewModel: ChatViewModel
+    let bootstrap: ManifoldBootstrap
+    let sessionManager: SessionManagerViewModel
+    let searchStatusReporter = SearchActivityStatusReporter()
+
+    private(set) var selectedMode: AssistantMode
+
+    /// `nil` means "Auto (router)" — read by the toolbar model picker so
+    /// its label survives the view being reconstructed, rather than
+    /// duplicating this in view-local `@State`.
+    var pinnedModelName: String? { overrideStore.pinnedModelName }
+
+    private let languageController: LanguagePreferenceController
+    private let modelSelector: ModelSelector
+    private let overrideStore: ManualModelOverrideStore
+    private let webSearchSettings: WebSearchSettingsStore
+    private let ollamaBaseURLString: String
+
+    private var routingTask: Task<Void, Never>?
+
+    init(
+        quickStartResult: QuickStartResult,
+        initialMode: AssistantMode,
+        languageController: LanguagePreferenceController,
+        modelSelector: ModelSelector,
+        overrideStore: ManualModelOverrideStore,
+        webSearchSettings: WebSearchSettingsStore,
+        ollamaBaseURLString: String = APIProvider.ollama.defaultBaseURL
+    ) {
+        self.viewModel = quickStartResult.viewModel
+        self.bootstrap = quickStartResult.bootstrap
+        self.sessionManager = quickStartResult.sessionManager
+        self.selectedMode = initialMode
+        self.languageController = languageController
+        self.modelSelector = modelSelector
+        self.overrideStore = overrideStore
+        self.webSearchSettings = webSearchSettings
+        self.ollamaBaseURLString = ollamaBaseURLString
+
+        let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
+        let webSearchRuntime = SearxngWebSearchRuntime(
+            coordinator: searchCoordinator,
+            statusReporter: searchStatusReporter,
+            language: { [languageController] in languageController.languageForModelPrompt }
+        )
+        viewModel.configure(webSearchRuntime: webSearchRuntime)
+
+        applyModeAndLanguage()
+        selectEndpoint(modelName: overrideStore.pinnedModelName ?? initialMode.defaultModelName)
+    }
+
+    /// Switches the active mode: tags a new conversation if the current one
+    /// already has messages (plan: "switching mode starts or tags a new
+    /// conversation"), rebuilds the system prompt, re-installs the
+    /// search_web tool if the new mode allows it, and re-routes to the
+    /// mode's (or the pinned) default model.
+    func setMode(_ mode: AssistantMode) async {
+        guard mode != selectedMode else { return }
+        selectedMode = mode
+        if !viewModel.messages.isEmpty {
+            _ = try? await sessionManager.createSession(title: mode.displayName)
+        }
+        applyModeAndLanguage()
+        await installToolSources()
+        selectEndpoint(modelName: overrideStore.pinnedModelName ?? mode.defaultModelName)
+    }
+
+    /// Call whenever the resolved language changes (Phase 3) so the system
+    /// prompt stays in the right language without needing a mode switch.
+    func applyModeAndLanguage() {
+        let language = languageController.languageForModelPrompt
+        let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
+        viewModel.systemPrompt = selectedMode.systemPrompt(language: language, includeWebSearchGuidance: searchAllowed)
+    }
+
+    /// Call after a `WebSearchSettingsStore` change so the installed tool
+    /// set (and the system prompt's search guidance) reflect it immediately.
+    func installToolSources() async {
+        let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
+        let sources: [any SessionToolSource] = searchAllowed ? [WebSearchToolSource(viewModel: viewModel)] : []
+        await bootstrap.conversationRuntime.updateSessionToolSources(sources)
+    }
+
+    /// Manual pin always wins (Phase 2); otherwise runs the router ~0.4s
+    /// after the user stops typing, so the right model is already selected
+    /// by the time they press send. `ChatView` has no pre-send hook to
+    /// intercept — see the decisions doc for why this is a debounce on
+    /// `inputText` rather than a clean interception point.
+    func handleInputTextChanged(_ text: String, installedModelNames: [String]) {
+        routingTask?.cancel()
+        guard overrideStore.pinnedModelName == nil else { return }
+        routingTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self else { return }
+            let decision = await self.modelSelector.selectModel(
+                for: text,
+                mode: self.selectedMode.rawValue,
+                language: self.languageController.languageForModelPrompt.rawValue,
+                installedModelNames: installedModelNames,
+                fallbackModelName: self.selectedMode.defaultModelName
+            )
+            self.selectEndpoint(modelName: decision.modelName)
+        }
+    }
+
+    /// Pins `modelName` and routes to it immediately — the toolbar model
+    /// picker's "pinned" path.
+    func pinModel(_ modelName: String?) {
+        overrideStore.setPinnedModel(modelName)
+        selectEndpoint(modelName: modelName ?? selectedMode.defaultModelName)
+    }
+
+    private func selectEndpoint(modelName: String) {
+        bootstrap.inferenceService.keepAlivePolicy = OllamaModelResidencyPolicy.keepAlivePolicy(forModelName: modelName)
+        viewModel.selectedEndpoint = APIEndpointRecord(provider: .ollama, baseURL: ollamaBaseURLString, modelName: modelName)
+        viewModel.dispatchSelectedLoad()
+    }
+}
+
+extension ChatRuntimeCoordinator {
+    /// Bootstraps the Ollama-only runtime and assembles the coordinator.
+    /// Separated from `init` so it can be `async` and `throws` without
+    /// making the coordinator itself conditionally-initialized.
+    static func start(
+        initialMode: AssistantMode,
+        languageController: LanguagePreferenceController,
+        overrideStore: ManualModelOverrideStore = ManualModelOverrideStore(),
+        webSearchSettings: WebSearchSettingsStore = WebSearchSettingsStore()
+    ) async throws -> ChatRuntimeCoordinator {
+        let result = try await ManifoldKit.quickStart(
+            backends: [OllamaBackends.self],
+            includeDefaultBackends: false,
+            configuration: ManifoldConfiguration(
+                appName: "SakuraAgent",
+                bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.sakuraagent.app"
+            )
+        )
+        let catalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])
+        let modelSelector = ModelSelector(router: LocalModelRouter(catalog: catalog), overrideStore: overrideStore)
+        return ChatRuntimeCoordinator(
+            quickStartResult: result,
+            initialMode: initialMode,
+            languageController: languageController,
+            modelSelector: modelSelector,
+            overrideStore: overrideStore,
+            webSearchSettings: webSearchSettings
+        )
+    }
+}
