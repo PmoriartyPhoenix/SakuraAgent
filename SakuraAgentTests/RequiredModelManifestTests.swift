@@ -53,6 +53,19 @@ struct RequiredModelManifestTests {
             try RequiredModelManifestLoader.load(bundle: Bundle(for: BundleMarker.self), resourceName: "DoesNotExist")
         }
     }
+
+    @Test func loaderThrowsWhenResourceDoesNotDecodeAsAManifest() {
+        // Reuses a real bundled resource with a different JSON shape
+        // (`ModelCapabilityCatalog.json` has an "entries" array, not
+        // "models") rather than adding a dedicated malformed-JSON fixture.
+        #expect(throws: RequiredModelManifestError.decodingFailed) {
+            try RequiredModelManifestLoader.load(bundle: .main, resourceName: "ModelCapabilityCatalog")
+        }
+    }
+
+    @Test func entryIdentityIsItsName() {
+        #expect(ManifestModelEntry(name: "qwen3:8b", required: true).id == "qwen3:8b")
+    }
 }
 
 private final class BundleMarker {}

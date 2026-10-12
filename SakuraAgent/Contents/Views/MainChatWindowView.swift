@@ -63,6 +63,9 @@ struct MainChatWindowView: View {
         .task {
             await refreshInstalledModelNames()
             connectionMonitor.startMonitoring()
+            GlobalChecklistShortcut.register {
+                floatingChecklistController.toggleVisibility()
+            }
         }
         .onDisappear {
             connectionMonitor.stopMonitoring()

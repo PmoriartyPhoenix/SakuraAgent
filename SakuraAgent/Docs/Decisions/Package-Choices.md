@@ -144,3 +144,27 @@ and installs `WebSearchToolSource(viewModel: chatViewModel)` as a session tool s
 (Phase 6). Triggers 2 (router's `needs_web`) and 3 ("Look this up") don't go through the tool-calling
 path at all — they can call `SearxngWebSearchRuntime.search(query:)` (or `ChatViewModel.searchWeb`)
 directly once Phase 8/5's UI owns a live instance.
+
+## Search-result HTML stripping: a bounded regex, not a full HTML-parsing package
+
+**Date:** 2026-10-11
+
+**Context:** `SearchResultSanitizer.stripHTML` strips tags and unescapes a handful of HTML entities
+from SearXNG result titles/snippets with a regex plus a fixed 5-entry entity table, flagged during
+Phase 9's final coding-standards pass as hand-rolled parsing that a package (e.g. SwiftSoup) could
+in principle replace.
+
+**Decision:** Keep the regex. SearXNG's documented JSON search API (`docs.searxng.org/dev/search_api.html`)
+returns `title`/`content` as near-plain text with at most light highlighting markup (`<b>` around
+matched terms) around a matched query term — not arbitrary HTML documents with nested markup,
+scripts, or a long tail of numeric character references. A full HTML parser is built for arbitrary,
+possibly-malformed documents; this input is already a narrow, bounded shape.
+
+**Why not adopted:** Pulling in a parsing package for a five-character tag-stripping regex over
+short, already-constrained snippets would add dependency surface without closing a real gap this
+input shape can actually hit. The one real limitation — only `&amp;`/`&lt;`/`&gt;`/`&quot;`/`&#39;`
+are unescaped, not the full numeric/named entity space — is accepted because SearXNG's responses
+observed in practice don't carry exotic entities in these fields.
+
+**How to apply:** If a future search provider is added that returns richer or less-constrained HTML
+in these fields, re-open this decision rather than extending the ad-hoc entity table further.
