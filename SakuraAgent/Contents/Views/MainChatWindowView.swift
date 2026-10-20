@@ -89,6 +89,11 @@ struct MainChatWindowView: View {
         .onChange(of: coordinator.viewModel.inputText) { _, newText in
             coordinator.handleInputTextChanged(newText, installedModelNames: installedModelNames)
             updateDetectedCheckMyAnswerSplit(for: newText)
+            // Covers both typed and dictated input — `VoiceInputCoordinator`
+            // writes transcription results into this same `inputText`
+            // property (see `toggleVoiceInput()` below), so one hook
+            // handles automatic Japanese detection for both input paths.
+            languageController.handleUserInput(newText)
         }
         .onChange(of: planProgressController.activePlan?.id) { _, _ in
             updateFloatingChecklistVisibility()
