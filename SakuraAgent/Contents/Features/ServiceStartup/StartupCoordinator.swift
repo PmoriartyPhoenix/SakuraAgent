@@ -25,6 +25,9 @@ private enum StartupStepID {
     static let checkOllamaRunning = "checkOllamaRunning"
     static let checkRequiredModels = "checkRequiredModels"
     static let fetchKanjiGradeData = "fetchKanjiGradeData"
+    static let checkSympyAvailability = "checkSympyAvailability"
+    static let checkForOllamaUpdates = "checkForOllamaUpdates"
+    static let installSympy = "installSympy"
     static func pullModel(_ name: String) -> String { "pullModel.\(name)" }
 }
 
@@ -55,12 +58,26 @@ final class StartupCoordinator {
     /// Set while an optional-model pull is running, keyed by model name, so
     /// the UI can show per-model progress without a phase change.
     private(set) var optionalModelPullInProgress: String?
+    /// `true` once the non-blocking startup check finds `sympy` missing —
+    /// offered on the ready screen the same way optional models are,
+    /// never blocking `phase`.
+    private(set) var isSympyInstallOffered = false
+    private(set) var isSympyInstallInProgress = false
+    /// `false` until `checkSympyAvailabilityIfNeeded()` resolves — lets
+    /// `SplashScreenView` tell "not checked yet" apart from "checked, not
+    /// needed," since both otherwise look like `isSympyInstallOffered ==
+    /// false`. Needed because this check runs concurrently with `start()`
+    /// and isn't guaranteed to finish before `phase` reaches `.ready`.
+    private(set) var hasCheckedSympyAvailability = false
 
     private let healthChecker: OllamaServiceHealthChecker
     private let homebrewLauncher: HomebrewServiceLauncher
     private let commandRunner: AllowlistedCommandRunner
     private let manifest: RequiredModelManifest
     private let kyoikuKanjiFetcher: KyoikuKanjiFetcher
+    private let sympyAvailabilityChecker: SympyAvailabilityChecker
+    private let pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner
+    private let updateChecker: UpdateChecker
     private let isHomebrewInstalled: @Sendable () -> Bool
     private let isOllamaInstalled: @Sendable () -> Bool
     private let hasSufficientDiskSpace: @Sendable () -> Bool
@@ -87,6 +104,9 @@ final class StartupCoordinator {
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
         kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(),
+        sympyAvailabilityChecker: SympyAvailabilityChecker = SympyAvailabilityChecker(),
+        pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner = PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner()),
+        updateChecker: UpdateChecker? = nil,
         isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
         isOllamaInstalled: @escaping @Sendable () -> Bool = { AllowlistedCommandRunner.defaultLocateExecutable("ollama") != nil },
         hasSufficientDiskSpace: @escaping @Sendable () -> Bool = { DiskSpaceChecker.hasSufficientSpaceForModelPull() },
@@ -99,6 +119,9 @@ final class StartupCoordinator {
         self.commandRunner = commandRunner
         self.manifest = manifest
         self.kyoikuKanjiFetcher = kyoikuKanjiFetcher
+        self.sympyAvailabilityChecker = sympyAvailabilityChecker
+        self.pythonEnvironmentCommandRunner = pythonEnvironmentCommandRunner
+        self.updateChecker = updateChecker ?? UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: isHomebrewInstalled)
         self.isHomebrewInstalled = isHomebrewInstalled
         self.isOllamaInstalled = isOllamaInstalled
         self.hasSufficientDiskSpace = hasSufficientDiskSpace
@@ -200,6 +223,68 @@ final class StartupCoordinator {
         }
     }
 
+    /// Checks whether `sympy` is importable by the system's `python3` —
+    /// Ensemble's equation-solving path needs it, pure arithmetic doesn't.
+    /// Same dynamic-append, never-touches-`phase` pattern as
+    /// `fetchKanjiGradeDataIfNeeded()`, and independent of whether Ensemble
+    /// itself is toggled on in Settings. Always succeeds its own checklist
+    /// row — missing `sympy` isn't an error, it's an optional offer
+    /// surfaced separately via `isSympyInstallOffered`, the same way
+    /// `optionalModelNamesAvailable` surfaces optional models without
+    /// failing "Check required models."
+    func checkSympyAvailabilityIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.checkSympyAvailability, title: String(localized: "Check equation-solving tools"))
+        checklist.start(StartupStepID.checkSympyAvailability)
+        isSympyInstallOffered = !(await sympyAvailabilityChecker.isSympyAvailable())
+        hasCheckedSympyAvailability = true
+        checklist.succeed(StartupStepID.checkSympyAvailability)
+    }
+
+    /// Installs `sympy` for the system's `python3` — only ever run after
+    /// explicit user confirmation (the ready screen's offer), never
+    /// automatically. Doesn't touch `phase`.
+    func userConfirmedInstallSympy() {
+        guard isSympyInstallOffered, !isSympyInstallInProgress else { return }
+        runningTask = Task { [weak self] in await self?.performInstallSympy() }
+    }
+
+    private func performInstallSympy() async {
+        isSympyInstallInProgress = true
+        consoleLines = []
+        checklist.appendStep(id: StartupStepID.installSympy, title: String(localized: "Install sympy"))
+        checklist.start(StartupStepID.installSympy)
+        do {
+            for await line in try pythonEnvironmentCommandRunner.run(.installSympy) {
+                try Task.checkCancellation()
+                consoleLines.append(line.text)
+            }
+            try Task.checkCancellation()
+            checklist.succeed(StartupStepID.installSympy)
+            isSympyInstallOffered = false
+        } catch is CancellationError {
+            checklist.cancel(StartupStepID.installSympy)
+        } catch {
+            checklist.fail(StartupStepID.installSympy, message: "\(error)")
+        }
+        isSympyInstallInProgress = false
+    }
+
+    /// Checks for Ollama/model updates at launch — the same check Settings'
+    /// manual "Check for Ollama and model updates" button already runs
+    /// (`UpdateChecker`), now also run automatically and non-blockingly on
+    /// every launch. Never applies anything itself; that still only
+    /// happens through Settings' confirmed `UpdateCheckCoordinator` flow.
+    func checkForOllamaUpdatesIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.checkForOllamaUpdates, title: String(localized: "Check for updates"))
+        checklist.start(StartupStepID.checkForOllamaUpdates)
+        do {
+            _ = try await updateChecker.checkForUpdates()
+            checklist.succeed(StartupStepID.checkForOllamaUpdates)
+        } catch {
+            checklist.fail(StartupStepID.checkForOllamaUpdates, message: "\(error)")
+        }
+    }
+
     /// Resets the checklist and console, then runs the read-only checks again.
     func retry() async {
         checklist.reset()
@@ -223,7 +308,7 @@ final class StartupCoordinator {
             return
         } catch {
             checklist.fail(StartupStepID.checkOllamaInstalled, message: "\(error)")
-            phase = .failed(message: String(localized: "Couldn't install Ollama: \(error)"))
+            phase = .failed(message: String(localized: "Couldn't install Ollama: \(String(describing: error))"))
             return
         }
         guard isOllamaInstalled() else {
@@ -252,7 +337,7 @@ final class StartupCoordinator {
             return
         } catch {
             checklist.fail(StartupStepID.checkOllamaRunning, message: "\(error)")
-            phase = .failed(message: String(localized: "Couldn't start Ollama: \(error)"))
+            phase = .failed(message: String(localized: "Couldn't start Ollama: \(String(describing: error))"))
             return
         }
 
@@ -304,7 +389,7 @@ final class StartupCoordinator {
                 return
             } catch {
                 checklist.fail(stepID, message: "\(error)")
-                phase = .failed(message: String(localized: "Couldn't pull \(modelName): \(error)"))
+                phase = .failed(message: String(localized: "Couldn't pull \(modelName): \(String(describing: error))"))
                 return
             }
         }

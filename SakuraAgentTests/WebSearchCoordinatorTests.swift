@@ -18,11 +18,11 @@ struct WebSearchCoordinatorTests {
 
     @Test func repeatedIdenticalQueryWithinTTLIsServedFromCacheNotTheClient() async throws {
         let client = FakeRawWebSearchClient(behavior: .reply([makeResult("A")]))
-        var currentTime = 1000.0
-        let coordinator = WebSearchCoordinator(client: client, cacheTTLSeconds: 300, now: { currentTime })
+        let currentTime = MutableTimeBox(1000.0)
+        let coordinator = WebSearchCoordinator(client: client, cacheTTLSeconds: 300, now: { currentTime.value })
 
         _ = try await coordinator.search(query: "test", maxResults: 5)
-        currentTime += 10
+        currentTime.value += 10
         _ = try await coordinator.search(query: "test", maxResults: 5)
 
         #expect(client.callCount == 1)
@@ -30,11 +30,11 @@ struct WebSearchCoordinatorTests {
 
     @Test func queryIsRefetchedOnceTheCacheEntryExpires() async throws {
         let client = FakeRawWebSearchClient(behavior: .reply([makeResult("A")]))
-        var currentTime = 1000.0
-        let coordinator = WebSearchCoordinator(client: client, cacheTTLSeconds: 300, now: { currentTime })
+        let currentTime = MutableTimeBox(1000.0)
+        let coordinator = WebSearchCoordinator(client: client, cacheTTLSeconds: 300, now: { currentTime.value })
 
         _ = try await coordinator.search(query: "test", maxResults: 5)
-        currentTime += 301
+        currentTime.value += 301
         _ = try await coordinator.search(query: "test", maxResults: 5)
 
         #expect(client.callCount == 2)

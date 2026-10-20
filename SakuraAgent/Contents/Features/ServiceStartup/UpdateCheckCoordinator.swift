@@ -44,7 +44,7 @@ final class UpdateCheckCoordinator {
                 phase = .upToDate
             }
         } catch {
-            phase = .failed(message: String(localized: "Couldn't check for updates: \(error)"))
+            phase = .failed(message: String(localized: "Couldn't check for updates: \(String(describing: error))"))
         }
     }
 
@@ -113,7 +113,7 @@ final class UpdateCheckCoordinator {
             return false
         } catch {
             checklist.fail(id, message: "\(error)")
-            phase = .failed(message: String(localized: "\(title) failed: \(error)"))
+            phase = .failed(message: String(localized: "\(title) failed: \(String(describing: error))"))
             return false
         }
     }

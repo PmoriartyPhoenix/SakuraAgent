@@ -19,6 +19,7 @@ final class ChatRuntimeCoordinator {
     let bootstrap: ManifoldBootstrap
     let sessionManager: SessionManagerViewModel
     let searchStatusReporter = SearchActivityStatusReporter()
+    let ensembleStatusReporter = EnsembleStatusReporter()
 
     private(set) var selectedMode: AssistantMode
 
@@ -33,6 +34,7 @@ final class ChatRuntimeCoordinator {
     private let webSearchSettings: WebSearchSettingsStore
     private let kanjiGradeLevelStore: KanjiGradeLevelStore
     private let ollamaServerSettings: OllamaServerSettingsStore
+    private let ensembleSettings: EnsembleSettingsStore
 
     private var routingTask: Task<Void, Never>?
 
@@ -44,7 +46,8 @@ final class ChatRuntimeCoordinator {
         overrideStore: ManualModelOverrideStore,
         webSearchSettings: WebSearchSettingsStore,
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore(),
-        ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore()
+        ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore(),
+        ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore()
     ) {
         self.viewModel = quickStartResult.viewModel
         self.bootstrap = quickStartResult.bootstrap
@@ -56,6 +59,7 @@ final class ChatRuntimeCoordinator {
         self.webSearchSettings = webSearchSettings
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
         self.ollamaServerSettings = ollamaServerSettings
+        self.ensembleSettings = ensembleSettings
 
         let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
         let webSearchRuntime = SearxngWebSearchRuntime(
@@ -64,6 +68,18 @@ final class ChatRuntimeCoordinator {
             language: { [languageController] in languageController.languageForModelPrompt }
         )
         viewModel.configure(webSearchRuntime: webSearchRuntime)
+
+        let viewModelRef = viewModel
+        viewModel.postGenerationTasks = [
+            AnswerVerificationPostGenerationTask(
+                ensembleSettings: ensembleSettings,
+                statusReporter: ensembleStatusReporter,
+                verifier: EnsembleVerifier(),
+                getMessages: { @MainActor in viewModelRef.messages },
+                getCurrentMode: { @MainActor [weak self] in self?.selectedMode ?? initialMode },
+                getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english }
+            )
+        ]
 
         applyModeAndLanguage()
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? initialMode.defaultModelName)

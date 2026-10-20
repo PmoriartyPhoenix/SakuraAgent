@@ -19,12 +19,24 @@ struct StartupCoordinatorTests {
         kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(
             pageFetcher: FakeKyoikuKanjiPageFetcher(behaviorsByURL: [:]),
             cache: KyoikuKanjiCache(defaults: UserDefaults(suiteName: "StartupCoordinatorTests.unused.\(UUID().uuidString)")!)
-        )
+        ),
+        sympyAvailable: Bool = true,
+        pythonProcessRunner: FakeProcessRunner = FakeProcessRunner()
     ) -> StartupCoordinator {
         let commandRunner = AllowlistedCommandRunner(
             processRunner: processRunner,
             manifest: manifest,
             locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
+        )
+        let sympyProcessRunner = StreamTaggedFakeProcessRunner(
+            linesToYield: sympyAvailable ? [] : [ProcessOutputLine(stream: .standardError, text: "ModuleNotFoundError")]
+        )
+        let sympyAvailabilityChecker = SympyAvailabilityChecker(
+            commandRunner: PythonEnvironmentCommandRunner(processRunner: sympyProcessRunner, locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") })
+        )
+        let pythonEnvironmentCommandRunner = PythonEnvironmentCommandRunner(
+            processRunner: pythonProcessRunner,
+            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") }
         )
         return StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: health)),
@@ -32,6 +44,9 @@ struct StartupCoordinatorTests {
             commandRunner: commandRunner,
             manifest: manifest,
             kyoikuKanjiFetcher: kyoikuKanjiFetcher,
+            sympyAvailabilityChecker: sympyAvailabilityChecker,
+            pythonEnvironmentCommandRunner: pythonEnvironmentCommandRunner,
+            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { homebrewInstalled }),
             isHomebrewInstalled: { homebrewInstalled },
             isOllamaInstalled: { ollamaInstalled },
             hasSufficientDiskSpace: { hasSufficientDiskSpace },
@@ -287,5 +302,66 @@ struct StartupCoordinatorTests {
             Issue.record("Expected .failed, got \(String(describing: step?.state))")
         }
         #expect(coordinator.phase == .ready)
+    }
+
+    @Test func checkingSympyAvailabilityWhenAvailableDoesNotOfferAnInstall() async {
+        let coordinator = makeCoordinator(sympyAvailable: true)
+
+        await coordinator.checkSympyAvailabilityIfNeeded()
+
+        #expect(coordinator.hasCheckedSympyAvailability)
+        #expect(!coordinator.isSympyInstallOffered)
+        let step = coordinator.checklist.steps.first { $0.id == "checkSympyAvailability" }
+        #expect(step?.state == .succeeded)
+        #expect(coordinator.phase == .checking)
+    }
+
+    @Test func checkingSympyAvailabilityWhenMissingOffersAnInstallWithoutTouchingPhase() async {
+        let coordinator = makeCoordinator(sympyAvailable: false)
+
+        await coordinator.start()
+        await coordinator.checkSympyAvailabilityIfNeeded()
+
+        #expect(coordinator.isSympyInstallOffered)
+        let step = coordinator.checklist.steps.first { $0.id == "checkSympyAvailability" }
+        #expect(step?.state == .succeeded)
+        #expect(coordinator.phase == .ready)
+    }
+
+    @Test func confirmingInstallSympyRunsThePipInstallAndClearsTheOffer() async throws {
+        let processRunner = FakeProcessRunner()
+        let coordinator = makeCoordinator(sympyAvailable: false, pythonProcessRunner: processRunner)
+        await coordinator.checkSympyAvailabilityIfNeeded()
+        #expect(coordinator.isSympyInstallOffered)
+
+        coordinator.userConfirmedInstallSympy()
+        try await Task.sleep(for: .milliseconds(50))
+
+        #expect(processRunner.invocations.first?.arguments == ["-m", "pip", "install", "--user", "sympy"])
+        #expect(!coordinator.isSympyInstallOffered)
+        #expect(!coordinator.isSympyInstallInProgress)
+    }
+
+    @Test func checkForOllamaUpdatesSucceedsItsOwnStepWithoutTouchingPhase() async {
+        let coordinator = makeCoordinator(health: .fail)
+
+        await coordinator.checkForOllamaUpdatesIfNeeded()
+
+        let step = coordinator.checklist.steps.first { $0.id == "checkForOllamaUpdates" }
+        #expect(step?.state == .succeeded)
+        #expect(coordinator.phase == .checking)
+    }
+
+    @Test func checkForOllamaUpdatesFailsItsOwnStepWhenHomebrewIsMissing() async {
+        let coordinator = makeCoordinator(homebrewInstalled: false)
+
+        await coordinator.checkForOllamaUpdatesIfNeeded()
+
+        let step = coordinator.checklist.steps.first { $0.id == "checkForOllamaUpdates" }
+        if case .failed = step?.state {
+            // expected
+        } else {
+            Issue.record("Expected .failed, got \(String(describing: step?.state))")
+        }
     }
 }

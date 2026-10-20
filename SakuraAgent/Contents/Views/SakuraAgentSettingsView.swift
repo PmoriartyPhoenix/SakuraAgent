@@ -22,9 +22,12 @@ struct SakuraAgentSettingsView: View {
     @State private var kanjiSourceURLText: String
     @State private var installedModelNames: [String] = []
     @State private var isCheckingModels = false
+    @State private var isEnsembleEnabled: Bool
+    @State private var isEnsembleThinkingVisible: Bool
 
     private let ollamaServerSettings = OllamaServerSettingsStore()
     private let kanjiSourceSettings = KyoikuKanjiSourceSettingsStore()
+    private let ensembleSettings = EnsembleSettingsStore()
 
     init(
         webSearchSettings: WebSearchSettingsStore,
@@ -43,6 +46,8 @@ struct SakuraAgentSettingsView: View {
         _kanjiGradeLevel = State(initialValue: kanjiGradeLevelStore.gradeLevel)
         _ollamaBaseURLText = State(initialValue: OllamaServerSettingsStore().baseURL.absoluteString)
         _kanjiSourceURLText = State(initialValue: KyoikuKanjiSourceSettingsStore().primaryURL.absoluteString)
+        _isEnsembleEnabled = State(initialValue: EnsembleSettingsStore().isEnabled)
+        _isEnsembleThinkingVisible = State(initialValue: EnsembleSettingsStore().isThinkingVisible)
     }
 
     var body: some View {
@@ -67,6 +72,11 @@ struct SakuraAgentSettingsView: View {
                 }
                 .foregroundStyle(.secondary)
                 .disabled(true)
+            }
+            Section(String(localized: "Ensemble")) {
+                Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
+                Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
+                MathToolsRow()
             }
             Section(String(localized: "Ollama Server")) {
                 TextField(String(localized: "Server address"), text: $ollamaBaseURLText)
@@ -95,6 +105,14 @@ struct SakuraAgentSettingsView: View {
         }
         .onChange(of: kanjiGradeLevel) { _, newValue in
             kanjiGradeLevelStore.gradeLevel = newValue
+            onSettingsChanged()
+        }
+        .onChange(of: isEnsembleEnabled) { _, newValue in
+            ensembleSettings.setIsEnabled(newValue)
+            onSettingsChanged()
+        }
+        .onChange(of: isEnsembleThinkingVisible) { _, newValue in
+            ensembleSettings.setIsThinkingVisible(newValue)
             onSettingsChanged()
         }
     }

@@ -1,8 +1,13 @@
 import Foundation
 import Observation
 
-/// Where one checklist step currently stands.
-enum InstallStepState: Equatable, Sendable {
+/// Where one checklist step currently stands. `nonisolated` so its
+/// `Equatable` conformance can be used from a nonisolated context (for
+/// example `#expect`'s macro-expanded comparison code) — without this,
+/// this project's `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` setting
+/// would implicitly isolate the conformance to the main actor, which
+/// Swift 6 mode rejects when the comparison itself happens off-MainActor.
+nonisolated enum InstallStepState: Equatable, Sendable {
     case pending
     case running
     case succeeded
@@ -12,7 +17,7 @@ enum InstallStepState: Equatable, Sendable {
 
 /// One row in the startup/install checklist (for example "Check Homebrew",
 /// "Start service", "Pull qwen3:8b").
-struct InstallStep: Identifiable, Equatable, Sendable {
+nonisolated struct InstallStep: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     var state: InstallStepState = .pending

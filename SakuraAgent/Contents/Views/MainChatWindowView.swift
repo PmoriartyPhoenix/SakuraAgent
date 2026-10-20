@@ -26,10 +26,13 @@ struct MainChatWindowView: View {
     @State private var hoverViewModel = ChecklistItemHoverGuidanceViewModel()
     @State private var voiceInputCoordinator = VoiceInputCoordinator(engine: SFSpeechRecognitionEngine())
     @State private var voiceInputAlertMessage: String?
+    @State private var detectedCheckMyAnswerSplit: HomeworkAnswerSplit?
+    @State private var isShowingCheckMyAnswerPopup = false
 
     var body: some View {
         VStack(spacing: 0) {
             OllamaConnectionBannerView(monitor: connectionMonitor)
+            checkMyAnswerBanner
             NavigationStack {
                 ChatView(showModelManagement: $showModelManagement)
             }
@@ -85,6 +88,7 @@ struct MainChatWindowView: View {
         }
         .onChange(of: coordinator.viewModel.inputText) { _, newText in
             coordinator.handleInputTextChanged(newText, installedModelNames: installedModelNames)
+            updateDetectedCheckMyAnswerSplit(for: newText)
         }
         .onChange(of: planProgressController.activePlan?.id) { _, _ in
             updateFloatingChecklistVisibility()
@@ -102,6 +106,13 @@ struct MainChatWindowView: View {
                     coordinator.applyModeAndLanguage()
                     await coordinator.installToolSources()
                     coordinator.reapplyOllamaServerAddress()
+                }
+            }
+        }
+        .sheet(isPresented: $isShowingCheckMyAnswerPopup) {
+            if let split = detectedCheckMyAnswerSplit {
+                HomeworkAnswerCheckPopupView(split: split, language: languageController.languageForModelPrompt) {
+                    isShowingCheckMyAnswerPopup = false
                 }
             }
         }
@@ -131,6 +142,35 @@ struct MainChatWindowView: View {
         }
         .accessibilityLabel(String(localized: "Voice input"))
         .help(voiceInputCoordinator.isListening ? String(localized: "Stop dictation") : String(localized: "Start dictation"))
+    }
+
+    /// Shown only when `HomeworkAnswerPatternDetector` flags what's
+    /// currently typed — never a standing affordance. `ChatView` has no
+    /// pre-send hook (same limitation already noted for model routing), so
+    /// this can only suggest the popup while she's still typing, not
+    /// intercept the actual send.
+    @ViewBuilder
+    private var checkMyAnswerBanner: some View {
+        if detectedCheckMyAnswerSplit != nil {
+            HStack {
+                Text(String(localized: "This looks like a problem with an answer."))
+                Spacer()
+                Button(String(localized: "Check it")) {
+                    isShowingCheckMyAnswerPopup = true
+                }
+            }
+            .font(.callout)
+            .padding(8)
+            .background(.yellow.opacity(0.15))
+        }
+    }
+
+    private func updateDetectedCheckMyAnswerSplit(for text: String) {
+        guard selectedMode == .homeworkHelper, HomeworkAnswerPatternDetector.detects(text, language: languageController.languageForModelPrompt) else {
+            detectedCheckMyAnswerSplit = nil
+            return
+        }
+        detectedCheckMyAnswerSplit = HomeworkAnswerPatternDetector.split(text)
     }
 
     private func toggleVoiceInput() async {

@@ -13,17 +13,30 @@ final class FakeRawWebSearchClient: RawWebSearchClient, @unchecked Sendable {
     }
 
     let behavior: Behavior
-    private(set) var callCount = 0
     private let lock = NSLock()
+    private var _callCount = 0
+    var callCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return _callCount
+    }
 
     init(behavior: Behavior) {
         self.behavior = behavior
     }
 
-    func search(query: String, maxResults: Int) async throws -> [SearchResult] {
+    /// Does the actual locking in a plain (non-`async`) function — calling
+    /// `NSLock.lock()`/`unlock()` directly inside an `async` function body
+    /// is flagged under Swift 6's strict concurrency checking, same as
+    /// `FakeOllamaHTTPTransport`'s `recordRequest`.
+    private func recordCall() {
         lock.lock()
-        callCount += 1
-        lock.unlock()
+        defer { lock.unlock() }
+        _callCount += 1
+    }
+
+    func search(query: String, maxResults: Int) async throws -> [SearchResult] {
+        recordCall()
 
         switch behavior {
         case .reply(let results):

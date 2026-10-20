@@ -44,7 +44,10 @@ struct AllowedWebPageOpenerTests {
     }
 
     @Test func openCallsTheInjectedHandlerOnlyWhenAllowed() {
-        var openedURLs: [URL] = []
+        // Mutated sequentially within this single test body, never
+        // actually accessed concurrently — see the identical note in
+        // WebSearchCoordinatorTests.swift.
+        nonisolated(unsafe) var openedURLs: [URL] = []
         let opener = AllowedWebPageOpener(allowedHostSuffixes: ["wix.com"], openURL: { openedURLs.append($0) })
 
         let openedAllowed = opener.open(URL(string: "https://wix.com/")!)

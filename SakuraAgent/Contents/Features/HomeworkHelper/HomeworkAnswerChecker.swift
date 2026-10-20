@@ -55,6 +55,8 @@ nonisolated struct HomeworkAnswerChecker {
     private let guardrail: HomeworkGuardrailFilter
     private let modelName: String
     private let numCtx: Int
+    private let mathExtractor: MathExpressionExtractor
+    private let mathSolver: PythonMathSolver
 
     /// `deepseek-r1:8b` per the plan and Phase 2's `ModelCapabilityCatalog`
     /// role table ("Step-by-step reasoning: math and logic, Homework
@@ -63,15 +65,29 @@ nonisolated struct HomeworkAnswerChecker {
         client: any HomeworkCheckerInferenceClient = OllamaHomeworkCheckerInferenceClient(),
         guardrail: HomeworkGuardrailFilter = HomeworkGuardrailFilter(),
         modelName: String = "deepseek-r1:8b",
-        numCtx: Int = 4096
+        numCtx: Int = 4096,
+        mathExtractor: MathExpressionExtractor = MathExpressionExtractor(),
+        mathSolver: PythonMathSolver = PythonMathSolver(commandRunner: PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner()))
     ) {
         self.client = client
         self.guardrail = guardrail
         self.modelName = modelName
         self.numCtx = numCtx
+        self.mathExtractor = mathExtractor
+        self.mathSolver = mathSolver
     }
 
+    /// Math problems are checked deterministically (`MathExpressionExtractor`
+    /// + `PythonMathSolver`, never an LLM's own arithmetic); everything
+    /// else falls back to the original private-LLM-check path. A math
+    /// problem the solver can't actually solve (missing `sympy`, a parse
+    /// failure) also falls back to the LLM path, rather than reporting an
+    /// unconfident "not yet" for something that was never actually checked.
     func check(problem: String, studentAnswer: String, language: SupportedLanguage) async -> HomeworkCheckResult {
+        if let mathResult = await checkMathDeterministically(problem: problem, studentAnswer: studentAnswer, language: language) {
+            return mathResult
+        }
+
         let systemPrompt = Self.buildSystemPrompt(language: language)
         let userPrompt = Self.buildUserPrompt(problem: problem, studentAnswer: studentAnswer, language: language)
 
@@ -86,6 +102,34 @@ nonisolated struct HomeworkAnswerChecker {
         let verdict: HomeworkCheckResult.Verdict = reply.verdict == "correct" ? .correct : .notYet
         let safeHint = guardrail.filterHint(reply.hint, correctAnswer: reply.correctAnswer, language: language)
         return HomeworkCheckResult(verdict: verdict, hint: safeHint, isConfident: reply.confidence == "high")
+    }
+
+    private func checkMathDeterministically(problem: String, studentAnswer: String, language: SupportedLanguage) async -> HomeworkCheckResult? {
+        guard
+            let extraction = await mathExtractor.extract(problemText: problem, language: language),
+            extraction.isMath, extraction.kind != .notMath
+        else { return nil }
+
+        let outcome = await mathSolver.solve(kind: extraction.kind.rawValue, expression: extraction.expression, variable: extraction.variable)
+        guard case .solved(let groundTruth) = outcome else { return nil }
+
+        let matches = EnsembleVerifier.numericallyMatches(studentAnswer, groundTruth)
+        let hint = matches ? Self.correctHint(language: language) : Self.notYetHint(language: language)
+        return HomeworkCheckResult(verdict: matches ? .correct : .notYet, hint: hint, isConfident: true)
+    }
+
+    static func correctHint(language: SupportedLanguage) -> String {
+        switch language {
+        case .english: return "That's correct!"
+        case .japanese: return "正解です！"
+        }
+    }
+
+    static func notYetHint(language: SupportedLanguage) -> String {
+        switch language {
+        case .english: return "Not quite yet — try working through it again."
+        case .japanese: return "まだ違います — もう一度やってみてください。"
+        }
     }
 
     /// `deepseek-r1` wraps its chain of thought in `<think>...</think>`

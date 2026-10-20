@@ -45,18 +45,39 @@ struct SplashScreenView: View {
         .task {
             await coordinator.fetchKanjiGradeDataIfNeeded()
         }
-        .onChange(of: coordinator.phase) { _, newPhase in
-            // Optional models never block startup: only auto-advance past
-            // `.ready` when there's nothing being offered. When something is
-            // offered, `.ready`'s own view shows a Continue button instead.
-            guard newPhase == .ready, coordinator.optionalModelNamesAvailable.isEmpty else { return }
-            let remainingDelay = dismissalPolicy.remainingDelay(launchDate: launchDate, now: Date())
-            Task {
-                if remainingDelay > 0 {
-                    try? await Task.sleep(for: .seconds(remainingDelay))
-                }
-                onReady()
+        .task {
+            await coordinator.checkSympyAvailabilityIfNeeded()
+        }
+        .task {
+            await coordinator.checkForOllamaUpdatesIfNeeded()
+        }
+        .onChange(of: coordinator.phase) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.hasCheckedSympyAvailability) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.optionalModelNamesAvailable) { _, _ in attemptAutoAdvance() }
+    }
+
+    /// Optional models and the sympy offer never block startup: only
+    /// auto-advance past `.ready` when nothing is being offered. When
+    /// something is offered, `.ready`'s own view shows a Continue button
+    /// instead. Both offers are populated by concurrent, non-blocking
+    /// `.task`s that can resolve at any time relative to `phase` reaching
+    /// `.ready`, so this re-checks on every relevant change, not just the
+    /// `phase` transition itself — including waiting for the sympy check
+    /// to actually finish before treating "not offered yet" as "nothing to
+    /// offer."
+    private func attemptAutoAdvance() {
+        guard
+            coordinator.phase == .ready,
+            coordinator.optionalModelNamesAvailable.isEmpty,
+            coordinator.hasCheckedSympyAvailability,
+            !coordinator.isSympyInstallOffered
+        else { return }
+        let remainingDelay = dismissalPolicy.remainingDelay(launchDate: launchDate, now: Date())
+        Task {
+            if remainingDelay > 0 {
+                try? await Task.sleep(for: .seconds(remainingDelay))
             }
+            onReady()
         }
     }
 
@@ -156,23 +177,38 @@ struct SplashScreenView: View {
     /// never actually renders — `onChange` above calls `onReady()` first.
     @ViewBuilder
     private var readyView: some View {
-        if coordinator.optionalModelNamesAvailable.isEmpty {
+        if coordinator.optionalModelNamesAvailable.isEmpty && !coordinator.isSympyInstallOffered {
             EmptyView()
         } else {
             VStack(spacing: 8) {
-                Text("Optional models available")
-                    .font(.headline)
-                ForEach(coordinator.optionalModelNamesAvailable, id: \.self) { modelName in
+                if !coordinator.optionalModelNamesAvailable.isEmpty {
+                    Text("Optional models available")
+                        .font(.headline)
+                    ForEach(coordinator.optionalModelNamesAvailable, id: \.self) { modelName in
+                        HStack {
+                            Text(modelName)
+                            Spacer()
+                            if coordinator.optionalModelPullInProgress == modelName {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button(String(localized: "Download")) {
+                                    coordinator.userConfirmedPullOptionalModel(modelName)
+                                }
+                                .disabled(coordinator.optionalModelPullInProgress != nil)
+                            }
+                        }
+                    }
+                }
+                if coordinator.isSympyInstallOffered {
                     HStack {
-                        Text(modelName)
+                        Text(String(localized: "Equation solving (sympy) not installed"))
                         Spacer()
-                        if coordinator.optionalModelPullInProgress == modelName {
+                        if coordinator.isSympyInstallInProgress {
                             ProgressView().controlSize(.small)
                         } else {
-                            Button(String(localized: "Download")) {
-                                coordinator.userConfirmedPullOptionalModel(modelName)
+                            Button(String(localized: "Install")) {
+                                coordinator.userConfirmedInstallSympy()
                             }
-                            .disabled(coordinator.optionalModelPullInProgress != nil)
                         }
                     }
                 }
