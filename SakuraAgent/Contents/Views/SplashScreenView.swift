@@ -5,21 +5,27 @@ import SwiftUI
 /// fixing (plan, Phase 1). Calls `onReady` once the checks succeed and any
 /// optional-model offer has been dismissed.
 ///
-/// Icon: the native Unicode cherry blossom emoji (U+1F338) paired with the
-/// SF Symbol `sparkles`, per the Phase 1 artwork decision recorded in the
-/// plan — no extra package or asset needed. If a non-emoji-font look is
-/// wanted later, swap this for an OpenMoji/Noto Emoji SVG imported into
-/// `Assets.xcassets` (see the plan for the exact packages).
+/// Stays visible for at least `SplashDismissalPolicy`'s minimum duration
+/// even when every check passes instantly — otherwise `.checking` → `.ready`
+/// can resolve inside a single SwiftUI frame and this screen is never
+/// actually seen. `StartupCoordinator`'s own `stepPacingDelay` holds each
+/// checklist item visible in turn for the same reason.
+///
+/// Icon: `SplashLogoView` (the native cherry blossom emoji on a soft
+/// gradient badge, with an SF Symbol `sparkles` accent) — no extra package
+/// or asset needed, per the Phase 1 artwork decision recorded in the plan.
 struct SplashScreenView: View {
     let coordinator: StartupCoordinator
     let languageController: LanguagePreferenceController
     let onReady: () -> Void
 
     @State private var titleFadeViewModel = BilingualTitleFadeViewModel()
+    private let dismissalPolicy = SplashDismissalPolicy()
+    private let launchDate = Date()
 
     var body: some View {
         VStack(spacing: 24) {
-            titleIcon
+            SplashLogoView()
 
             BilingualTitleFadeView(
                 viewModel: titleFadeViewModel,
@@ -36,26 +42,22 @@ struct SplashScreenView: View {
         .task {
             await coordinator.start()
         }
+        .task {
+            await coordinator.fetchKanjiGradeDataIfNeeded()
+        }
         .onChange(of: coordinator.phase) { _, newPhase in
             // Optional models never block startup: only auto-advance past
             // `.ready` when there's nothing being offered. When something is
             // offered, `.ready`'s own view shows a Continue button instead.
-            if newPhase == .ready, coordinator.optionalModelNamesAvailable.isEmpty {
+            guard newPhase == .ready, coordinator.optionalModelNamesAvailable.isEmpty else { return }
+            let remainingDelay = dismissalPolicy.remainingDelay(launchDate: launchDate, now: Date())
+            Task {
+                if remainingDelay > 0 {
+                    try? await Task.sleep(for: .seconds(remainingDelay))
+                }
                 onReady()
             }
         }
-    }
-
-    private var titleIcon: some View {
-        ZStack(alignment: .topTrailing) {
-            Text("🌸")
-                .font(.system(size: 64))
-            Image(systemName: "sparkles")
-                .font(.system(size: 20))
-                .foregroundStyle(.yellow)
-                .offset(x: 10, y: -6)
-        }
-        .accessibilityLabel(String(localized: "SakuraAgent"))
     }
 
     @ViewBuilder

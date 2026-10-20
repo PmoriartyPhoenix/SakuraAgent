@@ -15,7 +15,7 @@ struct UpdateCheckCoordinatorTests {
             locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
         )
         let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { true })
-        return UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner)
+        return UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner, manifest: manifest)
     }
 
     @Test func checkForUpdatesReportsUpToDateForAnEmptyManifestWithNothingOutdated() async {
@@ -132,5 +132,43 @@ struct UpdateCheckCoordinatorTests {
             Issue.record("Expected .failed, got \(coordinator.phase)")
             return
         }
+    }
+
+    @Test func installOptionalModelPullsItAndReachesUpToDate() async {
+        let manifest = RequiredModelManifest(models: [ManifestModelEntry(name: "qwen3:4b", required: false)])
+        let coordinator = makeCoordinator(manifest: manifest) { _ in ["ok"] }
+
+        coordinator.installOptionalModel("qwen3:4b")
+
+        for _ in 0..<1000 {
+            guard coordinator.phase == .idle || coordinator.phase == .applyingUpdates else { break }
+            await Task.yield()
+        }
+
+        #expect(coordinator.phase == .upToDate)
+        #expect(coordinator.checklist.isComplete)
+    }
+
+    @Test func installOptionalModelRejectsANameNotInTheManifest() async {
+        let manifest = RequiredModelManifest(models: [])
+        let coordinator = makeCoordinator(manifest: manifest) { _ in ["ok"] }
+
+        coordinator.installOptionalModel("ghost-model")
+
+        for _ in 0..<1000 {
+            guard coordinator.phase == .idle || coordinator.phase == .applyingUpdates else { break }
+            await Task.yield()
+        }
+
+        guard case .failed = coordinator.phase else {
+            Issue.record("Expected .failed, got \(coordinator.phase)")
+            return
+        }
+    }
+
+    @Test func coordinatorExposesTheManifestItWasGiven() {
+        let manifest = RequiredModelManifest(models: [ManifestModelEntry(name: "qwen3:4b", required: false)])
+        let coordinator = makeCoordinator(manifest: manifest) { _ in [] }
+        #expect(coordinator.manifest.optionalModelNames == ["qwen3:4b"])
     }
 }

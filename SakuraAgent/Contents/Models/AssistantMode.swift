@@ -56,14 +56,19 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
     /// threads through to each session's own Phase 6 parameter — Phase 8
     /// is the first caller that actually has a `WebSearchSettingsStore` to
     /// decide this from.
-    func systemPrompt(language: SupportedLanguage, activePlanStep: WebsitePlanStep? = nil, includeWebSearchGuidance: Bool = false) -> String {
+    func systemPrompt(
+        language: SupportedLanguage,
+        activePlanStep: WebsitePlanStep? = nil,
+        includeWebSearchGuidance: Bool = false,
+        kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove
+    ) -> String {
         switch self {
         case .websiteHelper:
-            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance)
+            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
         case .generalHelper:
-            return GeneralHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance)
+            return GeneralHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
         case .homeworkHelper:
-            return HomeworkHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance)
+            return HomeworkHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
         }
     }
 }

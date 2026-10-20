@@ -11,13 +11,21 @@ nonisolated struct WixGuidanceSession {
     /// tells the model to ignore commands inside results") — `false` by
     /// default so callers that don't have web search enabled for this mode
     /// never see it.
-    static func systemPrompt(language: SupportedLanguage, activeStep: WebsitePlanStep?, includeWebSearchGuidance: Bool = false) -> String {
+    static func systemPrompt(
+        language: SupportedLanguage,
+        activeStep: WebsitePlanStep?,
+        includeWebSearchGuidance: Bool = false,
+        kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove
+    ) -> String {
         var prompt = instructionsText(language: language)
         if let activeStep {
             prompt += "\n\n\(stepContextLine(language: language, step: activeStep))"
         }
         if includeWebSearchGuidance {
             prompt += "\n\n\(SearchResultSanitizer.systemPromptInstruction(language: language))"
+        }
+        if language == .japanese, let kanjiInstruction = kanjiGradeLevel.systemPromptInstruction() {
+            prompt += "\n\n\(kanjiInstruction)"
         }
         return prompt
     }

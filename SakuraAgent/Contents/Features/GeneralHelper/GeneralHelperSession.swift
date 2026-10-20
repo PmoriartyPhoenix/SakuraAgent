@@ -10,7 +10,8 @@ nonisolated struct GeneralHelperSession {
     static func systemPrompt(
         language: SupportedLanguage,
         macOSVersionDescription: String = ProcessInfo.processInfo.operatingSystemVersionString,
-        includeWebSearchGuidance: Bool = false
+        includeWebSearchGuidance: Bool = false,
+        kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove
     ) -> String {
         var prompt: String
         switch language {
@@ -37,6 +38,9 @@ nonisolated struct GeneralHelperSession {
         }
         if includeWebSearchGuidance {
             prompt += "\n\n\(SearchResultSanitizer.systemPromptInstruction(language: language))"
+        }
+        if language == .japanese, let kanjiInstruction = kanjiGradeLevel.systemPromptInstruction() {
+            prompt += "\n\n\(kanjiInstruction)"
         }
         return prompt
     }

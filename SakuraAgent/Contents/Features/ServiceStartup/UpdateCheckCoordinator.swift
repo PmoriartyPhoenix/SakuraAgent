@@ -25,11 +25,13 @@ final class UpdateCheckCoordinator {
 
     private let updateChecker: UpdateChecker
     private let commandRunner: AllowlistedCommandRunner
+    let manifest: RequiredModelManifest
     private var runningTask: Task<Void, Never>?
 
-    init(updateChecker: UpdateChecker, commandRunner: AllowlistedCommandRunner) {
+    init(updateChecker: UpdateChecker, commandRunner: AllowlistedCommandRunner, manifest: RequiredModelManifest = RequiredModelManifest(models: [])) {
         self.updateChecker = updateChecker
         self.commandRunner = commandRunner
+        self.manifest = manifest
     }
 
     func checkForUpdates() async {
@@ -70,6 +72,25 @@ final class UpdateCheckCoordinator {
         for modelName in modelNames {
             guard await runStep(id: "pull.\(modelName)", title: String(localized: "Pull \(modelName)"), command: .pullModel(name: modelName)) else { return }
         }
+        phase = .upToDate
+    }
+
+    /// Installs one optional model on demand (Settings' "install a model"
+    /// action) — reuses the same allowlisted-pull plus checklist/console
+    /// machinery as `applyUpdates`. The model name is validated against
+    /// `manifest` by `AllowlistedCommandRunner` itself before anything
+    /// runs, same as every other pull in this app.
+    func installOptionalModel(_ modelName: String) {
+        guard phase == .idle || phase == .upToDate else { return }
+        runningTask = Task { [weak self] in
+            await self?.performInstallOptionalModel(modelName)
+        }
+    }
+
+    private func performInstallOptionalModel(_ modelName: String) async {
+        phase = .applyingUpdates
+        consoleLines = []
+        guard await runStep(id: "install.\(modelName)", title: String(localized: "Install \(modelName)"), command: .pullModel(name: modelName)) else { return }
         phase = .upToDate
     }
 

@@ -28,4 +28,9 @@ struct WixGuidanceSessionTests {
         let prompt = WixGuidanceSession.systemPrompt(language: .english, activeStep: nil, includeWebSearchGuidance: true)
         #expect(prompt.contains(SearchResultSanitizer.systemPromptInstruction(language: .english)))
     }
+
+    @Test func kanjiRestrictionIsIncludedWhenAGradeLevelIsSet() {
+        let prompt = WixGuidanceSession.systemPrompt(language: .japanese, activeStep: nil, kanjiGradeLevel: .grade4)
+        #expect(prompt.contains(KanjiGradeLevel.grade4.systemPromptInstruction()!))
+    }
 }

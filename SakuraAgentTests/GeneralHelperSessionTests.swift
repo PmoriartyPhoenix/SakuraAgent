@@ -27,4 +27,19 @@ struct GeneralHelperSessionTests {
         let prompt = GeneralHelperSession.systemPrompt(language: .english, includeWebSearchGuidance: true)
         #expect(prompt.contains(SearchResultSanitizer.systemPromptInstruction(language: .english)))
     }
+
+    @Test func kanjiRestrictionIsOmittedByDefault() {
+        let prompt = GeneralHelperSession.systemPrompt(language: .japanese)
+        #expect(!prompt.contains("年生"))
+    }
+
+    @Test func kanjiRestrictionIsIncludedWhenAGradeLevelIsSet() {
+        let prompt = GeneralHelperSession.systemPrompt(language: .japanese, kanjiGradeLevel: .grade2)
+        #expect(prompt.contains(KanjiGradeLevel.grade2.systemPromptInstruction()!))
+    }
+
+    @Test func kanjiRestrictionIsNeverAppendedToTheEnglishPrompt() {
+        let prompt = GeneralHelperSession.systemPrompt(language: .english, kanjiGradeLevel: .grade2)
+        #expect(!prompt.contains("年生"))
+    }
 }

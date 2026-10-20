@@ -24,6 +24,7 @@ private enum StartupStepID {
     static let checkOllamaInstalled = "checkOllamaInstalled"
     static let checkOllamaRunning = "checkOllamaRunning"
     static let checkRequiredModels = "checkRequiredModels"
+    static let fetchKanjiGradeData = "fetchKanjiGradeData"
     static func pullModel(_ name: String) -> String { "pullModel.\(name)" }
 }
 
@@ -59,11 +60,20 @@ final class StartupCoordinator {
     private let homebrewLauncher: HomebrewServiceLauncher
     private let commandRunner: AllowlistedCommandRunner
     private let manifest: RequiredModelManifest
+    private let kyoikuKanjiFetcher: KyoikuKanjiFetcher
     private let isHomebrewInstalled: @Sendable () -> Bool
     private let isOllamaInstalled: @Sendable () -> Bool
     private let hasSufficientDiskSpace: @Sendable () -> Bool
     private let pollInterval: Duration
     private let maxPollAttempts: Int
+    /// Held between a checklist step starting and resolving so each step is
+    /// actually perceptible on a machine where every check passes instantly
+    /// — without this, `.checking` → `.ready` can resolve inside a single
+    /// SwiftUI frame and the splash screen's checklist never visibly
+    /// progresses (reported directly: the user never saw it "checking"
+    /// anything). Zero in tests via the initializer default below being
+    /// overridden, so this never slows down the test suite.
+    private let stepPacingDelay: Duration
 
     /// The in-flight install/start/pull action, if any. Cancelling it causes
     /// the consuming `for await` loop to stop, which tears down the
@@ -76,21 +86,25 @@ final class StartupCoordinator {
         homebrewLauncher: HomebrewServiceLauncher,
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
+        kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(),
         isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
         isOllamaInstalled: @escaping @Sendable () -> Bool = { AllowlistedCommandRunner.defaultLocateExecutable("ollama") != nil },
         hasSufficientDiskSpace: @escaping @Sendable () -> Bool = { DiskSpaceChecker.hasSufficientSpaceForModelPull() },
         pollInterval: Duration = .seconds(1),
-        maxPollAttempts: Int = 15
+        maxPollAttempts: Int = 15,
+        stepPacingDelay: Duration = .milliseconds(350)
     ) {
         self.healthChecker = healthChecker
         self.homebrewLauncher = homebrewLauncher
         self.commandRunner = commandRunner
         self.manifest = manifest
+        self.kyoikuKanjiFetcher = kyoikuKanjiFetcher
         self.isHomebrewInstalled = isHomebrewInstalled
         self.isOllamaInstalled = isOllamaInstalled
         self.hasSufficientDiskSpace = hasSufficientDiskSpace
         self.pollInterval = pollInterval
         self.maxPollAttempts = maxPollAttempts
+        self.stepPacingDelay = stepPacingDelay
 
         self.checklist = InstallStepChecklist(steps: [
             InstallStep(id: StartupStepID.checkHomebrew, title: String(localized: "Check Homebrew")),
@@ -106,6 +120,7 @@ final class StartupCoordinator {
         phase = .checking
 
         checklist.start(StartupStepID.checkHomebrew)
+        await pace()
         guard isHomebrewInstalled() else {
             checklist.fail(StartupStepID.checkHomebrew, message: String(localized: "Homebrew was not found"))
             phase = .homebrewMissing
@@ -114,6 +129,7 @@ final class StartupCoordinator {
         checklist.succeed(StartupStepID.checkHomebrew)
 
         checklist.start(StartupStepID.checkOllamaInstalled)
+        await pace()
         guard isOllamaInstalled() else {
             checklist.fail(StartupStepID.checkOllamaInstalled, message: String(localized: "Ollama is not installed"))
             phase = .promptInstallOllama
@@ -122,6 +138,12 @@ final class StartupCoordinator {
         checklist.succeed(StartupStepID.checkOllamaInstalled)
 
         await checkOllamaRunningThenModels()
+    }
+
+    /// Held between a checklist step starting and resolving — see
+    /// `stepPacingDelay`'s doc comment for why this exists.
+    private func pace() async {
+        try? await Task.sleep(for: stepPacingDelay)
     }
 
     /// Stops whatever install/start/pull action is in flight. The checklist
@@ -157,6 +179,25 @@ final class StartupCoordinator {
     func userConfirmedPullOptionalModel(_ modelName: String) {
         guard phase == .ready, optionalModelPullInProgress == nil else { return }
         runningTask = Task { [weak self] in await self?.performPullOptionalModel(modelName) }
+    }
+
+    /// Fetches and caches the real kyōiku-kanji-by-grade reference data so
+    /// `KanjiGradeLevel.systemPromptInstruction` can restrict Japanese
+    /// replies to a literal character list. Appended as its own row in the
+    /// splash checklist (same dynamic-append pattern as the "Pull <model>"
+    /// rows) rather than part of the initial steps, so `isComplete` keeps
+    /// meaning "the blocking startup checks finished" for callers that only
+    /// ever run `start()`. Deliberately never touches `phase` — the plan
+    /// calls for this to be "not required to pass startup," so a slow or
+    /// failed fetch can never block the app from becoming ready.
+    func fetchKanjiGradeDataIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.fetchKanjiGradeData, title: String(localized: "Fetch kanji grade-level data"))
+        checklist.start(StartupStepID.fetchKanjiGradeData)
+        if await kyoikuKanjiFetcher.fetchAndCacheIfNeeded() {
+            checklist.succeed(StartupStepID.fetchKanjiGradeData)
+        } else {
+            checklist.fail(StartupStepID.fetchKanjiGradeData, message: String(localized: "Couldn't fetch kanji grade-level data"))
+        }
     }
 
     /// Resets the checklist and console, then runs the read-only checks again.
@@ -300,6 +341,7 @@ final class StartupCoordinator {
 
     private func checkOllamaRunningThenModels() async {
         checklist.start(StartupStepID.checkOllamaRunning)
+        await pace()
         switch await healthChecker.checkHealth() {
         case .unreachable:
             checklist.fail(StartupStepID.checkOllamaRunning, message: String(localized: "Ollama isn't running"))
@@ -312,6 +354,7 @@ final class StartupCoordinator {
 
     private func checkRequiredModels(installedModelNames: [String]) async {
         checklist.start(StartupStepID.checkRequiredModels)
+        await pace()
         // Computed regardless of branch: even when required models are
         // missing now, `performPullMissingModels` only pulls those and
         // reaches `.ready` directly, so the optional-model offer needs to be

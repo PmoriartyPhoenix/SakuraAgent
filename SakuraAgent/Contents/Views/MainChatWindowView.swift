@@ -16,6 +16,7 @@ struct MainChatWindowView: View {
     let connectionMonitor: OllamaConnectionMonitor
     let updateCheckCoordinator: UpdateCheckCoordinator
     let webSearchSettings: WebSearchSettingsStore
+    let kanjiGradeLevelStore: KanjiGradeLevelStore
 
     @State private var showModelManagement = false
     @State private var selectedMode: AssistantMode = .generalHelper
@@ -23,6 +24,8 @@ struct MainChatWindowView: View {
     @State private var isShowingSettings = false
     @State private var installedModelNames: [String] = []
     @State private var hoverViewModel = ChecklistItemHoverGuidanceViewModel()
+    @State private var voiceInputCoordinator = VoiceInputCoordinator(engine: SFSpeechRecognitionEngine())
+    @State private var voiceInputAlertMessage: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +41,7 @@ struct MainChatWindowView: View {
                 AssistantModeSelector(selectedMode: $selectedMode)
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
+                voiceInputButton
                 Button {
                     isShowingPlanImporter = true
                 } label: {
@@ -89,12 +93,62 @@ struct MainChatWindowView: View {
             handlePlanImportResult(result)
         }
         .sheet(isPresented: $isShowingSettings) {
-            SakuraAgentSettingsView(webSearchSettings: webSearchSettings, updateCheckCoordinator: updateCheckCoordinator) {
+            SakuraAgentSettingsView(
+                webSearchSettings: webSearchSettings,
+                updateCheckCoordinator: updateCheckCoordinator,
+                kanjiGradeLevelStore: kanjiGradeLevelStore
+            ) {
                 Task {
                     coordinator.applyModeAndLanguage()
                     await coordinator.installToolSources()
+                    coordinator.reapplyOllamaServerAddress()
                 }
             }
+        }
+        .alert(
+            String(localized: "Voice input isn't available"),
+            isPresented: Binding(get: { voiceInputAlertMessage != nil }, set: { if !$0 { voiceInputAlertMessage = nil } }),
+            presenting: voiceInputAlertMessage
+        ) { _ in
+            Button(String(localized: "OK")) { voiceInputAlertMessage = nil }
+        } message: { message in
+            Text(message)
+        }
+    }
+
+    /// Dictates in whichever language the toolbar's language selector is
+    /// currently set to (plan: "voice input in both English and Japanese")
+    /// — tap once to start speaking, tap again to stop. Speech is appended
+    /// to whatever's already typed rather than replacing it.
+    @ViewBuilder
+    private var voiceInputButton: some View {
+        Button {
+            Task { await toggleVoiceInput() }
+        } label: {
+            Label(String(localized: "Voice Input"), systemImage: voiceInputCoordinator.isListening ? "mic.fill" : "mic")
+                .foregroundStyle(voiceInputCoordinator.isListening ? .red : .primary)
+                .symbolEffect(.pulse, isActive: voiceInputCoordinator.isListening)
+        }
+        .accessibilityLabel(String(localized: "Voice input"))
+        .help(voiceInputCoordinator.isListening ? String(localized: "Stop dictation") : String(localized: "Start dictation"))
+    }
+
+    private func toggleVoiceInput() async {
+        await voiceInputCoordinator.toggleListening(
+            language: languageController.languageForModelPrompt,
+            basePrefix: coordinator.viewModel.inputText
+        ) { updatedText in
+            coordinator.viewModel.inputText = updatedText
+        }
+        switch voiceInputCoordinator.state {
+        case .permissionDenied:
+            voiceInputAlertMessage = String(localized: "SakuraAgent needs microphone and speech recognition access. Enable it in System Settings > Privacy & Security.")
+        case .unavailable:
+            voiceInputAlertMessage = String(localized: "Speech recognition isn't available right now. Check your internet connection and try again.")
+        case .failed(let message):
+            voiceInputAlertMessage = String(localized: "Voice input stopped unexpectedly: \(message)")
+        case .idle, .requestingPermission, .listening:
+            break
         }
     }
 

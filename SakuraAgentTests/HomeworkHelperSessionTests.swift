@@ -56,4 +56,9 @@ struct HomeworkHelperSessionTests {
         #expect(english != japanese)
         #expect(!japanese.isEmpty)
     }
+
+    @Test func kanjiRestrictionIsIncludedWhenAGradeLevelIsSet() {
+        let prompt = HomeworkHelperSession.systemPrompt(language: .japanese, kanjiGradeLevel: .grade6)
+        #expect(prompt.contains(KanjiGradeLevel.grade6.systemPromptInstruction()!))
+    }
 }

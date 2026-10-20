@@ -19,7 +19,7 @@ nonisolated struct OllamaOneShotChatClient: Sendable {
     private let baseURL: URL
     private let urlSession: URLSession
 
-    init(baseURL: URL = URL(string: "http://localhost:11434")!, timeout: TimeInterval = 20) {
+    init(baseURL: URL = OllamaServerSettingsStore().baseURL, timeout: TimeInterval = 20) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout

@@ -15,11 +15,19 @@ nonisolated struct HomeworkHelperSession {
     /// `includeWebSearchGuidance` matches Phase 6's pattern on
     /// `WixGuidanceSession`/`GeneralHelperSession` — appended only when web
     /// search is enabled for this mode.
-    static func systemPrompt(language: SupportedLanguage, hintLevel: Int = 0, includeWebSearchGuidance: Bool = false) -> String {
+    static func systemPrompt(
+        language: SupportedLanguage,
+        hintLevel: Int = 0,
+        includeWebSearchGuidance: Bool = false,
+        kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove
+    ) -> String {
         var prompt = "\(baseInstructions(language: language))\n\n\(hintLevelInstruction(language: language, hintLevel: hintLevel))"
         if includeWebSearchGuidance {
             prompt += "\n\n\(searchRestriction(language: language))"
             prompt += "\n\n\(SearchResultSanitizer.systemPromptInstruction(language: language))"
+        }
+        if language == .japanese, let kanjiInstruction = kanjiGradeLevel.systemPromptInstruction() {
+            prompt += "\n\n\(kanjiInstruction)"
         }
         return prompt
     }

@@ -21,7 +21,7 @@ nonisolated struct OllamaRouterInferenceClient: RouterInferenceClient {
         "required": ["model", "reason", "needs_web"],
     ]
 
-    init(baseURL: URL = URL(string: "http://localhost:11434")!, timeout: TimeInterval = 10) {
+    init(baseURL: URL = OllamaServerSettingsStore().baseURL, timeout: TimeInterval = 10) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
@@ -43,6 +43,14 @@ nonisolated struct OllamaRouterInferenceClient: RouterInferenceClient {
             "stream": false,
             "think": false,
             "format": Self.responseSchema,
+            // Explicit per Phase 9's performance finding: this one-shot
+            // classification call has no reason to keep the router model
+            // resident, and leaving `keep_alive` unset relies on whatever
+            // Ollama's configured default happens to be (observed as an
+            // immediate-eviction default on this install, but Ollama's own
+            // documented default is 5 minutes elsewhere) — explicit `0`
+            // makes the intent correct regardless of server config.
+            "keep_alive": 0,
             "options": [
                 "temperature": 0,
                 // Explicit per plan's "Router context settings" note: Ollama's

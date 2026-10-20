@@ -14,7 +14,12 @@ struct StartupCoordinatorTests {
         ollamaInstalled: Bool = true,
         health: FakeOllamaModelListing.Behavior = .succeed(modelNames: ["qwen3:8b", "qwen3:4b"]),
         hasSufficientDiskSpace: Bool = true,
-        processRunner: FakeProcessRunner = FakeProcessRunner()
+        processRunner: FakeProcessRunner = FakeProcessRunner(),
+        stepPacingDelay: Duration = .zero,
+        kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(
+            pageFetcher: FakeKyoikuKanjiPageFetcher(behaviorsByURL: [:]),
+            cache: KyoikuKanjiCache(defaults: UserDefaults(suiteName: "StartupCoordinatorTests.unused.\(UUID().uuidString)")!)
+        )
     ) -> StartupCoordinator {
         let commandRunner = AllowlistedCommandRunner(
             processRunner: processRunner,
@@ -26,11 +31,13 @@ struct StartupCoordinatorTests {
             homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner, isHomebrewInstalled: { homebrewInstalled }),
             commandRunner: commandRunner,
             manifest: manifest,
+            kyoikuKanjiFetcher: kyoikuKanjiFetcher,
             isHomebrewInstalled: { homebrewInstalled },
             isOllamaInstalled: { ollamaInstalled },
             hasSufficientDiskSpace: { hasSufficientDiskSpace },
             pollInterval: .milliseconds(1),
-            maxPollAttempts: 3
+            maxPollAttempts: 3,
+            stepPacingDelay: stepPacingDelay
         )
     }
 
@@ -220,6 +227,22 @@ struct StartupCoordinatorTests {
         }
     }
 
+    @Test func stepPacingDelayHoldsEachStepVisibleBeforeItResolves() async {
+        // Regression test for a real report: on a machine where every check
+        // passes instantly, `.checking` -> `.ready` could resolve inside a
+        // single SwiftUI frame, so the splash's checklist never visibly
+        // progressed. A non-zero pacing delay between each of the 4 checks
+        // guarantees a minimum elapsed time.
+        let coordinator = makeCoordinator(stepPacingDelay: .milliseconds(20))
+
+        let start = Date()
+        await coordinator.start()
+        let elapsed = Date().timeIntervalSince(start)
+
+        #expect(elapsed >= 0.08) // 4 steps * 20ms, allowing scheduling slack
+        #expect(coordinator.phase == .ready)
+    }
+
     @Test func retryResetsTheChecklistAndReRunsChecks() async {
         let coordinator = makeCoordinator(health: .fail)
         await coordinator.start()
@@ -228,5 +251,41 @@ struct StartupCoordinatorTests {
         await coordinator.retry()
 
         #expect(coordinator.phase == .promptStartOllama)
+    }
+
+    @Test func fetchingKanjiGradeDataAppendsAndSucceedsItsOwnStepWithoutTouchingPhase() async {
+        let fetcher = KyoikuKanjiFetcher(
+            pageFetcher: FakeKyoikuKanjiPageFetcher(behaviorsByURL: [
+                KyoikuKanjiFetcher.mextURL: .succeed(page: KyoikuKanjiFixtures.validPage),
+            ]),
+            cache: KyoikuKanjiCache(defaults: UserDefaults(suiteName: "StartupCoordinatorTests.\(UUID().uuidString)")!)
+        )
+        let coordinator = makeCoordinator(kyoikuKanjiFetcher: fetcher)
+        #expect(coordinator.checklist.steps.map(\.id).contains("fetchKanjiGradeData") == false)
+
+        await coordinator.fetchKanjiGradeDataIfNeeded()
+
+        let step = coordinator.checklist.steps.first { $0.id == "fetchKanjiGradeData" }
+        #expect(step?.state == .succeeded)
+        #expect(coordinator.phase == .checking)
+    }
+
+    @Test func fetchingKanjiGradeDataFailsItsOwnStepWithoutTouchingPhaseWhenBothSourcesFail() async {
+        let fetcher = KyoikuKanjiFetcher(
+            pageFetcher: FakeKyoikuKanjiPageFetcher(behaviorsByURL: [:]),
+            cache: KyoikuKanjiCache(defaults: UserDefaults(suiteName: "StartupCoordinatorTests.\(UUID().uuidString)")!)
+        )
+        let coordinator = makeCoordinator(kyoikuKanjiFetcher: fetcher)
+
+        await coordinator.start()
+        await coordinator.fetchKanjiGradeDataIfNeeded()
+
+        let step = coordinator.checklist.steps.first { $0.id == "fetchKanjiGradeData" }
+        if case .failed = step?.state {
+            // expected
+        } else {
+            Issue.record("Expected .failed, got \(String(describing: step?.state))")
+        }
+        #expect(coordinator.phase == .ready)
     }
 }

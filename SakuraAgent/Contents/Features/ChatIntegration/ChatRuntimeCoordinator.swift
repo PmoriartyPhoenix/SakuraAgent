@@ -31,7 +31,8 @@ final class ChatRuntimeCoordinator {
     private let modelSelector: ModelSelector
     private let overrideStore: ManualModelOverrideStore
     private let webSearchSettings: WebSearchSettingsStore
-    private let ollamaBaseURLString: String
+    private let kanjiGradeLevelStore: KanjiGradeLevelStore
+    private let ollamaServerSettings: OllamaServerSettingsStore
 
     private var routingTask: Task<Void, Never>?
 
@@ -42,7 +43,8 @@ final class ChatRuntimeCoordinator {
         modelSelector: ModelSelector,
         overrideStore: ManualModelOverrideStore,
         webSearchSettings: WebSearchSettingsStore,
-        ollamaBaseURLString: String = APIProvider.ollama.defaultBaseURL
+        kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore(),
+        ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore()
     ) {
         self.viewModel = quickStartResult.viewModel
         self.bootstrap = quickStartResult.bootstrap
@@ -52,7 +54,8 @@ final class ChatRuntimeCoordinator {
         self.modelSelector = modelSelector
         self.overrideStore = overrideStore
         self.webSearchSettings = webSearchSettings
-        self.ollamaBaseURLString = ollamaBaseURLString
+        self.kanjiGradeLevelStore = kanjiGradeLevelStore
+        self.ollamaServerSettings = ollamaServerSettings
 
         let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
         let webSearchRuntime = SearxngWebSearchRuntime(
@@ -87,7 +90,19 @@ final class ChatRuntimeCoordinator {
     func applyModeAndLanguage() {
         let language = languageController.languageForModelPrompt
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
-        viewModel.systemPrompt = selectedMode.systemPrompt(language: language, includeWebSearchGuidance: searchAllowed)
+        viewModel.systemPrompt = selectedMode.systemPrompt(
+            language: language,
+            includeWebSearchGuidance: searchAllowed,
+            kanjiGradeLevel: kanjiGradeLevelStore.gradeLevel
+        )
+    }
+
+    /// Re-points the live chat session at whatever `OllamaServerSettingsStore`
+    /// currently holds (Settings' "Ollama server address" field) — call
+    /// after saving a new address so the change takes effect immediately
+    /// rather than waiting for the next natural model switch.
+    func reapplyOllamaServerAddress() {
+        selectEndpoint(modelName: overrideStore.pinnedModelName ?? selectedMode.defaultModelName)
     }
 
     /// Call after a `WebSearchSettingsStore` change so the installed tool
@@ -129,7 +144,7 @@ final class ChatRuntimeCoordinator {
 
     private func selectEndpoint(modelName: String) {
         bootstrap.inferenceService.keepAlivePolicy = OllamaModelResidencyPolicy.keepAlivePolicy(forModelName: modelName)
-        viewModel.selectedEndpoint = APIEndpointRecord(provider: .ollama, baseURL: ollamaBaseURLString, modelName: modelName)
+        viewModel.selectedEndpoint = APIEndpointRecord(provider: .ollama, baseURL: ollamaServerSettings.baseURL.absoluteString, modelName: modelName)
         viewModel.dispatchSelectedLoad()
     }
 }
@@ -142,7 +157,8 @@ extension ChatRuntimeCoordinator {
         initialMode: AssistantMode,
         languageController: LanguagePreferenceController,
         overrideStore: ManualModelOverrideStore = ManualModelOverrideStore(),
-        webSearchSettings: WebSearchSettingsStore = WebSearchSettingsStore()
+        webSearchSettings: WebSearchSettingsStore = WebSearchSettingsStore(),
+        kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore()
     ) async throws -> ChatRuntimeCoordinator {
         let result = try await ManifoldKit.quickStart(
             backends: [OllamaBackends.self],
@@ -160,7 +176,8 @@ extension ChatRuntimeCoordinator {
             languageController: languageController,
             modelSelector: modelSelector,
             overrideStore: overrideStore,
-            webSearchSettings: webSearchSettings
+            webSearchSettings: webSearchSettings,
+            kanjiGradeLevelStore: kanjiGradeLevelStore
         )
     }
 }

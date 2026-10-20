@@ -16,6 +16,7 @@ struct ContentView: View {
     private let connectionMonitor: OllamaConnectionMonitor
     private let updateCheckCoordinator: UpdateCheckCoordinator
     private let webSearchSettings = WebSearchSettingsStore()
+    private let kanjiGradeLevelStore = KanjiGradeLevelStore()
 
     init() {
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
@@ -32,7 +33,8 @@ struct ContentView: View {
         connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
         updateCheckCoordinator = UpdateCheckCoordinator(
             updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest),
-            commandRunner: commandRunner
+            commandRunner: commandRunner,
+            manifest: manifest
         )
     }
 
@@ -46,7 +48,8 @@ struct ContentView: View {
                     floatingChecklistController: floatingChecklistController,
                     connectionMonitor: connectionMonitor,
                     updateCheckCoordinator: updateCheckCoordinator,
-                    webSearchSettings: webSearchSettings
+                    webSearchSettings: webSearchSettings,
+                    kanjiGradeLevelStore: kanjiGradeLevelStore
                 )
             } else if let startupError {
                 VStack(spacing: 8) {
@@ -78,7 +81,8 @@ struct ContentView: View {
             chatRuntimeCoordinator = try await ChatRuntimeCoordinator.start(
                 initialMode: .generalHelper,
                 languageController: languageController,
-                webSearchSettings: webSearchSettings
+                webSearchSettings: webSearchSettings,
+                kanjiGradeLevelStore: kanjiGradeLevelStore
             )
         } catch {
             startupError = error

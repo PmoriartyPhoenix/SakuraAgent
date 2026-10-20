@@ -49,7 +49,7 @@ nonisolated struct OllamaServiceHealthChecker {
     private let modelListing: any OllamaModelListing
     private let baseURL: URL
 
-    init(modelListing: any OllamaModelListing = ManifoldOllamaModelListingAdapter(), baseURL: URL = URL(string: "http://localhost:11434")!) {
+    init(modelListing: any OllamaModelListing = ManifoldOllamaModelListingAdapter(), baseURL: URL = OllamaServerSettingsStore().baseURL) {
         self.modelListing = modelListing
         self.baseURL = baseURL
     }
