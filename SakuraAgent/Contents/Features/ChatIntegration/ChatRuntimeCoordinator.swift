@@ -162,6 +162,29 @@ final class ChatRuntimeCoordinator {
         }
     }
 
+    /// Bridges a selection made in the history panel's `SessionListView`
+    /// over to the live `ChatView`. `SessionListView` only updates
+    /// `sessionManager.activeSession` on row tap — ManifoldKit's own
+    /// `QuickStart.swift` notes that never moves `viewModel`'s active
+    /// session (which `ChatHistoryView`'s transcript actually keys off) on
+    /// its own, the same gap its internal `onSessionBranched` hook bridges
+    /// for branching.
+    func switchToSession(_ session: ChatSession) async {
+        guard session.id != viewModel.activeSession?.id else { return }
+        await viewModel.switchToSession(session)
+    }
+
+    /// Starts a brand-new, empty conversation. Used both for the history
+    /// panel's "New Chat" button and at launch (plan: "when the app
+    /// restarts it should be a new conversation") — past sessions stay
+    /// persisted and reachable from the history panel either way.
+    @discardableResult
+    func startNewConversation() async -> ChatSession? {
+        guard let newSession = try? await sessionManager.createSession(title: "New Chat") else { return nil }
+        await viewModel.switchToSession(newSession)
+        return newSession
+    }
+
     /// Pins `modelName` and routes to it immediately — the toolbar model
     /// picker's "pinned" path.
     func pinModel(_ modelName: String?) {
@@ -211,7 +234,7 @@ extension ChatRuntimeCoordinator {
         )
         let catalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])
         let modelSelector = ModelSelector(router: LocalModelRouter(catalog: catalog), overrideStore: overrideStore)
-        return ChatRuntimeCoordinator(
+        let coordinator = ChatRuntimeCoordinator(
             quickStartResult: result,
             initialMode: initialMode,
             languageController: languageController,
@@ -220,5 +243,17 @@ extension ChatRuntimeCoordinator {
             webSearchSettings: webSearchSettings,
             kanjiGradeLevelStore: kanjiGradeLevelStore
         )
+
+        // `quickStart()` restores whichever session was last active (plan:
+        // "when the app restarts it should be a new conversation" — past
+        // ones remain reachable from the history panel instead). Only mint
+        // another session when the restored one already has messages, so
+        // relaunching before ever sending anything doesn't pile up empty
+        // "New Chat" entries in the history list.
+        if !coordinator.viewModel.messages.isEmpty {
+            await coordinator.startNewConversation()
+        }
+
+        return coordinator
     }
 }

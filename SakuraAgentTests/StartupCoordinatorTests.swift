@@ -56,6 +56,23 @@ struct StartupCoordinatorTests {
         )
     }
 
+    /// `userConfirmedInstallOllama()`/`userConfirmedPullMissingModels()`
+    /// schedule unstructured, unawaitable `Task`s (`runningTask` is private
+    /// to `StartupCoordinator`) — a fixed `Task.sleep` racing that `Task`'s
+    /// MainActor-hop is inherently flaky under scheduler contention (#2026
+    /// CI flake). Poll instead of guessing a fixed delay.
+    private func waitUntilPhase(
+        _ coordinator: StartupCoordinator,
+        equals expected: StartupPhase,
+        timeoutMilliseconds: Int = 2000
+    ) async {
+        let attempts = timeoutMilliseconds / 5
+        for _ in 0..<attempts {
+            if coordinator.phase == expected { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
     @Test func homebrewMissingStopsBeforeAnyOtherCheck() async {
         let coordinator = makeCoordinator(homebrewInstalled: false)
 
@@ -107,7 +124,7 @@ struct StartupCoordinatorTests {
         // since isOllamaInstalled is a fixed closure here — this exercises
         // the "install finished but still not found" failure path.
         coordinator.userConfirmedInstallOllama()
-        try await Task.sleep(for: .milliseconds(50))
+        await waitUntilPhase(coordinator, equals: .failed(message: "Install finished but Ollama still isn't found"))
 
         let invocations = processRunner.invocations
         #expect(invocations.first?.arguments == ["install", "ollama"])
@@ -121,7 +138,7 @@ struct StartupCoordinatorTests {
         #expect(coordinator.phase == .promptPullMissingModels(["qwen3:8b"]))
 
         coordinator.userConfirmedPullMissingModels()
-        try await Task.sleep(for: .milliseconds(50))
+        await waitUntilPhase(coordinator, equals: .ready)
 
         let invocations = processRunner.invocations
         #expect(invocations.first?.arguments == ["pull", "qwen3:8b"])

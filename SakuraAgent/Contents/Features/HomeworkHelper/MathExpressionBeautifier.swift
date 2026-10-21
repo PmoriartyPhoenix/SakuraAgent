@@ -17,6 +17,13 @@ nonisolated enum MathExpressionBeautifier {
         "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
     ]
 
+    /// Exposes a single entry of `superscriptDigits` so other math-text
+    /// transforms (`MathNotationConverter`) can reuse the same table instead
+    /// of duplicating it.
+    static func superscriptDigit(_ digit: Character) -> Character? {
+        superscriptDigits[digit]
+    }
+
     static func beautify(_ expression: String) -> String {
         var result = replaceSqrt(expression)
         result = result.replacingOccurrences(of: "*", with: "×")

@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 import ManifoldKit
+import AppKit
 
 /// The main cohesive app window (plan: "one cohesive app window"). Hosts
 /// ManifoldKit's `ChatView` and wires the toolbar to everything built in
@@ -28,14 +29,16 @@ struct MainChatWindowView: View {
     @State private var voiceInputAlertMessage: String?
     @State private var detectedCheckMyAnswerSplit: HomeworkAnswerSplit?
     @State private var isShowingCheckMyAnswerPopup = false
+    @State private var detectedMathNotation: String?
+    @State private var returnKeySendMonitor: Any?
+    @State private var isShowingChatHistory = false
 
     var body: some View {
         VStack(spacing: 0) {
             OllamaConnectionBannerView(monitor: connectionMonitor)
             checkMyAnswerBanner
-            NavigationStack {
-                ChatView(showModelManagement: $showModelManagement)
-            }
+            mathNotationBanner
+            chatArea
         }
         .environment(coordinator.viewModel)
         .modelContainer(coordinator.bootstrap.modelContainer)
@@ -44,7 +47,6 @@ struct MainChatWindowView: View {
                 AssistantModeSelector(selectedMode: $selectedMode)
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
-                voiceInputButton
                 Button {
                     isShowingPlanImporter = true
                 } label: {
@@ -73,9 +75,11 @@ struct MainChatWindowView: View {
             GlobalChecklistShortcut.register {
                 floatingChecklistController.toggleVisibility()
             }
+            installReturnKeySendMonitor()
         }
         .onDisappear {
             connectionMonitor.stopMonitoring()
+            removeReturnKeySendMonitor()
         }
         .onReceive(NotificationCenter.default.publisher(for: .sakuraAgentShowSettings)) { _ in
             isShowingSettings = true
@@ -92,6 +96,7 @@ struct MainChatWindowView: View {
         .onChange(of: coordinator.viewModel.inputText) { _, newText in
             coordinator.handleInputTextChanged(newText, installedModelNames: installedModelNames)
             updateDetectedCheckMyAnswerSplit(for: newText)
+            updateDetectedMathNotation(for: newText)
             // Covers both typed and dictated input — `VoiceInputCoordinator`
             // writes transcription results into this same `inputText`
             // property (see `toggleVoiceInput()` below), so one hook
@@ -100,6 +105,18 @@ struct MainChatWindowView: View {
         }
         .onChange(of: planProgressController.activePlan?.id) { _, _ in
             updateFloatingChecklistVisibility()
+        }
+        .onChange(of: coordinator.sessionManager.activeSession) { _, newSession in
+            // `SessionListView` (in the history sheet) only updates
+            // `sessionManager.activeSession` on row tap — it never moves the
+            // live `ChatView`, which keys off `viewModel.activeSessionID`
+            // instead. Bridge the two here, same as ManifoldKit's own
+            // `onSessionBranched` hook does internally for branching.
+            guard let newSession else { return }
+            Task {
+                await coordinator.switchToSession(newSession)
+                isShowingChatHistory = false
+            }
         }
         .fileImporter(isPresented: $isShowingPlanImporter, allowedContentTypes: [markdownContentType]) { result in
             handlePlanImportResult(result)
@@ -116,6 +133,9 @@ struct MainChatWindowView: View {
                     coordinator.reapplyOllamaServerAddress()
                 }
             }
+        }
+        .sheet(isPresented: $isShowingChatHistory) {
+            ChatHistoryPanelView(coordinator: coordinator, isPresented: $isShowingChatHistory)
         }
         .sheet(isPresented: $isShowingCheckMyAnswerPopup) {
             if let split = detectedCheckMyAnswerSplit {
@@ -135,19 +155,108 @@ struct MainChatWindowView: View {
         }
     }
 
+    /// ManifoldKit's `ChatInputBar` — the actual text field and send
+    /// button — is sealed inside the package and always renders at
+    /// `ChatView`'s full width with no seam to put a sibling view beside it
+    /// on the same row. Reserving fixed-width gutters on either side of
+    /// `ChatView` (instead of placing these buttons *inside* its bounds)
+    /// means they can never overlap the real composer's own controls: the
+    /// history/mic buttons live in dedicated space, bottom-aligned to land
+    /// visually on the same row as the input bar's send button in the
+    /// common single-line-draft case. Trade-off: ManifoldKit's own
+    /// transcript/composer divider is drawn inside `ChatView`, so it now
+    /// spans only this narrowed middle column instead of the full window.
+    private static let chatAreaGutterWidth: CGFloat = 48
+    /// Tuned against `ChatInputBar`'s own `.padding(.vertical, 10)` +
+    /// `GlassComposerStyle`'s inner `.padding(10)`, so a `.title2` icon here
+    /// lands at roughly the same height as the send button. Approximate —
+    /// SwiftUI's unparameterized `.padding()` amount isn't a published
+    /// constant — and only exact while the draft is a single line; a
+    /// multi-line draft grows the real input bar upward while these buttons
+    /// stay pinned to the window's bottom edge.
+    private static let chatAreaGutterBottomInset: CGFloat = 19
+
+    private var chatArea: some View {
+        ZStack(alignment: .bottom) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: Self.chatAreaGutterWidth)
+                NavigationStack {
+                    ChatView(showModelManagement: $showModelManagement)
+                        .chatEmptyState {
+                            emptySessionPlaceholder
+                        }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear.frame(width: Self.chatAreaGutterWidth)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack {
+                chatHistoryButton
+                Spacer()
+                voiceInputButton
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, Self.chatAreaGutterBottomInset)
+        }
+        // `ChatView`'s content (message bubbles, its own toolbar) can want
+        // to be wider than the gutter-narrowed slot it's given here; without
+        // an explicit bound + clip it was overflowing past the gutters —
+        // painting over the history/mic buttons — and past the window's own
+        // edge. Pinning this to exactly the parent's available size and
+        // clipping anything that still asks for more keeps it inside both.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+
+    /// Replaces ManifoldKit's built-in empty-session placeholder via the
+    /// sanctioned `.chatEmptyState(_:)` seam — not to change its content
+    /// (same `EmptySessionSuggestionsView` component, same default
+    /// suggestion copy ManifoldKit itself would otherwise show), but to
+    /// close most of the roughly 48pt of fixed top padding ManifoldKit
+    /// applies unconditionally around *whatever* this slot returns
+    /// (`ChatHistoryEmptyPlaceholder`'s `.padding(.top, 40)` plus the
+    /// transcript scroll view's own `.padding(.vertical, 8)` — neither is
+    /// reachable or overridable from here). The negative top padding below
+    /// cancels most of that fixed offset; this is reading ManifoldKit's
+    /// current internal constant rather than a published contract, so it
+    /// may need retuning against a future ManifoldKit version.
+    private var emptySessionPlaceholder: some View {
+        EmptySessionSuggestionsView(
+            suggestions: ["Summarize a document", "Draft a reply", "Explain a concept"]
+        ) { suggestion in
+            coordinator.viewModel.inputText = suggestion
+            Task { await coordinator.viewModel.sendMessage() }
+        }
+        .padding(.top, -28)
+    }
+
+    private var chatHistoryButton: some View {
+        Button {
+            isShowingChatHistory = true
+        } label: {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Chat history"))
+        .help(String(localized: "Chat history"))
+    }
+
     /// Dictates in whichever language the toolbar's language selector is
     /// currently set to (plan: "voice input in both English and Japanese")
     /// — tap once to start speaking, tap again to stop. Speech is appended
     /// to whatever's already typed rather than replacing it.
-    @ViewBuilder
     private var voiceInputButton: some View {
         Button {
             Task { await toggleVoiceInput() }
         } label: {
-            Label(String(localized: "Voice Input"), systemImage: voiceInputCoordinator.isListening ? "mic.fill" : "mic")
-                .foregroundStyle(voiceInputCoordinator.isListening ? .red : .primary)
+            Image(systemName: voiceInputCoordinator.isListening ? "mic.fill" : "mic")
+                .font(.title2)
+                .foregroundStyle(voiceInputCoordinator.isListening ? .red : .secondary)
                 .symbolEffect(.pulse, isActive: voiceInputCoordinator.isListening)
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Voice input"))
         .help(voiceInputCoordinator.isListening ? String(localized: "Stop dictation") : String(localized: "Start dictation"))
     }
@@ -181,6 +290,43 @@ struct MainChatWindowView: View {
         detectedCheckMyAnswerSplit = HomeworkAnswerPatternDetector.split(text)
     }
 
+    /// Shown whenever `MathNotationDetector` flags the current draft as
+    /// plain-text math phrasing worth typesetting — a suggestion, not a
+    /// standing affordance, and never a silent rewrite of what's typed:
+    /// rewriting on every keystroke would mangle a draft mid-type (e.g.
+    /// turning "x2" into "x²" before the user finishes typing "x25"). Same
+    /// reasoning already applied to `checkMyAnswerBanner` — `ChatView` has
+    /// no pre-send hook, so this can only offer the conversion while typing.
+    @ViewBuilder
+    private var mathNotationBanner: some View {
+        if let detectedMathNotation {
+            HStack {
+                Text(String(localized: "This looks like a math problem:"))
+                Text(detectedMathNotation)
+                    .font(.callout.monospaced())
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer()
+                Button(String(localized: "Convert")) {
+                    coordinator.viewModel.inputText = detectedMathNotation
+                    self.detectedMathNotation = nil
+                }
+            }
+            .font(.callout)
+            .padding(8)
+            .background(.blue.opacity(0.12))
+        }
+    }
+
+    private func updateDetectedMathNotation(for text: String) {
+        guard MathNotationDetector.detects(text) else {
+            detectedMathNotation = nil
+            return
+        }
+        let converted = MathNotationConverter.convert(text)
+        detectedMathNotation = converted != text ? converted : nil
+    }
+
     private func toggleVoiceInput() async {
         await voiceInputCoordinator.toggleListening(
             language: languageController.languageForModelPrompt,
@@ -207,14 +353,28 @@ struct MainChatWindowView: View {
     @ViewBuilder
     private var modelPickerMenu: some View {
         Menu {
-            Button(String(localized: "Auto")) { coordinator.pinModel(nil) }
+            modelPickerRow(title: String(localized: "Auto"), isSelected: coordinator.pinnedModelName == nil) {
+                coordinator.pinModel(nil)
+            }
             ForEach(installedModelNames, id: \.self) { name in
-                Button(name) { coordinator.pinModel(name) }
+                modelPickerRow(title: name, isSelected: coordinator.pinnedModelName == name) {
+                    coordinator.pinModel(name)
+                }
             }
         } label: {
             Label(coordinator.pinnedModelName ?? String(localized: "Auto"), systemImage: "cpu")
         }
         .accessibilityLabel(String(localized: "Model"))
+    }
+
+    private func modelPickerRow(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if isSelected {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
     }
 
     private func refreshInstalledModelNames() async {
@@ -245,6 +405,44 @@ struct MainChatWindowView: View {
             )
         }
         floatingChecklistController.show()
+    }
+
+    /// ManifoldKit's `ChatInputBar` only binds plain Return to inserting a
+    /// newline in the composer — only Cmd+Return (or clicking the send
+    /// button) actually submits. `ChatView` doesn't expose a pre-send hook
+    /// to change that from here, so this local event monitor restores the
+    /// usual chat-app convention (plain Return sends; Shift/Option/Control
+    /// + Return still inserts a newline) without touching ManifoldKit.
+    private func installReturnKeySendMonitor() {
+        guard returnKeySendMonitor == nil else { return }
+        returnKeySendMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard shouldSendOnReturnKeyPress(event) else { return event }
+            Task { await coordinator.viewModel.sendMessage() }
+            return nil
+        }
+    }
+
+    private func removeReturnKeySendMonitor() {
+        guard let monitor = returnKeySendMonitor else { return }
+        NSEvent.removeMonitor(monitor)
+        returnKeySendMonitor = nil
+    }
+
+    /// Mirrors `ChatInputBar.canSend`, minus the internal `hasDraftContent`
+    /// check it can't see from outside ManifoldKit — `inputText` alone is
+    /// public, so an attachment-only draft with no typed text falls back to
+    /// the send button rather than this shortcut.
+    private func shouldSendOnReturnKeyPress(_ event: NSEvent) -> Bool {
+        guard event.keyCode == 36 else { return false } // Return
+        guard event.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty else { return false }
+        guard !isShowingSettings, !isShowingPlanImporter, !isShowingCheckMyAnswerPopup, !isShowingChatHistory else { return false }
+        guard NSApp.keyWindow?.firstResponder is NSTextView else { return false }
+        let viewModel = coordinator.viewModel
+        return viewModel.activeSession != nil
+            && viewModel.isModelLoaded
+            && !viewModel.isGenerating
+            && !viewModel.isLoading
+            && !viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private func handlePlanImportResult(_ result: Result<URL, Error>) {
