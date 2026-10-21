@@ -24,21 +24,28 @@ struct SplashScreenView: View {
     private let launchDate = Date()
 
     var body: some View {
-        VStack(spacing: 24) {
-            SplashLogoView()
+        ScrollView {
+            VStack(spacing: 24) {
+                SplashLogoView()
 
-            BilingualTitleFadeView(
-                viewModel: titleFadeViewModel,
-                resolvedLanguage: languageController.preference.resolvedLanguage
-            )
+                BilingualTitleFadeView(
+                    viewModel: titleFadeViewModel,
+                    resolvedLanguage: languageController.preference.resolvedLanguage
+                )
 
-            InstallStepChecklistView(checklist: coordinator.checklist)
+                InstallStepChecklistView(
+                    checklist: coordinator.checklist,
+                    onRetry: { coordinator.retryFailedStep($0) },
+                    onDismiss: { coordinator.dismissFailedStep($0) }
+                )
                 .frame(maxWidth: 320)
 
-            actionArea
+                actionArea
+            }
+            .padding(32)
+            .frame(maxWidth: .infinity)
         }
-        .padding(32)
-        .frame(minWidth: 380, minHeight: 360)
+        .frame(minWidth: 380, minHeight: 360, maxHeight: 600)
         .task {
             await coordinator.start()
         }
@@ -54,23 +61,27 @@ struct SplashScreenView: View {
         .onChange(of: coordinator.phase) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSympyAvailability) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.optionalModelNamesAvailable) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.checklist.steps) { _, _ in attemptAutoAdvance() }
     }
 
-    /// Optional models and the sympy offer never block startup: only
-    /// auto-advance past `.ready` when nothing is being offered. When
-    /// something is offered, `.ready`'s own view shows a Continue button
-    /// instead. Both offers are populated by concurrent, non-blocking
-    /// `.task`s that can resolve at any time relative to `phase` reaching
-    /// `.ready`, so this re-checks on every relevant change, not just the
-    /// `phase` transition itself — including waiting for the sympy check
-    /// to actually finish before treating "not offered yet" as "nothing to
-    /// offer."
+    /// Optional models, the sympy offer, and any failed non-blocking check
+    /// never block startup, but they do hold the splash screen on screen:
+    /// only auto-advance past `.ready` when nothing is being offered and
+    /// every checklist row is green. When something is offered or a row
+    /// failed, `.ready`'s own view shows a Continue button (and the failed
+    /// row itself offers Retry/Dismiss) instead. These are populated by
+    /// concurrent, non-blocking `.task`s that can resolve at any time
+    /// relative to `phase` reaching `.ready`, so this re-checks on every
+    /// relevant change, not just the `phase` transition itself — including
+    /// waiting for the sympy check to actually finish before treating "not
+    /// offered yet" as "nothing to offer."
     private func attemptAutoAdvance() {
         guard
             coordinator.phase == .ready,
             coordinator.optionalModelNamesAvailable.isEmpty,
             coordinator.hasCheckedSympyAvailability,
-            !coordinator.isSympyInstallOffered
+            !coordinator.isSympyInstallOffered,
+            !coordinator.checklist.hasFailure
         else { return }
         let remainingDelay = dismissalPolicy.remainingDelay(launchDate: launchDate, now: Date())
         Task {
@@ -173,11 +184,14 @@ struct SplashScreenView: View {
         }
     }
 
-    /// Shown when `phase == .ready`. If no optional models are on offer, this
-    /// never actually renders — `onChange` above calls `onReady()` first.
+    /// Shown when `phase == .ready`. If nothing is offered and every
+    /// checklist row is green, this never actually renders — `onChange`
+    /// above calls `onReady()` first. Otherwise this stays up so the
+    /// checklist's own Retry/Dismiss buttons (for a failed row) or this
+    /// view's Continue button (manual override) can get the user past it.
     @ViewBuilder
     private var readyView: some View {
-        if coordinator.optionalModelNamesAvailable.isEmpty && !coordinator.isSympyInstallOffered {
+        if coordinator.optionalModelNamesAvailable.isEmpty && !coordinator.isSympyInstallOffered && !coordinator.checklist.hasFailure {
             EmptyView()
         } else {
             VStack(spacing: 8) {

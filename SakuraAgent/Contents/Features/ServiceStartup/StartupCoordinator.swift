@@ -292,6 +292,29 @@ final class StartupCoordinator {
         await start()
     }
 
+    /// Re-runs whichever non-blocking check produced a failed row (only
+    /// `fetchKanjiGradeData` and `checkForOllamaUpdates` ever fail; `start()`'s
+    /// own blocking steps are only ever retried via `retry()`), right from
+    /// that row's own Retry button. No-op for any other id.
+    func retryFailedStep(_ stepID: String) {
+        switch stepID {
+        case StartupStepID.fetchKanjiGradeData:
+            runningTask = Task { [weak self] in await self?.fetchKanjiGradeDataIfNeeded() }
+        case StartupStepID.checkForOllamaUpdates:
+            runningTask = Task { [weak self] in await self?.checkForOllamaUpdatesIfNeeded() }
+        default:
+            break
+        }
+    }
+
+    /// Dismisses a failed non-blocking check's row without fixing it, so the
+    /// splash screen can resume auto-advancing — neither check is ever
+    /// required to pass startup, so a user who doesn't want to retry
+    /// shouldn't be stuck looking at it.
+    func dismissFailedStep(_ stepID: String) {
+        checklist.cancel(stepID)
+    }
+
     private func performInstallOllama() async {
         phase = .installingOllama
         consoleLines = []

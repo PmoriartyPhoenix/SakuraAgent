@@ -77,6 +77,9 @@ struct MainChatWindowView: View {
         .onDisappear {
             connectionMonitor.stopMonitoring()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .sakuraAgentShowSettings)) { _ in
+            isShowingSettings = true
+        }
         .onChange(of: selectedMode) { _, newMode in
             Task {
                 await coordinator.setMode(newMode)

@@ -7,9 +7,9 @@ import Foundation
 /// via web search to be both the correct current URL and to list the exact
 /// official 2017-revision table (1026 kanji: 80/160/200/202/193/191 by
 /// grade), resolving an earlier discrepancy found when this feature was
-/// first built. `KyoikuKanjiFetcher.secondarySourceURL` (kanji-link.com)
-/// stays fixed and un-configurable — it's only ever a fallback for when the
-/// configured primary source can't be fetched or parsed.
+/// first built. `KyoikuKanjiFetcher.secondarySourceGradeURLs` (kanjiapi.dev)
+/// stay fixed and un-configurable — they're only ever a fallback for when
+/// the configured primary source can't be fetched or parsed.
 nonisolated struct KyoikuKanjiSourceSettingsStore {
     static let defaultPrimaryURL = URL(string: "https://www.mext.go.jp/a_menu/shotou/cs/1319951.htm")!
     private static let primaryURLKey = "SakuraAgent.KyoikuKanjiPrimarySourceURL"

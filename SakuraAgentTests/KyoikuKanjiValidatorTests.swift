@@ -8,7 +8,7 @@ struct KyoikuKanjiValidatorTests {
         }
     }
 
-    private let exactOfficialCounts: [Int: Int] = [1: 80, 2: 160, 3: 200, 4: 202, 5: 193, 6: 191]
+    private let exactOfficialCounts: [Int: Int] = [1: 80, 2: 160, 3: 200, 4: 200, 5: 185, 6: 181]
 
     @Test func theExactOfficialCountsAreAccepted() {
         let result = grades(exactOfficialCounts)
@@ -50,14 +50,14 @@ struct KyoikuKanjiValidatorTests {
     @Test func everyGradeIndividuallyInToleranceButTotalTooFarOffIsRejected() {
         // Each grade's deviation is within its own ±3 tolerance, but all
         // six nudged the same direction pushes the total outside its own
-        // ±10 tolerance (1026 + 6*3 = 1044).
+        // ±10 tolerance (1006 + 6*3 = 1024).
         let counts = exactOfficialCounts.mapValues { $0 + 3 }
         #expect(!KyoikuKanjiValidator.isPlausible(grades(counts)))
     }
 
     @Test func totalWithinToleranceIsAccepted() {
         var counts = exactOfficialCounts
-        counts[6] = exactOfficialCounts[6]! + 3 // total 1026 + 3, within ±10
+        counts[6] = exactOfficialCounts[6]! + 3 // total 1006 + 3, within ±10
         #expect(KyoikuKanjiValidator.isPlausible(grades(counts)))
     }
 }

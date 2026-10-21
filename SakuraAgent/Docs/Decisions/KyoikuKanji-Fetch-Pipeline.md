@@ -67,3 +67,25 @@ discrepancy.
 If a parsed result's plausibility is in question, treat it as a research question to resolve (a
 direct web search, in this case) rather than permanently widening validation ranges to paper over
 an unresolved disagreement between sources.
+
+## Correction: the "1,026, 2017 revision" conclusion above was itself wrong
+
+Investigating a real-world "kanji level download failed" report (the MEXT fetch was consistently
+failing `KyoikuKanjiValidator.isPlausible`) led to actually curling the live MEXT page and reading
+its own per-grade annotations directly, rather than trusting another summarized account. MEXT's
+page states, in plain text, "（NN字）" right after each grade's own kanji list — and it says
+80/160/200/200/185/181, total **1,006**, not 1,026. `kanjiapi.dev`'s grade endpoints independently
+return the same 1,006-kanji split. The "2017 revision, 1,026 total" story in the section above does
+not match any live source found when re-checked and was likely itself a hallucinated/misremembered
+research conclusion, not a verified one. `KyoikuKanjiValidator`'s exact counts have been corrected
+back to 80/160/200/200/185/181 (1,006 total).
+
+Separately, the real parser had its own bug: the final grade's segment ran from its heading to the
+end of the document (there's no "next marker" to stop at), sweeping up footer/script text whose
+incidental CJK characters inflated grade 6 from 181 to 261. Fixed by truncating each segment at its
+own "（NN字）" annotation when present.
+
+`kanji-link.com` (the fixed secondary source) has also since become a table-of-contents page with
+no kanji content of its own on it — it no longer yields any parse result at all. Replaced with
+`kanjiapi.dev`'s grade endpoints (`/v1/kanji/grade-{1-6}`), a maintained JSON API rather than an
+HTML scrape, as the fallback.

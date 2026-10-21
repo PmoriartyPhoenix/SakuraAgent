@@ -1,5 +1,45 @@
 import SwiftUI
 
+/// One section of `SakuraAgentSettingsView`, switched between via a
+/// segmented control rather than `TabView` — `TabView` turned out not to
+/// lay out its tab bar correctly when hosted in this sheet (tabs rendered
+/// stacked on top of each other instead of side by side), so this picks a
+/// section explicitly and shows only that section's content.
+private enum SettingsSection: CaseIterable, Identifiable {
+    case webSearch
+    case japaneseOutput
+    case ensemble
+    case ollamaServer
+    case generation
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .webSearch: return String(localized: "Web Search")
+        case .japaneseOutput: return String(localized: "Japanese Output")
+        case .ensemble: return String(localized: "Ensemble")
+        case .ollamaServer: return String(localized: "Ollama Server")
+        case .generation: return String(localized: "Generation")
+        }
+    }
+
+    /// Segments show icons only, not `title` — five full-text labels (plus
+    /// Japanese's own longer equivalents) don't reliably fit a segmented
+    /// control's width, which is how the control ended up overflowing the
+    /// window. `title` is still shown as a heading above the section's
+    /// content, and doubles as each segment's accessibility label.
+    var icon: String {
+        switch self {
+        case .webSearch: return "magnifyingglass"
+        case .japaneseOutput: return "character.book.closed"
+        case .ensemble: return "checkmark.seal"
+        case .ollamaServer: return "server.rack"
+        case .generation: return "slider.horizontal.3"
+        }
+    }
+}
+
 /// Settings sheet (plan: "Settings: web search on/off per mode, search
 /// provider... and source links in chat" plus "a 'Check for Ollama and
 /// model updates' action"). Also hosts the Ollama server address, the
@@ -24,10 +64,14 @@ struct SakuraAgentSettingsView: View {
     @State private var isCheckingModels = false
     @State private var isEnsembleEnabled: Bool
     @State private var isEnsembleThinkingVisible: Bool
+    @State private var temperature: Double
+    @State private var customSystemPromptAddition: String
+    @State private var selectedSection: SettingsSection = .webSearch
 
     private let ollamaServerSettings = OllamaServerSettingsStore()
     private let kanjiSourceSettings = KyoikuKanjiSourceSettingsStore()
     private let ensembleSettings = EnsembleSettingsStore()
+    private let chatGenerationSettings = ChatGenerationSettingsStore()
 
     init(
         webSearchSettings: WebSearchSettingsStore,
@@ -48,46 +92,45 @@ struct SakuraAgentSettingsView: View {
         _kanjiSourceURLText = State(initialValue: KyoikuKanjiSourceSettingsStore().primaryURL.absoluteString)
         _isEnsembleEnabled = State(initialValue: EnsembleSettingsStore().isEnabled)
         _isEnsembleThinkingVisible = State(initialValue: EnsembleSettingsStore().isThinkingVisible)
+        _temperature = State(initialValue: ChatGenerationSettingsStore().temperature)
+        _customSystemPromptAddition = State(initialValue: ChatGenerationSettingsStore().customSystemPromptAddition)
     }
 
+    /// A segmented nav control picks one section at a time (rather than one
+    /// long scrolling `Form`, or `TabView`'s unreliable-in-a-sheet tab bar —
+    /// see `SettingsSection`'s doc comment) so the window only ever needs to
+    /// fit whichever section is currently selected. The content area is
+    /// also wrapped in a `ScrollView` as a belt-and-suspenders fallback in
+    /// case a section (most likely "Ollama Server", with a variable-length
+    /// model list) still grows taller than the window on some machine.
     var body: some View {
-        Form {
-            Section(String(localized: "Web Search")) {
-                Toggle(AssistantMode.websiteHelper.displayName, isOn: $isWebsiteHelperSearchEnabled)
-                Toggle(AssistantMode.generalHelper.displayName, isOn: $isGeneralHelperSearchEnabled)
-                Toggle(AssistantMode.homeworkHelper.displayName, isOn: $isHomeworkHelperSearchEnabled)
-                TextField(String(localized: "SearXNG address"), text: $searxngBaseURLText)
-                    .onSubmit(saveSearxngBaseURL)
-            }
-            Section(String(localized: "Japanese Output")) {
-                Picker(String(localized: "Kanji level"), selection: $kanjiGradeLevel) {
-                    ForEach(KanjiGradeLevel.allCases, id: \.self) { level in
-                        Text(level.displayName).tag(level)
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            Picker("", selection: $selectedSection) {
+                ForEach(SettingsSection.allCases) { section in
+                    Image(systemName: section.icon)
+                        .accessibilityLabel(section.title)
+                        .help(section.title)
+                        .tag(section)
                 }
-                TextField(String(localized: "Kanji list source"), text: $kanjiSourceURLText)
-                    .onSubmit(saveKanjiSourceURL)
-                LabeledContent(String(localized: "Fallback source")) {
-                    Text(KyoikuKanjiFetcher.secondarySourceURL.absoluteString)
-                }
-                .foregroundStyle(.secondary)
-                .disabled(true)
             }
-            Section(String(localized: "Ensemble")) {
-                Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
-                Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
-                MathToolsRow()
-            }
-            Section(String(localized: "Ollama Server")) {
-                TextField(String(localized: "Server address"), text: $ollamaBaseURLText)
-                    .onSubmit(saveOllamaBaseURL)
-                availableModelsRow
-                installModelMenu
-                UpdateCheckConsoleView(coordinator: updateCheckCoordinator)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            .padding([.horizontal, .top])
+
+            Text(selectedSection.title)
+                .font(.headline)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 8)
+                .padding(.horizontal)
+
+            ScrollView {
+                sectionContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical)
             }
         }
-        .padding()
-        .frame(minWidth: 360, minHeight: 440)
+        .frame(minWidth: 420, minHeight: 420)
         .task {
             await refreshInstalledModelNames()
         }
@@ -115,6 +158,121 @@ struct SakuraAgentSettingsView: View {
             ensembleSettings.setIsThinkingVisible(newValue)
             onSettingsChanged()
         }
+        .onChange(of: temperature) { _, newValue in
+            chatGenerationSettings.setTemperature(newValue)
+            onSettingsChanged()
+        }
+        .onChange(of: customSystemPromptAddition) { _, newValue in
+            chatGenerationSettings.setCustomSystemPromptAddition(newValue)
+            onSettingsChanged()
+        }
+    }
+
+    @ViewBuilder
+    private var sectionContent: some View {
+        switch selectedSection {
+        case .webSearch: webSearchForm
+        case .japaneseOutput: japaneseOutputForm
+        case .ensemble: ensembleForm
+        case .ollamaServer: ollamaServerForm
+        case .generation: generationForm
+        }
+    }
+
+    /// Left margin shared by every section's content — plain `VStack`s
+    /// rather than `Form`, since `Form` on macOS centers its own grid as a
+    /// block when given more width than it needs, which left the toggles
+    /// looking centered even inside a leading-aligned parent.
+    private static let sectionMargin: CGFloat = 24
+
+    private var webSearchForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Toggle(AssistantMode.websiteHelper.displayName, isOn: $isWebsiteHelperSearchEnabled)
+            Toggle(AssistantMode.generalHelper.displayName, isOn: $isGeneralHelperSearchEnabled)
+            Toggle(AssistantMode.homeworkHelper.displayName, isOn: $isHomeworkHelperSearchEnabled)
+            TextField(String(localized: "SearXNG address"), text: $searxngBaseURLText)
+                .onSubmit(saveSearxngBaseURL)
+                .textFieldStyle(.roundedBorder)
+        }
+        .padding(.horizontal, Self.sectionMargin)
+    }
+
+    private var japaneseOutputForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Picker(String(localized: "Kanji level"), selection: $kanjiGradeLevel) {
+                ForEach(KanjiGradeLevel.allCases, id: \.self) { level in
+                    Text(level.displayName).tag(level)
+                }
+            }
+            TextField(String(localized: "Kanji list source"), text: $kanjiSourceURLText)
+                .onSubmit(saveKanjiSourceURL)
+                .textFieldStyle(.roundedBorder)
+            LabeledContent(String(localized: "Fallback source")) {
+                Text("kanjiapi.dev")
+            }
+            .foregroundStyle(.secondary)
+            .disabled(true)
+        }
+        .padding(.horizontal, Self.sectionMargin)
+    }
+
+    private var ensembleForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
+            Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
+            MathToolsRow()
+        }
+        .padding(.horizontal, Self.sectionMargin)
+    }
+
+    private var ollamaServerForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            TextField(String(localized: "Server address"), text: $ollamaBaseURLText)
+                .onSubmit(saveOllamaBaseURL)
+                .textFieldStyle(.roundedBorder)
+            availableModelsRow
+            installModelMenu
+            UpdateCheckConsoleView(coordinator: updateCheckCoordinator)
+        }
+        .padding(.horizontal, Self.sectionMargin)
+    }
+
+    private var generationForm: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            LabeledContent(String(localized: "Temperature")) {
+                Slider(value: $temperature, in: 0...2, step: 0.1) {
+                    EmptyView()
+                } minimumValueLabel: {
+                    Text("0")
+                } maximumValueLabel: {
+                    Text("2")
+                }
+                Text(temperature.formatted(.number.precision(.fractionLength(1))))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(width: 32, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "System prompt addition"))
+                Text(String(localized: "Added after each mode's own system prompt — mode guardrails (like Homework Helper never stating the final answer) still apply no matter what's typed here."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $customSystemPromptAddition)
+                    .font(.body)
+                    .frame(minHeight: 60, maxHeight: 120)
+                    .overlay(alignment: .topLeading) {
+                        if customSystemPromptAddition.isEmpty {
+                            Text(String(localized: "e.g. \"Always answer in a friendly, casual tone.\""))
+                                .foregroundStyle(.tertiary)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
+            }
+        }
+        .padding(.horizontal, Self.sectionMargin)
     }
 
     @ViewBuilder

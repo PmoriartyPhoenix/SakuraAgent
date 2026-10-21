@@ -16,8 +16,8 @@ struct KyoikuKanjiParserTests {
 
         #expect(Set(result.keys) == Set(1...6))
         #expect(result[1]?.count == 80)
-        #expect(result[4]?.count == 202)
-        #expect(result[6]?.count == 191)
+        #expect(result[4]?.count == 200)
+        #expect(result[6]?.count == 181)
     }
 
     @Test func gradeWithNoRecognizableBlockIsAbsentFromTheResult() {

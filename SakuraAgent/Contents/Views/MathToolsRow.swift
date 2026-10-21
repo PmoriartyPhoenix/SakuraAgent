@@ -14,8 +14,13 @@ struct MathToolsRow: View {
                 ProgressView()
                     .controlSize(.small)
             } else if isSympyAvailable {
-                Label(String(localized: "Available"), systemImage: "checkmark.circle")
-                    .foregroundStyle(.secondary)
+                Label {
+                    Text(String(localized: "Available"))
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
             } else {
                 Text(String(localized: "Not installed — offered at next launch"))
                     .foregroundStyle(.secondary)

@@ -26,11 +26,13 @@ struct KyoikuKanjiFetcherTests {
 
     @Test func fallsBackToSecondarySourceWhenMEXTFails() async {
         let cache = makeCache()
+        var behaviors: [URL: FakeKyoikuKanjiPageFetcher.Behavior] = [KyoikuKanjiFetcher.mextURL: .fail]
+        for (grade, url) in KyoikuKanjiFetcher.secondarySourceGradeURLs {
+            let count = KyoikuKanjiFixtures.officialPerGradeCounts[grade]!
+            behaviors[url] = .succeed(page: KyoikuKanjiFixtures.kanjiAPIGradeJSON(count: count))
+        }
         let fetcher = KyoikuKanjiFetcher(
-            pageFetcher: FakeKyoikuKanjiPageFetcher(behaviorsByURL: [
-                KyoikuKanjiFetcher.mextURL: .fail,
-                KyoikuKanjiFetcher.secondarySourceURL: .succeed(page: KyoikuKanjiFixtures.validPage),
-            ]),
+            pageFetcher: FakeKyoikuKanjiPageFetcher(behaviorsByURL: behaviors),
             cache: cache
         )
 

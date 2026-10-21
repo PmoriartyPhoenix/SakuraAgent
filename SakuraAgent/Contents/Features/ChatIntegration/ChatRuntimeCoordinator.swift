@@ -35,6 +35,7 @@ final class ChatRuntimeCoordinator {
     private let kanjiGradeLevelStore: KanjiGradeLevelStore
     private let ollamaServerSettings: OllamaServerSettingsStore
     private let ensembleSettings: EnsembleSettingsStore
+    private let chatGenerationSettings: ChatGenerationSettingsStore
 
     private var routingTask: Task<Void, Never>?
 
@@ -47,7 +48,8 @@ final class ChatRuntimeCoordinator {
         webSearchSettings: WebSearchSettingsStore,
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore(),
         ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore(),
-        ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore()
+        ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore(),
+        chatGenerationSettings: ChatGenerationSettingsStore = ChatGenerationSettingsStore()
     ) {
         self.viewModel = quickStartResult.viewModel
         self.bootstrap = quickStartResult.bootstrap
@@ -60,6 +62,7 @@ final class ChatRuntimeCoordinator {
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
         self.ollamaServerSettings = ollamaServerSettings
         self.ensembleSettings = ensembleSettings
+        self.chatGenerationSettings = chatGenerationSettings
 
         let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
         let webSearchRuntime = SearxngWebSearchRuntime(
@@ -104,14 +107,21 @@ final class ChatRuntimeCoordinator {
 
     /// Call whenever the resolved language changes (Phase 3) so the system
     /// prompt stays in the right language without needing a mode switch.
+    /// Also re-applies the Settings-configurable generation settings
+    /// (temperature, custom system-prompt addition) so a change there takes
+    /// effect immediately via the same `onSettingsChanged` path Settings
+    /// already uses for web search/kanji/Ollama-address changes.
     func applyModeAndLanguage() {
         let language = languageController.languageForModelPrompt
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
-        viewModel.systemPrompt = selectedMode.systemPrompt(
+        let basePrompt = selectedMode.systemPrompt(
             language: language,
             includeWebSearchGuidance: searchAllowed,
             kanjiGradeLevel: kanjiGradeLevelStore.gradeLevel
         )
+        let customAddition = chatGenerationSettings.customSystemPromptAddition
+        viewModel.systemPrompt = customAddition.isEmpty ? basePrompt : "\(basePrompt)\n\n\(customAddition)"
+        viewModel.temperature = Float(chatGenerationSettings.temperature)
     }
 
     /// Re-points the live chat session at whatever `OllamaServerSettingsStore`
@@ -159,9 +169,23 @@ final class ChatRuntimeCoordinator {
         selectEndpoint(modelName: modelName ?? selectedMode.defaultModelName)
     }
 
+    /// No-ops when `modelName`/the server address already match the active
+    /// endpoint — without this, the input-text debounce in
+    /// `handleInputTextChanged` re-dispatches a "load" for the *same*
+    /// already-loaded model on every typing pause, which flips
+    /// `viewModel.isLoading` true for the round trip. `ChatInputBar` disables
+    /// its `TextField` while `isLoading`, which drops keyboard focus — so
+    /// typing a few characters, pausing, and continuing would silently kick
+    /// the user out of the composer. Comparing by field (not the whole
+    /// `APIEndpointRecord`) since its `id` is a fresh `UUID` every
+    /// construction and would never compare equal.
     private func selectEndpoint(modelName: String) {
+        let baseURL = ollamaServerSettings.baseURL.absoluteString
+        if let current = viewModel.selectedEndpoint, current.modelName == modelName, current.baseURL == baseURL {
+            return
+        }
         bootstrap.inferenceService.keepAlivePolicy = OllamaModelResidencyPolicy.keepAlivePolicy(forModelName: modelName)
-        viewModel.selectedEndpoint = APIEndpointRecord(provider: .ollama, baseURL: ollamaServerSettings.baseURL.absoluteString, modelName: modelName)
+        viewModel.selectedEndpoint = APIEndpointRecord(provider: .ollama, baseURL: baseURL, modelName: modelName)
         viewModel.dispatchSelectedLoad()
     }
 }

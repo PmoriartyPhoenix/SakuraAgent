@@ -7,15 +7,18 @@ import Foundation
 /// `KyoikuKanjiValidator`'s accepted range, is enough to exercise the real
 /// parse-then-validate pipeline end to end.
 enum KyoikuKanjiFixtures {
+    /// `KyoikuKanjiValidator`'s own exact official counts — matches both
+    /// MEXT's own per-grade "（NN字）" annotations and kanjiapi.dev's grade
+    /// endpoints.
+    static let officialPerGradeCounts: [Int: Int] = [1: 80, 2: 160, 3: 200, 4: 200, 5: 185, 6: 181]
+
     private static func block(grade: Int, count: Int, kanji: Character) -> String {
         "<h2>Grade \(grade)</h2><p>\(String(repeating: kanji, count: count))</p>"
     }
 
-    /// Parses to a result `KyoikuKanjiValidator.isPlausible` accepts:
-    /// grade 1 has exactly 80 characters, grades 2-6 sit mid-range.
+    /// Parses to a result `KyoikuKanjiValidator.isPlausible` accepts.
     static let validPage: String = {
-        let counts: [Int: Int] = [1: 80, 2: 160, 3: 200, 4: 202, 5: 193, 6: 191]
-        return counts.sorted { $0.key < $1.key }
+        officialPerGradeCounts.sorted { $0.key < $1.key }
             .map { block(grade: $0.key, count: $0.value, kanji: "漢") }
             .joined()
     }()
@@ -33,11 +36,17 @@ enum KyoikuKanjiFixtures {
     /// as `validPage`.
     static let validPageMEXTStyle: String = {
         let numerals: [Int: String] = [1: "一", 2: "二", 3: "三", 4: "四", 5: "五", 6: "六"]
-        let counts: [Int: Int] = [1: 80, 2: 160, 3: 200, 4: 202, 5: 193, 6: 191]
-        return counts.sorted { $0.key < $1.key }
+        return officialPerGradeCounts.sorted { $0.key < $1.key }
             .map { grade, count in
                 "<h2>第\(numerals[grade]!)学年</h2><p>\(String(repeating: "漢" as Character, count: count))</p>"
             }
             .joined()
     }()
+
+    /// A kanjiapi.dev grade endpoint's JSON body: a plain array of that
+    /// grade's kanji.
+    static func kanjiAPIGradeJSON(count: Int, kanji: Character = "漢") -> String {
+        let characters = Array(repeating: "\"\(kanji)\"", count: count).joined(separator: ",")
+        return "[\(characters)]"
+    }
 }
