@@ -4,6 +4,19 @@ import Foundation
 
 @MainActor
 struct VoiceInputCoordinatorTests {
+    /// `toggleListening` consumes its event stream from an unstructured
+    /// `Task` (the coordinator's own `recognitionTask`, not exposed to
+    /// callers) — a fixed `Task.sleep` racing that Task's MainActor-hop is
+    /// inherently flaky under scheduler contention (same root cause fixed
+    /// for `StartupCoordinatorTests`). Poll instead of guessing a delay.
+    private func waitUntil(timeoutMilliseconds: Int = 2000, _ condition: () -> Bool) async {
+        let attempts = timeoutMilliseconds / 5
+        for _ in 0..<attempts {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
     @Test func defaultLocaleMapsEnglishToEnUS() {
         #expect(VoiceInputCoordinator.defaultLocale(for: .english).identifier == "en-US")
     }
@@ -36,9 +49,9 @@ struct VoiceInputCoordinatorTests {
         // The stream finishes synchronously inside the fake, but the
         // coordinator consumes it from a Task whose `for try await` loop
         // suspends once per element even though all three are already
-        // buffered — give the MainActor queue enough ticks to drain all of
-        // them rather than just the first.
-        try? await Task.sleep(for: .milliseconds(100))
+        // buffered — wait for all of them to drain rather than just the
+        // first.
+        await waitUntil { received.count == 3 }
 
         #expect(received == ["hello", "hello there", "hello there!"])
     }
@@ -51,7 +64,7 @@ struct VoiceInputCoordinatorTests {
         await coordinator.toggleListening(language: .english, basePrefix: "hello") { text in
             received.append(text)
         }
-        try? await Task.sleep(for: .milliseconds(20))
+        await waitUntil { received.count == 1 }
 
         #expect(received == ["hello world"])
     }
@@ -86,6 +99,38 @@ struct VoiceInputCoordinatorTests {
         await coordinator.toggleListening(language: .english, basePrefix: "") { _ in }
 
         #expect(coordinator.state == .unavailable)
+    }
+
+    @Test func audioLevelEventsUpdateAudioLevelWithoutAffectingTheTranscript() async {
+        let engine = FakeSpeechRecognitionEngine(startBehavior: .succeed(events: [
+            .audioLevel(0.4),
+            .partialResult("hello"),
+            .audioLevel(0.7),
+        ]))
+        let coordinator = VoiceInputCoordinator(engine: engine)
+
+        var received: [String] = []
+        await coordinator.toggleListening(language: .english, basePrefix: "") { text in
+            received.append(text)
+        }
+        await waitUntil { coordinator.audioLevel == 0.7 }
+
+        #expect(received == ["hello"])
+        #expect(coordinator.audioLevel == 0.7)
+        #expect(coordinator.transcript == "hello")
+    }
+
+    @Test func stoppingListeningResetsAudioLevel() async {
+        let engine = FakeSpeechRecognitionEngine(startBehavior: .succeed(events: [.audioLevel(0.5)]))
+        let coordinator = VoiceInputCoordinator(engine: engine)
+
+        await coordinator.toggleListening(language: .english, basePrefix: "") { _ in }
+        await waitUntil { coordinator.audioLevel == 0.5 }
+        #expect(coordinator.audioLevel == 0.5)
+
+        coordinator.stopListening()
+
+        #expect(coordinator.audioLevel == 0)
     }
 
     @Test func stopListeningWhileIdleIsANoOp() {

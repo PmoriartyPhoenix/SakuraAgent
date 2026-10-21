@@ -17,8 +17,10 @@ struct ContentView: View {
     private let updateCheckCoordinator: UpdateCheckCoordinator
     private let webSearchSettings = WebSearchSettingsStore()
     private let kanjiGradeLevelStore = KanjiGradeLevelStore()
+    let voiceInputCoordinator: VoiceInputCoordinator
 
-    init() {
+    init(voiceInputCoordinator: VoiceInputCoordinator) {
+        self.voiceInputCoordinator = voiceInputCoordinator
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
         let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
@@ -49,7 +51,8 @@ struct ContentView: View {
                     connectionMonitor: connectionMonitor,
                     updateCheckCoordinator: updateCheckCoordinator,
                     webSearchSettings: webSearchSettings,
-                    kanjiGradeLevelStore: kanjiGradeLevelStore
+                    kanjiGradeLevelStore: kanjiGradeLevelStore,
+                    voiceInputCoordinator: voiceInputCoordinator
                 )
             } else if let startupError {
                 VStack(spacing: 8) {

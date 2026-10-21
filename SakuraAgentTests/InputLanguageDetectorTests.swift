@@ -28,6 +28,24 @@ struct InputLanguageDetectorTests {
         #expect(result == .english)
     }
 
+    @Test func romanizedJapaneseWordOverridesAnOtherwiseEnglishSentence() {
+        // "konnichiwa" in plain Latin letters gives NLLanguageRecognizer no
+        // script signal at all — unassisted, it reads the three literal
+        // English words as a clear English majority.
+        let result = detector.detectLanguage(in: "Hello hello hello konnichiwa")
+        #expect(result == .japanese)
+    }
+
+    @Test func romanizedJapaneseWordIsCaseInsensitiveAndPunctuationTolerant() {
+        let result = detector.detectLanguage(in: "ARIGATOU! thank you")
+        #expect(result == .japanese)
+    }
+
+    @Test func plainEnglishWithNoRomanizedWordsStillDetectsEnglish() {
+        let result = detector.detectLanguage(in: "I said hi to my friend yesterday.")
+        #expect(result == .english)
+    }
+
     @Test func veryShortInputReturnsNilRegardlessOfConfidence() {
         // "ok" would otherwise score high confidence for English, but it's
         // below `minimumCharacterCount`, so the caller keeps the current

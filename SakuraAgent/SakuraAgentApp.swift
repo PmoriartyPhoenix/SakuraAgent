@@ -12,9 +12,15 @@ extension Notification.Name {
 
 @main
 struct SakuraAgentApp: App {
+    // Lives here, not inside `MainChatWindowView`, so the dictation window
+    // (a sibling `Window` scene below) can observe the same live
+    // recognition session the mic button starts — scenes can't reach into
+    // each other's view hierarchy, only share state injected from the App.
+    @State private var voiceInputCoordinator = VoiceInputCoordinator(engine: SFSpeechRecognitionEngine())
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(voiceInputCoordinator: voiceInputCoordinator)
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
@@ -24,5 +30,10 @@ struct SakuraAgentApp: App {
                 .keyboardShortcut(",", modifiers: .command)
             }
         }
+
+        Window(String(localized: "Dictation"), id: "dictation") {
+            DictationWindowView(coordinator: voiceInputCoordinator)
+        }
+        .windowResizability(.contentSize)
     }
 }

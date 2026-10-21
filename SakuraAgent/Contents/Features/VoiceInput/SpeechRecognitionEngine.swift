@@ -14,6 +14,11 @@ nonisolated enum SpeechRecognitionEvent: Sendable, Equatable {
     /// The recognizer's best final transcription for this recognition
     /// session — the stream finishes after this.
     case finalResult(String)
+    /// Normalized (0...1) microphone input level for the most recent audio
+    /// buffer — drives the dictation window's waveform. Emitted far more
+    /// often than transcription results (once per audio buffer, ~20-30ms),
+    /// never terminal.
+    case audioLevel(Float)
 }
 
 nonisolated enum SpeechRecognitionError: Error, Equatable {

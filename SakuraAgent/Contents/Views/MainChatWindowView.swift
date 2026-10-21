@@ -18,6 +18,11 @@ struct MainChatWindowView: View {
     let updateCheckCoordinator: UpdateCheckCoordinator
     let webSearchSettings: WebSearchSettingsStore
     let kanjiGradeLevelStore: KanjiGradeLevelStore
+    /// Owned by `SakuraAgentApp`, not here — the dictation window (a
+    /// sibling `Window` scene) needs to observe the same live recognition
+    /// session this view's mic button starts, and scenes can only share
+    /// state that's injected from above both of them.
+    let voiceInputCoordinator: VoiceInputCoordinator
 
     @State private var showModelManagement = false
     @State private var selectedMode: AssistantMode = .generalHelper
@@ -25,13 +30,15 @@ struct MainChatWindowView: View {
     @State private var isShowingSettings = false
     @State private var installedModelNames: [String] = []
     @State private var hoverViewModel = ChecklistItemHoverGuidanceViewModel()
-    @State private var voiceInputCoordinator = VoiceInputCoordinator(engine: SFSpeechRecognitionEngine())
     @State private var voiceInputAlertMessage: String?
     @State private var detectedCheckMyAnswerSplit: HomeworkAnswerSplit?
     @State private var isShowingCheckMyAnswerPopup = false
     @State private var detectedMathNotation: String?
     @State private var returnKeySendMonitor: Any?
     @State private var isShowingChatHistory = false
+
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,6 +99,14 @@ struct MainChatWindowView: View {
         }
         .onChange(of: languageController.preference) { _, _ in
             coordinator.applyModeAndLanguage()
+        }
+        .onChange(of: voiceInputCoordinator.state) { _, newState in
+            // Catches recognition ending on its own (a final result auto-
+            // stops the session) — `toggleVoiceInput()`'s own dismiss only
+            // covers the user tapping the mic button again.
+            if newState != .listening {
+                dismissWindow(id: "dictation")
+            }
         }
         .onChange(of: coordinator.viewModel.inputText) { _, newText in
             coordinator.handleInputTextChanged(newText, installedModelNames: installedModelNames)
@@ -333,6 +348,11 @@ struct MainChatWindowView: View {
             basePrefix: coordinator.viewModel.inputText
         ) { updatedText in
             coordinator.viewModel.inputText = updatedText
+        }
+        if voiceInputCoordinator.isListening {
+            openWindow(id: "dictation")
+        } else {
+            dismissWindow(id: "dictation")
         }
         switch voiceInputCoordinator.state {
         case .permissionDenied:

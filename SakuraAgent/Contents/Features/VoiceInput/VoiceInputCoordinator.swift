@@ -22,6 +22,13 @@ nonisolated enum VoiceInputState: Equatable, Sendable {
 @Observable
 final class VoiceInputCoordinator {
     private(set) var state: VoiceInputState = .idle
+    /// The live combined (prefix + recognized) transcript, for the
+    /// dictation window to display without needing its own copy of
+    /// `onTranscriptUpdate`'s callback chain.
+    private(set) var transcript: String = ""
+    /// Normalized (0...1) microphone input level from the most recent audio
+    /// buffer, for the dictation window's waveform.
+    private(set) var audioLevel: Float = 0
 
     private let engine: any SpeechRecognitionEngine
     private let localeForLanguage: (SupportedLanguage) -> Locale
@@ -68,6 +75,8 @@ final class VoiceInputCoordinator {
         onTranscriptUpdate: @escaping (String) -> Void
     ) async {
         state = .requestingPermission
+        transcript = ""
+        audioLevel = 0
         guard await engine.requestAuthorization() == .authorized else {
             state = .permissionDenied
             return
@@ -86,7 +95,11 @@ final class VoiceInputCoordinator {
                     for try await event in events {
                         switch event {
                         case .partialResult(let text), .finalResult(let text):
-                            onTranscriptUpdate(combined(text))
+                            let combinedText = combined(text)
+                            self?.transcript = combinedText
+                            onTranscriptUpdate(combinedText)
+                        case .audioLevel(let level):
+                            self?.audioLevel = level
                         }
                     }
                     if self?.state == .listening {
@@ -105,6 +118,7 @@ final class VoiceInputCoordinator {
         engine.stopRecognition()
         recognitionTask?.cancel()
         recognitionTask = nil
+        audioLevel = 0
         if state == .listening {
             state = .idle
         }

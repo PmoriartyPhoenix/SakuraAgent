@@ -9,11 +9,27 @@ struct LanguageSelectorView: View {
 
     var body: some View {
         Picker(String(localized: "Language"), selection: manualSelectionBinding) {
-            Text("Auto").tag(SupportedLanguage?.none)
+            Text(autoLabel).tag(SupportedLanguage?.none)
             Text("日本語").tag(SupportedLanguage?.some(.japanese))
             Text("English").tag(SupportedLanguage?.some(.english))
         }
         .pickerStyle(.menu)
+    }
+
+    /// Plain "Auto" previously never changed regardless of what
+    /// `InputLanguageDetector` actually resolved — the picker's selection
+    /// only ever reflected a *manual* pin, so detection had no visible
+    /// effect to check it worked against. Appending what Auto currently
+    /// resolves to (when it has resolved anything) surfaces that.
+    private var autoLabel: String {
+        switch controller.preference {
+        case .automatic(.japanese):
+            String(localized: "Auto (日本語)")
+        case .automatic(.english):
+            String(localized: "Auto (English)")
+        case .undetermined, .manual:
+            String(localized: "Auto")
+        }
     }
 
     private var manualSelectionBinding: Binding<SupportedLanguage?> {

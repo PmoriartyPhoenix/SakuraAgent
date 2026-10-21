@@ -66,9 +66,16 @@ struct StartupCoordinatorTests {
         equals expected: StartupPhase,
         timeoutMilliseconds: Int = 2000
     ) async {
+        await waitUntil(timeoutMilliseconds: timeoutMilliseconds) { coordinator.phase == expected }
+    }
+
+    /// Same reasoning as `waitUntilPhase`, generalized — other actions on
+    /// `StartupCoordinator` (e.g. `userConfirmedInstallSympy()`) land on
+    /// booleans other than `phase`.
+    private func waitUntil(timeoutMilliseconds: Int = 2000, _ condition: () -> Bool) async {
         let attempts = timeoutMilliseconds / 5
         for _ in 0..<attempts {
-            if coordinator.phase == expected { return }
+            if condition() { return }
             try? await Task.sleep(for: .milliseconds(5))
         }
     }
@@ -352,7 +359,13 @@ struct StartupCoordinatorTests {
         #expect(coordinator.isSympyInstallOffered)
 
         coordinator.userConfirmedInstallSympy()
-        try await Task.sleep(for: .milliseconds(50))
+        // `isSympyInstallInProgress` only flips `true` once the unstructured
+        // Task this schedules actually starts running — still `false` in
+        // the window right after this call returns — so it can't be the
+        // "did it finish" signal. `isSympyInstallOffered` is the one flag
+        // that's `true` from the initial offer all the way through install
+        // and only clears on the successful completion path.
+        await waitUntil { !coordinator.isSympyInstallOffered }
 
         #expect(processRunner.invocations.first?.arguments == ["-m", "pip", "install", "--user", "sympy"])
         #expect(!coordinator.isSympyInstallOffered)
