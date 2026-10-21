@@ -15,6 +15,10 @@ nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
     let getMessages: @Sendable () async -> [ChatMessage]
     let getCurrentMode: @Sendable () async -> AssistantMode
     let getCurrentLanguage: @Sendable () async -> SupportedLanguage
+    /// The model that just answered, read from `viewModel.selectedEndpoint?.modelName`
+    /// at the time this task runs — passed to `EnsembleVerifier` so the
+    /// auto router it sends the check to can exclude that exact model.
+    let getAnsweringModelName: @Sendable () async -> String?
 
     func run(message: ChatMessage, session: ChatSession) async throws {
         guard ensembleSettings.isEnabled else { return }
@@ -30,12 +34,14 @@ nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
 
         let mode = await getCurrentMode()
         let language = await getCurrentLanguage()
+        let answeringModelName = await getAnsweringModelName()
 
         await verifier.verify(
             userMessage: precedingMessage.content,
             assistantReply: message.content,
             mode: mode,
             language: language,
+            answeringModelName: answeringModelName,
             statusReporter: statusReporter
         )
     }

@@ -77,7 +77,8 @@ final class ChatRuntimeCoordinator {
                 verifier: EnsembleVerifier(),
                 getMessages: { @MainActor in viewModelRef.messages },
                 getCurrentMode: { @MainActor [weak self] in self?.selectedMode ?? initialMode },
-                getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english }
+                getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
+                getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName }
             )
         ]
 

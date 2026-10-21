@@ -38,11 +38,16 @@ nonisolated struct EnsembleReplyReviewer {
         self.numCtx = numCtx
     }
 
-    func review(question: String, reply: String, evidence: String?, language: SupportedLanguage) async -> EnsembleReviewResult? {
+    /// `modelName`, when given, overrides the instance default — lets
+    /// `EnsembleVerifier` route this call to whichever model the auto
+    /// router picked for this specific question, excluding whichever
+    /// model already answered it.
+    func review(question: String, reply: String, evidence: String?, language: SupportedLanguage, modelName: String? = nil) async -> EnsembleReviewResult? {
         let systemPrompt = Self.buildSystemPrompt(language: language)
         let userPrompt = Self.buildUserPrompt(question: question, reply: reply, evidence: evidence, language: language)
+        let effectiveModelName = modelName ?? self.modelName
         guard
-            let raw = try? await client.review(systemPrompt: systemPrompt, userPrompt: userPrompt, modelName: modelName, numCtx: numCtx),
+            let raw = try? await client.review(systemPrompt: systemPrompt, userPrompt: userPrompt, modelName: effectiveModelName, numCtx: numCtx),
             let data = Self.stripReasoning(raw).data(using: .utf8),
             let decoded = try? JSONDecoder().decode(EnsembleReviewReply.self, from: data)
         else {

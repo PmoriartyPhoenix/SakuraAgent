@@ -2,7 +2,7 @@
 
 **Status:** 🟢 All phases executed — two Definition of Done items remain honestly unverified (live GUI demonstration; see §8)
 **Location:** `Docs/Architecture/SakuraAgent-Application-Plan.md`
-**Last updated:** 2026-10-11 (Phase 11)
+**Last updated:** 2026-10-20 (Phase 12)
 
 ## Plan Checklist
 
@@ -18,7 +18,7 @@
 - [x] Phase 9: Test hardening, 90% coverage, and release packaging — router evaluation (76% → 100% after a prompt fix), performance measurement, packaging, user guide, manual QA script, and coding-standards pass all done; two items left open and flagged rather than silently dropped: the cancelled-pull-resume integration test (needs a real multi-GB download — a resource-consumption action that needs explicit user confirmation before triggering) and the live memory check (needs a GUI session this sandbox can't automate)
 - [x] Phase 10: write the readme to the deployed code — rewrote `README.md` from the stale Phase-0 planning template to a real description of the built app (requirements, features, architecture, scripts, tests, further reading)
 - [x] Phase 11: Direct two-step Ollama routing chat manager (`OllamaChatManager`) — built exactly as specified, but deliberately **not** wired into the app's live chat path (would regress capability versus the already-shipped, catalog-driven router); its one real, concrete contribution — explicit `keep_alive` control — was applied directly to `OllamaRouterInferenceClient`'s real request instead, closing the double-cold-load gap Phase 9 found. See `Docs/Decisions/Phase11-OllamaChatManager.md`
-- [ ] Phase 12: Ensemble — second-model answer verification, deterministic Python math checking, and the conditional "Check my answer" popup
+- [x] Phase 12: Ensemble — second-model answer verification, deterministic Python math checking, and the conditional "Check my answer" popup — found two real ManifoldKit constraints while building (no pre-display hook, no public message-injection API), so a disputed check surfaces in a side-channel status view rather than a new chat message; see `Docs/Decisions/Phase12-Ensemble-Verification.md`
 
 ---
 
@@ -363,45 +363,69 @@ constraints point to the same design: the check runs after the fact, and its res
 or disputed — surfaces entirely in a side-channel Ensemble status view this app owns, never as a
 new or edited chat bubble.
 
-- [ ] `EnsembleSettingsStore` (UserDefaults, `OllamaServerSettingsStore`-style): `isEnabled` (default
+- [x] `EnsembleSettingsStore` (UserDefaults, `OllamaServerSettingsStore`-style): `isEnabled` (default
   `true`) and `isThinkingVisible` (default `true`), both toggleable in Settings, applying to all
-  modes
-- [ ] `EnsembleStatusReporter`/`EnsembleStatusView`: generalizes `SearchActivityStatusReporter`/
+  modes — explicitly `@unchecked Sendable` (unlike its sibling stores) since it's held as a stored
+  property on a type that genuinely must satisfy ManifoldKit's `PostGenerationTask: Sendable`
+- [x] `EnsembleStatusReporter`/`EnsembleStatusView`: generalizes `SearchActivityStatusReporter`/
   `SearchActivityStatusView`'s italic/muted/fade design to Ensemble's own stages; this is also the
   first time either status-strip pattern is actually wired into `MainChatWindowView` (Phase 6 built
   `SearchActivityStatusView` but never placed it)
   — respects `isThinkingVisible`; an unconfirmed check expands into a clearly-marked correction card
   in place, never a new chat message
-- [ ] `MathExpressionExtractor`: one-shot structured-JSON call normalizing a problem's raw text
+- [x] `MathExpressionExtractor`: one-shot structured-JSON call normalizing a problem's raw text
   (including voice-transcribed natural language) into `{isMath, kind, expression, variable, latex}`
-  — the LLM only normalizes to symbols, it never computes the answer
-- [ ] `PythonEnvironmentCommandRunner` + bundled fixed `math_solver.py` + `PythonMathSolver`:
+  — the LLM only normalizes to symbols, it never computes the answer. `Kind.notMath` deliberately
+  not named `.none` — that collides with `Optional<Kind>.none` at every `== .none` comparison,
+  silently comparing against `nil` instead (a real Swift gotcha hit writing this type's own tests)
+- [x] `PythonEnvironmentCommandRunner` + bundled fixed `math_solver.py` + `PythonMathSolver`:
   deterministic math via native Python — AST-whitelist arithmetic evaluation (never raw `eval`),
-  `sympy`-based equation solving when available, disallowed-token rejection, 5s timeout, no shell,
-  no string-interpolated code
-- [ ] Non-blocking splash-screen startup checks (same dynamic-append pattern as the kyōiku-kanji
+  `sympy`-based equation solving when available, disallowed-token rejection, 5s timeout (enforced
+  from the Swift side by cancelling the collecting `Task`), no shell, no string-interpolated code
+- [x] Non-blocking splash-screen startup checks (same dynamic-append pattern as the kyōiku-kanji
   fetch step), independent of Ensemble's own on/off switch: `sympy` availability (offered as a
-  non-blocking, user-confirmed install on the ready screen if missing) and Ollama/model updates
-  (`UpdateChecker`/`UpdateCheckCoordinator`, previously Settings-only, now also runs automatically
-  at launch)
-- [ ] `EnsembleVerifier` + `AnswerVerificationPostGenerationTask`: the sequential (never parallel —
+  non-blocking, user-confirmed install on the ready screen if missing, same place optional models
+  already are) and Ollama/model updates (`UpdateChecker`/`UpdateCheckCoordinator`, previously
+  Settings-only, now also runs automatically at launch) — both read-only/informational on the
+  checklist row itself; applying updates still only happens through Settings' confirmed flow
+- [x] `EnsembleVerifier` + `AnswerVerificationPostGenerationTask`: the sequential (never parallel —
   this Mac can't hold two Ollama models resident at once) pipeline run after each assistant turn
   finishes — math ground truth via the extractor + solver, a second model's stated-answer
   extraction, deterministic comparison for math or a direct `WebSearchCoordinator` fact-check for
-  Homework Helper's non-math claims
-- [ ] `HomeworkAnswerPatternDetector` (bilingual EN/JA, pure/testable) + conditional "Check my
+  Homework Helper's non-math claims. The checker model is chosen by sending the same question
+  through `LocalModelRouter` — the same Phase 2 auto router every normal answer already goes
+  through — with whichever model just answered excluded from the candidate list it's told about,
+  so the router can never recommend that same model back (see decisions doc for the first,
+  corrected cut of this, which hardcoded one fixed checker model everywhere). No public ManifoldKit API exists to inject
+  or patch a chat message, so a disputed check surfaces only in `EnsembleStatusView`, never as a
+  new or edited bubble (see decisions doc)
+- [x] `HomeworkAnswerPatternDetector` (bilingual EN/JA, pure/testable) + conditional "Check my
   answer" popup: fires only on an equation-with-answer, a question-with-answer, or an explicit
-  check-my-answer phrase — no standing panel. Wires `HomeworkAnswerChecker`, whose math path now
-  uses the extractor + Python solver for a deterministic comparison instead of LLM judgment
-- [ ] Typeset math in the popup: a verified LaTeX-rendering package (or ManifoldKit/`swift-markdown-ui`'s
-  own support, if it already exists) for fractions/exponents/roots/integrals/derivatives/sums, plus
-  a custom `LongDivisionView` (`Canvas`/`Path`-drawn bracket notation) for division specifically
-- [ ] Separate issue, unrelated to Ensemble: `LanguagePreferenceController.handleUserInput(_:)`
-  already exists and is fully tested but has zero call sites anywhere in the app — wire it to the
-  chat input and to `VoiceInputCoordinator`'s transcription output so typed *and* dictated Japanese
-  both auto-switch the active language
-- [ ] Tests for every new pure-logic piece; real network/process clients stay deliberately
-  untested, matching every other Ollama/process client in this codebase
+  check-my-answer phrase — no standing panel; surfaces as a dismissible banner while typing, since
+  `ChatView` has no pre-send hook to intercept (same limitation Phase 8 already found for routing).
+  Wires `HomeworkAnswerChecker`, whose math path now uses the extractor + Python solver for a
+  deterministic comparison instead of LLM judgment, falling back to the original LLM path for
+  non-math problems or for math the solver couldn't actually solve
+- [x] Typeset math in the popup: neither `swift-markdown-ui` nor ManifoldKit's own renderer has any
+  LaTeX support (checked directly, no hits for latex/katex/mathjax in either checkout), and adding a
+  new SPM package needs the user's own Xcode action, not something this agent can do unilaterally —
+  so `MathExpressionBeautifier` does a lighter Unicode text transform instead (×, ÷, superscript
+  exponents, √), and `LongDivisionView` (`Canvas`/`Path`-drawn bracket notation) draws division
+  specifically, since that layout has no Unicode or standard-LaTeX-macro equivalent at all
+- [x] Separate issue, unrelated to Ensemble: `LanguagePreferenceController.handleUserInput(_:)`
+  already existed and was fully tested but had zero call sites anywhere in the app — now called
+  from `MainChatWindowView`'s existing `inputText` debounce, which already covers both typed and
+  dictated text (`VoiceInputCoordinator` writes transcription results into the same property), so
+  one hook handles both input paths
+- [x] Tests for every new pure-logic piece (`EnsembleSettingsStore`, `EnsembleStatusReporter`,
+  `MathExpressionExtractor`, `PythonEnvironmentCommandRunner`/`PythonMathSolver`,
+  `SympyAvailabilityChecker`, `StatedAnswerExtractor`, `EnsembleReplyReviewer`, `EnsembleVerifier`,
+  `HomeworkAnswerPatternDetector`, `MathExpressionBeautifier`, `HomeworkAnswerChecker`'s new
+  deterministic math path, new `StartupCoordinator` startup-check methods); real network/process
+  clients stay deliberately untested, matching every other Ollama/process client in this codebase.
+  Also fixed 13 pre-existing Swift 6 strict-concurrency warnings found while touching nearby files
+  (unrelated to Ensemble itself — isolation on `InstallStepState`/`InstallStep`, lock usage in
+  `FakeRawWebSearchClient`, captured-var mutation in two test files) down to zero
 
 ## 7. Risks and Open Questions
 
@@ -466,4 +490,5 @@ new or edited chat bubble.
 | 2026-10-11 | Executed Phase 9: the router evaluation set (moved from Phase 2) ran for real against this Mac's Ollama install and failed its own 90% gate on the first try — 76% (32/42), with two clear patterns (pure math/reasoning questions never reached the `reasoning`-tagged specialist models; short general questions over-routed to the `smallFast` model). Tuned `LocalModelRouter.buildSystemPrompt` to weigh strength-tag fit over question phrasing/length; re-ran, 100%. Performance measurement (moved from Phase 2) found this install's Ollama evicts every model immediately with no explicit `keep_alive` set — not the commonly-documented 5-minute default — so `OllamaRouterInferenceClient`'s router call and the answer-model dispatch that follows can double-cold-load the same model back to back; recorded as a known gap, not fixed this phase (budget: ~2s router overhead; short-input skip rule confirmed sufficient as-is). `package.sh` re-run and still archives successfully with ad-hoc signing (no Developer ID cert in this environment, confirming Phase 0's original call). Wrote `Docs/User-Guide.md` (EN/JA) and `Docs/Manual-QA-Script.md` (for a human to run — this sandbox still has no GUI/Accessibility automation). Final coding-standards pass found and fixed two real gaps: `DiskSpaceChecker.swift` had no tests at all (added `DiskSpaceCheckerTests.swift`), and `LocalModelRouter.swift` had the exact same "untested network client bundled with tested logic" anti-pattern Phase 5 already fixed everywhere else in this codebase — split `OllamaRouterInferenceClient` into its own file, bringing `LocalModelRouter.swift` to 100%. 257 tests (256 passing, the live router evaluation correctly skipped by default). Two items left open rather than silently dropped: the cancelled-pull-resume integration test (needs a real multi-GB download, a resource-consumption action requiring explicit user confirmation first) and the live memory check (needs a GUI session this sandbox can't automate) — both added to the Manual QA script for a human to execute. See `Docs/Decisions/Phase9-Router-Evaluation-And-Performance.md`. Phase 9 marked complete with those two exceptions. |
 | 2026-10-11 | Executed Phase 10: rewrote `README.md`, which had been left as the stale Phase-0 planning template ("Empty until Phase 1 adds the first feature") even though Phases 1–9 had long since built the whole app. New version describes the actual shipped app — requirements, features, architecture (including where ManifoldKit ends and this app's own code begins), scripts, the test-isolation pattern, and pointers to the user guide and manual QA script. Phase 10 marked complete. |
 | 2026-10-11 | Executed Phase 11: built `OllamaChatManager` exactly as specified in the author's original request — a standalone `actor` with an injected `OllamaHTTPTransport` seam, `keep_alive: 0` on the routing step and `"5m"` on the answer step, defensive one-word intent parsing with a fail-open fallback, streaming and non-streaming entry points, and 13 tests covering every branch via `FakeOllamaHTTPTransport`. Resolved the plan's own flagged question ("replaces, sits alongside, or feeds into the existing router?") before writing a line of integration code: decided **sits alongside, not wired in** — swapping it into the live app's chat path would regress real, shipped capability (web search tool-calling, conversation persistence, the full UI, homework guardrails) for a narrower, fixed three-word classifier, for no offsetting benefit, and would create exactly the "two independently-evolving routing paths" risk the plan warned against. Its one genuinely valuable idea — explicit per-request `keep_alive` — was fed back into the real, shipped `OllamaRouterInferenceClient` instead: added `"keep_alive": 0` to its actual request body, closing the double-cold-load gap Phase 9's performance measurement had found and left unfixed. 270 tests total (269 passing, 1 opt-in live test correctly skipped). See `Docs/Decisions/Phase11-OllamaChatManager.md`. Phase 11 marked complete. |
+| 2026-10-20 | Executed Phase 12 (Ensemble): second-model answer verification across all modes (default on), deterministic Python math via a bundled, fixed `math_solver.py` (AST-whitelist arithmetic, `sympy` equation solving when available, no shell, no raw `eval`) instead of trusting either model's own arithmetic, and a conditional "Check my answer" popup wiring the previously-unwired `HomeworkAnswerChecker`. Found two real ManifoldKit constraints while building, not assumed up front: no pre-display hook (tokens stream straight into the transcript) and no public API to inject or patch a chat message (`editMessage` starts a brand-new model turn, not a text patch) — so a disputed check surfaces entirely in a new `EnsembleStatusView` side channel, never as a new or edited bubble; this also turned out to be the first time either this app's or Phase 6's status-strip pattern was actually wired into `MainChatWindowView`. The checker model is picked by sending the same question through the existing Phase 2 `LocalModelRouter`, with whichever model just answered excluded from the candidate list — corrected mid-phase from an initial hardcoded-single-model design after review (a second opinion from the same model isn't independent). `sympy` availability and Ollama/model updates both became non-blocking splash-screen startup checks, independent of Ensemble's own toggle. No new SPM package for math typesetting — neither existing dependency has LaTeX support, and adding one needs the user's own Xcode action — so a native Unicode beautifier plus a hand-drawn `Canvas`/`Path` `LongDivisionView` cover the explicit "draw long division and algebraic symbols" ask instead. Also found and fixed 13 pre-existing Swift 6 strict-concurrency warnings in untouched-this-session files while nearby edits forced a recompile (down to zero). 401 tests total (400 passing, 1 opt-in live test correctly skipped). See `Docs/Decisions/Phase12-Ensemble-Verification.md`. Phase 12 marked complete. |
 | 2026-10-06 | Added Phase 11 (new, at the author's request): `OllamaChatManager`, a standalone two-step routing chat actor talking to Ollama's HTTP API directly — a fast model classifies intent into one of a fixed set of words with `keep_alive: 0`, then a larger model answers with `keep_alive: "5m"`, with a streaming option. Flagged its overlap with Phase 2's `LocalModelRouter` (catalog-driven model choice) and Phase 8's `ChatRuntimeCoordinator` (ManifoldKit `KeepAlivePolicy`-based residency) as something to resolve before implementation — this is a narrower, fixed-taxonomy, non-ManifoldKit alternative, not an obvious drop-in replacement for either. Plan-only change; no code written yet. |

@@ -15,14 +15,15 @@ import Foundation
 /// every other mode's reply is reviewed without it, since only Homework
 /// Helper's plan calls for fact-checking against the web.
 ///
-/// Uses `deepseek-r1:8b` for every second-model call here, matching
-/// `HomeworkAnswerChecker`'s own already-established choice of checker
-/// model — picking a model guaranteed to differ from whatever answered
-/// would need threading the answering model's name through this whole
-/// pipeline for a benefit this app's single-Mac, one-model-at-a-time
-/// reality doesn't need: the checker model is always reloaded fresh here
-/// regardless, so "a different model" and "deepseek-r1:8b specifically"
-/// come to the same thing in practice.
+/// The checker model is picked by the same auto router every normal answer
+/// goes through (`LocalModelRouter`), with whichever model just answered
+/// excluded from the candidate list it's told about — so the router can
+/// never recommend the same model twice, and its own strength-matching
+/// naturally lands on a model in the same suitability class (for example,
+/// a reasoning-heavy question that answered via `deepseek-r1:8b` reroutes
+/// to the next-best reasoning/general match among the *other* installed
+/// models, falling back to the mode's default — in practice, "qwen" — when
+/// no closer match is installed).
 nonisolated struct EnsembleVerifier {
     private let mathExtractor: MathExpressionExtractor
     private let mathSolver: PythonMathSolver
@@ -30,6 +31,8 @@ nonisolated struct EnsembleVerifier {
     private let replyReviewer: EnsembleReplyReviewer
     private let webSearchCoordinator: WebSearchCoordinator
     private let searchResultSanitizer: SearchResultSanitizer
+    private let router: LocalModelRouter
+    private let healthChecker: OllamaServiceHealthChecker
 
     init(
         mathExtractor: MathExpressionExtractor = MathExpressionExtractor(),
@@ -37,7 +40,9 @@ nonisolated struct EnsembleVerifier {
         statedAnswerExtractor: StatedAnswerExtractor = StatedAnswerExtractor(),
         replyReviewer: EnsembleReplyReviewer = EnsembleReplyReviewer(),
         webSearchCoordinator: WebSearchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: WebSearchSettingsStore().searxngBaseURL)),
-        searchResultSanitizer: SearchResultSanitizer = SearchResultSanitizer()
+        searchResultSanitizer: SearchResultSanitizer = SearchResultSanitizer(),
+        router: LocalModelRouter = LocalModelRouter(catalog: (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])),
+        healthChecker: OllamaServiceHealthChecker = OllamaServiceHealthChecker()
     ) {
         self.mathExtractor = mathExtractor
         self.mathSolver = mathSolver
@@ -45,6 +50,8 @@ nonisolated struct EnsembleVerifier {
         self.replyReviewer = replyReviewer
         self.webSearchCoordinator = webSearchCoordinator
         self.searchResultSanitizer = searchResultSanitizer
+        self.router = router
+        self.healthChecker = healthChecker
     }
 
     @MainActor
@@ -53,22 +60,52 @@ nonisolated struct EnsembleVerifier {
         assistantReply: String,
         mode: AssistantMode,
         language: SupportedLanguage,
+        answeringModelName: String?,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportThinking()
+        let checkerModelName = await resolveCheckerModelName(userMessage: userMessage, mode: mode, language: language, answeringModelName: answeringModelName)
 
         if let mathExtraction = await mathExtractor.extract(problemText: userMessage, language: language),
            mathExtraction.isMath, mathExtraction.kind != .notMath {
-            await verifyMath(mathExtraction, assistantReply: assistantReply, language: language, statusReporter: statusReporter)
+            await verifyMath(mathExtraction, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, statusReporter: statusReporter)
             return
         }
 
         if mode == .homeworkHelper {
-            await verifyWithWebSearch(userMessage: userMessage, assistantReply: assistantReply, language: language, statusReporter: statusReporter)
+            await verifyWithWebSearch(userMessage: userMessage, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, statusReporter: statusReporter)
             return
         }
 
-        await verifyGenerally(userMessage: userMessage, assistantReply: assistantReply, language: language, statusReporter: statusReporter)
+        await verifyGenerally(userMessage: userMessage, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, statusReporter: statusReporter)
+    }
+
+    /// Sends the same question to `LocalModelRouter` every normal answer
+    /// goes through, but with `answeringModelName` removed from the
+    /// candidate list it's told about — the router's own
+    /// `installedModelNames.contains(reply.model)` guard then can never
+    /// land back on the model that already answered. Never consults
+    /// `ManualModelOverrideStore`'s pin — that pin is about who answers,
+    /// not who double-checks, and honoring it here would defeat the
+    /// "different model" requirement whenever the user has one pinned.
+    private func resolveCheckerModelName(userMessage: String, mode: AssistantMode, language: SupportedLanguage, answeringModelName: String?) async -> String {
+        let installedModelNames: [String]
+        if case .reachable(let names) = await healthChecker.checkHealth() {
+            installedModelNames = names
+        } else {
+            installedModelNames = []
+        }
+        let candidateNames = installedModelNames.filter { $0 != answeringModelName }
+        guard !candidateNames.isEmpty else { return answeringModelName ?? mode.defaultModelName }
+
+        let decision = await router.route(
+            question: userMessage,
+            mode: mode.rawValue,
+            language: language.rawValue,
+            installedModelNames: candidateNames,
+            fallbackModelName: mode.defaultModelName
+        )
+        return decision.modelName
     }
 
     @MainActor
@@ -76,6 +113,7 @@ nonisolated struct EnsembleVerifier {
         _ mathExtraction: MathExpressionExtraction,
         assistantReply: String,
         language: SupportedLanguage,
+        checkerModelName: String,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportCheckingMath()
@@ -89,7 +127,7 @@ nonisolated struct EnsembleVerifier {
         }
 
         statusReporter.reportVerifyingWithSecondModel()
-        guard let stated = await statedAnswerExtractor.extract(assistantReply: assistantReply, language: language), stated.hasFinalAnswer else {
+        guard let stated = await statedAnswerExtractor.extract(assistantReply: assistantReply, language: language, modelName: checkerModelName), stated.hasFinalAnswer else {
             // Still teaching — nothing stated yet to check.
             statusReporter.reset()
             return
@@ -107,6 +145,7 @@ nonisolated struct EnsembleVerifier {
         userMessage: String,
         assistantReply: String,
         language: SupportedLanguage,
+        checkerModelName: String,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportSearchingWeb(query: userMessage)
@@ -123,7 +162,7 @@ nonisolated struct EnsembleVerifier {
         let evidence = results.map { "\($0.title): \($0.snippet)" }.joined(separator: "\n")
 
         statusReporter.reportVerifyingWithSecondModel()
-        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: evidence, language: language) else {
+        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: evidence, language: language, modelName: checkerModelName) else {
             statusReporter.reset()
             return
         }
@@ -139,10 +178,11 @@ nonisolated struct EnsembleVerifier {
         userMessage: String,
         assistantReply: String,
         language: SupportedLanguage,
+        checkerModelName: String,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportVerifyingWithSecondModel()
-        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: nil, language: language) else {
+        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: nil, language: language, modelName: checkerModelName) else {
             statusReporter.reset()
             return
         }

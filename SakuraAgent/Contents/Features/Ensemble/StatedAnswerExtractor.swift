@@ -42,10 +42,15 @@ nonisolated struct StatedAnswerExtractor {
         self.numCtx = numCtx
     }
 
-    func extract(assistantReply: String, language: SupportedLanguage) async -> StatedAnswerExtraction? {
+    /// `modelName`, when given, overrides the instance default — lets
+    /// `EnsembleVerifier` route this call to whichever model the auto
+    /// router picked for this specific question, excluding whichever
+    /// model already answered it.
+    func extract(assistantReply: String, language: SupportedLanguage, modelName: String? = nil) async -> StatedAnswerExtraction? {
         let systemPrompt = Self.buildSystemPrompt(language: language)
+        let effectiveModelName = modelName ?? self.modelName
         guard
-            let raw = try? await client.extract(systemPrompt: systemPrompt, userPrompt: assistantReply, modelName: modelName, numCtx: numCtx),
+            let raw = try? await client.extract(systemPrompt: systemPrompt, userPrompt: assistantReply, modelName: effectiveModelName, numCtx: numCtx),
             let data = Self.stripReasoning(raw).data(using: .utf8),
             let reply = try? JSONDecoder().decode(StatedAnswerExtractionReply.self, from: data)
         else {
