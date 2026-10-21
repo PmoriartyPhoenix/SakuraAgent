@@ -68,6 +68,8 @@ struct SakuraAgentSettingsView: View {
     @State private var customSystemPromptAddition: String
     @State private var selectedSection: SettingsSection = .webSearch
 
+    @Environment(\.dismiss) private var dismiss
+
     private let ollamaServerSettings = OllamaServerSettingsStore()
     private let kanjiSourceSettings = KyoikuKanjiSourceSettingsStore()
     private let ensembleSettings = EnsembleSettingsStore()
@@ -117,6 +119,20 @@ struct SakuraAgentSettingsView: View {
             .labelsHidden()
             .frame(maxWidth: .infinity)
             .padding([.horizontal, .top])
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(String(localized: "Close"))
+                .padding(.trailing, 12)
+                .padding(.top, 8)
+            }
 
             Text(selectedSection.title)
                 .font(.headline)
@@ -190,9 +206,16 @@ struct SakuraAgentSettingsView: View {
             Toggle(AssistantMode.websiteHelper.displayName, isOn: $isWebsiteHelperSearchEnabled)
             Toggle(AssistantMode.generalHelper.displayName, isOn: $isGeneralHelperSearchEnabled)
             Toggle(AssistantMode.homeworkHelper.displayName, isOn: $isHomeworkHelperSearchEnabled)
-            TextField(String(localized: "SearXNG address"), text: $searxngBaseURLText)
-                .onSubmit(saveSearxngBaseURL)
-                .textFieldStyle(.roundedBorder)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Search engine address"))
+                Text(String(localized: "The address of the SearXNG instance used to perform web searches for the modes above. Only change this if you're running your own SearXNG server."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextField(String(localized: "SearXNG address"), text: $searxngBaseURLText)
+                    .labelsHidden()
+                    .onSubmit(saveSearxngBaseURL)
+                    .textFieldStyle(.roundedBorder)
+            }
         }
         .padding(.horizontal, Self.sectionMargin)
     }

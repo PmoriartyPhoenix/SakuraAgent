@@ -60,9 +60,22 @@
 		F90EAF4B3072B9FA00F98275 /* SakuraAgentTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SakuraAgentTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		F901362530884DB900DE7D58 /* Exceptions for "SakuraAgent" folder in "SakuraAgent" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 000000000000000100000000 /* SakuraAgent */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		000000000000000000000010 /* SakuraAgent */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F901362530884DB900DE7D58 /* Exceptions for "SakuraAgent" folder in "SakuraAgent" target */,
+			);
 			path = SakuraAgent;
 			sourceTree = "<group>";
 		};
@@ -447,6 +460,7 @@
 		000000000000000111000000 /* Debug configuration for PBXNativeTarget "SakuraAgent" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
@@ -458,8 +472,9 @@
 					.swiftlint.yml,
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SakuraAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SakuraAgent;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SakuraAgent uses the microphone for voice input, so you can speak your question instead of typing it.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "SakuraAgent uses speech recognition to turn your spoken English or Japanese into text for the chat.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -493,6 +508,7 @@
 		000000000000000112000000 /* Release configuration for PBXNativeTarget "SakuraAgent" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
@@ -504,8 +520,9 @@
 					.swiftlint.yml,
 				);
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SakuraAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SakuraAgent;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SakuraAgent uses the microphone for voice input, so you can speak your question instead of typing it.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "SakuraAgent uses speech recognition to turn your spoken English or Japanese into text for the chat.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
