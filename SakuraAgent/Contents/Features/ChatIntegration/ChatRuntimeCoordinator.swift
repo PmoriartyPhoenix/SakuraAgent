@@ -20,8 +20,15 @@ final class ChatRuntimeCoordinator {
     let sessionManager: SessionManagerViewModel
     let searchStatusReporter = SearchActivityStatusReporter()
     let ensembleStatusReporter = EnsembleStatusReporter()
+    private let replySpeaker = ChatReplySpeaker()
 
     private(set) var selectedMode: AssistantMode
+    /// Mirrors `readAloudSettings.isEnabled` as a tracked stored property
+    /// (rather than a computed passthrough) so the toolbar's speaker button
+    /// actually redraws when `toggleReadAloud()` flips it — `@Observable`
+    /// only instruments stored properties, not ones that merely read through
+    /// to a plain `UserDefaults`-backed struct.
+    private(set) var isReadAloudEnabled: Bool
 
     /// `nil` means "Auto (router)" — read by the toolbar model picker so
     /// its label survives the view being reconstructed, rather than
@@ -36,6 +43,7 @@ final class ChatRuntimeCoordinator {
     private let ollamaServerSettings: OllamaServerSettingsStore
     private let ensembleSettings: EnsembleSettingsStore
     private let chatGenerationSettings: ChatGenerationSettingsStore
+    private let readAloudSettings: ReadAloudSettingsStore
 
     private var routingTask: Task<Void, Never>?
 
@@ -49,7 +57,8 @@ final class ChatRuntimeCoordinator {
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore(),
         ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore(),
         ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore(),
-        chatGenerationSettings: ChatGenerationSettingsStore = ChatGenerationSettingsStore()
+        chatGenerationSettings: ChatGenerationSettingsStore = ChatGenerationSettingsStore(),
+        readAloudSettings: ReadAloudSettingsStore = ReadAloudSettingsStore()
     ) {
         self.viewModel = quickStartResult.viewModel
         self.bootstrap = quickStartResult.bootstrap
@@ -63,6 +72,8 @@ final class ChatRuntimeCoordinator {
         self.ollamaServerSettings = ollamaServerSettings
         self.ensembleSettings = ensembleSettings
         self.chatGenerationSettings = chatGenerationSettings
+        self.readAloudSettings = readAloudSettings
+        self.isReadAloudEnabled = readAloudSettings.isEnabled
 
         let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
         let webSearchRuntime = SearxngWebSearchRuntime(
@@ -82,6 +93,11 @@ final class ChatRuntimeCoordinator {
                 getCurrentMode: { @MainActor [weak self] in self?.selectedMode ?? initialMode },
                 getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
                 getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName }
+            ),
+            ReadAloudPostGenerationTask(
+                readAloudSettings: readAloudSettings,
+                getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
+                speak: { @MainActor [weak self] text, language in self?.replySpeaker.speak(markdownText: text, language: language) }
             )
         ]
 
@@ -130,6 +146,27 @@ final class ChatRuntimeCoordinator {
     /// rather than waiting for the next natural model switch.
     func reapplyOllamaServerAddress() {
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? selectedMode.defaultModelName)
+    }
+
+    /// Flips Read Aloud on/off — the toolbar speaker button's action, and
+    /// also what the Settings sheet's toggle should call through so both
+    /// surfaces (and the persisted setting) always agree. Stops any reply
+    /// currently being spoken the moment it's turned off, rather than
+    /// letting it finish.
+    func toggleReadAloud() {
+        isReadAloudEnabled.toggle()
+        readAloudSettings.setIsEnabled(isReadAloudEnabled)
+        if !isReadAloudEnabled {
+            replySpeaker.stop()
+        }
+    }
+
+    /// Re-reads `isReadAloudEnabled` from `readAloudSettings` — call after the
+    /// Settings sheet (which writes the same `UserDefaults` key through its
+    /// own `ReadAloudSettingsStore` instance) closes, so the toolbar speaker
+    /// button reflects a change made there instead of going stale.
+    func syncReadAloudEnabledFromSettings() {
+        isReadAloudEnabled = readAloudSettings.isEnabled
     }
 
     /// Call after a `WebSearchSettingsStore` change so the installed tool

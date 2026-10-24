@@ -66,6 +66,7 @@ struct SakuraAgentSettingsView: View {
     @State private var isEnsembleThinkingVisible: Bool
     @State private var temperature: Double
     @State private var customSystemPromptAddition: String
+    @State private var isReadAloudEnabled: Bool
     @State private var selectedSection: SettingsSection = .webSearch
 
     @Environment(\.dismiss) private var dismiss
@@ -74,6 +75,7 @@ struct SakuraAgentSettingsView: View {
     private let kanjiSourceSettings = KyoikuKanjiSourceSettingsStore()
     private let ensembleSettings = EnsembleSettingsStore()
     private let chatGenerationSettings = ChatGenerationSettingsStore()
+    private let readAloudSettings = ReadAloudSettingsStore()
 
     init(
         webSearchSettings: WebSearchSettingsStore,
@@ -96,6 +98,7 @@ struct SakuraAgentSettingsView: View {
         _isEnsembleThinkingVisible = State(initialValue: EnsembleSettingsStore().isThinkingVisible)
         _temperature = State(initialValue: ChatGenerationSettingsStore().temperature)
         _customSystemPromptAddition = State(initialValue: ChatGenerationSettingsStore().customSystemPromptAddition)
+        _isReadAloudEnabled = State(initialValue: ReadAloudSettingsStore().isEnabled)
     }
 
     /// A segmented nav control picks one section at a time (rather than one
@@ -182,6 +185,10 @@ struct SakuraAgentSettingsView: View {
             chatGenerationSettings.setCustomSystemPromptAddition(newValue)
             onSettingsChanged()
         }
+        .onChange(of: isReadAloudEnabled) { _, newValue in
+            readAloudSettings.setIsEnabled(newValue)
+            onSettingsChanged()
+        }
     }
 
     @ViewBuilder
@@ -262,6 +269,12 @@ struct SakuraAgentSettingsView: View {
 
     private var generationForm: some View {
         VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(String(localized: "Read responses aloud"), isOn: $isReadAloudEnabled)
+                Text(String(localized: "Speaks each reply using the system's Siri voice, in English or Japanese to match the reply."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             LabeledContent(String(localized: "Temperature")) {
                 Slider(value: $temperature, in: 0...2, step: 0.1) {
                     EmptyView()

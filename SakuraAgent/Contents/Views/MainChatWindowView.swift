@@ -146,6 +146,7 @@ struct MainChatWindowView: View {
                     coordinator.applyModeAndLanguage()
                     await coordinator.installToolSources()
                     coordinator.reapplyOllamaServerAddress()
+                    coordinator.syncReadAloudEnabledFromSettings()
                 }
             }
         }
@@ -209,6 +210,7 @@ struct MainChatWindowView: View {
                 chatHistoryButton
                 Spacer()
                 voiceInputButton
+                readAloudButton
             }
             .padding(.horizontal, 12)
             .padding(.bottom, Self.chatAreaGutterBottomInset)
@@ -256,6 +258,25 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Chat history"))
         .help(String(localized: "Chat history"))
+    }
+
+    /// Toggles `ReadAloudSettingsStore` (default off) — when on, each
+    /// completed assistant reply is spoken aloud via `ChatReplySpeaker`
+    /// (see `ReadAloudPostGenerationTask`). Sits next to the mic button so
+    /// voice in and voice out are discoverable together.
+    private var readAloudButton: some View {
+        Button {
+            coordinator.toggleReadAloud()
+        } label: {
+            Image(systemName: coordinator.isReadAloudEnabled ? "speaker.wave.2.fill" : "speaker.slash")
+                .font(.title2)
+                .foregroundStyle(coordinator.isReadAloudEnabled ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Read responses aloud"))
+        .help(coordinator.isReadAloudEnabled
+            ? String(localized: "Stop reading responses aloud")
+            : String(localized: "Read responses aloud"))
     }
 
     /// Dictates in whichever language the toolbar's language selector is
