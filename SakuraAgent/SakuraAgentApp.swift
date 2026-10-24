@@ -17,10 +17,14 @@ struct SakuraAgentApp: App {
     // recognition session the mic button starts — scenes can't reach into
     // each other's view hierarchy, only share state injected from the App.
     @State private var voiceInputCoordinator = VoiceInputCoordinator(engine: SFSpeechRecognitionEngine())
+    // Shared with the "search-media" window below the same way
+    // `voiceInputCoordinator` is shared with "dictation" — scenes can't
+    // reach into each other's view hierarchy, only state injected from here.
+    @State private var richContentViewerController = RichContentViewerController()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(voiceInputCoordinator: voiceInputCoordinator)
+            ContentView(voiceInputCoordinator: voiceInputCoordinator, richContentViewerController: richContentViewerController)
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
@@ -35,5 +39,13 @@ struct SakuraAgentApp: App {
             DictationWindowView(coordinator: voiceInputCoordinator)
         }
         .windowResizability(.contentSize)
+
+        // Deliberately no `.windowResizability(.contentSize)` here (unlike
+        // "dictation" above) — image grids benefit from being resized larger
+        // by the user, so this keeps the default `.automatic` resizability.
+        Window(String(localized: "Search Results"), id: "search-media") {
+            RichContentViewerWindowView(controller: richContentViewerController)
+        }
+        .defaultSize(width: 560, height: 440)
     }
 }

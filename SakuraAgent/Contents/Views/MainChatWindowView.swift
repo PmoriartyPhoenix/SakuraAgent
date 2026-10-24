@@ -23,6 +23,7 @@ struct MainChatWindowView: View {
     /// session this view's mic button starts, and scenes can only share
     /// state that's injected from above both of them.
     let voiceInputCoordinator: VoiceInputCoordinator
+    let richContentViewerController: RichContentViewerController
 
     @State private var showModelManagement = false
     @State private var selectedMode: AssistantMode = .generalHelper
@@ -99,6 +100,10 @@ struct MainChatWindowView: View {
         }
         .onChange(of: languageController.preference) { _, _ in
             coordinator.applyModeAndLanguage()
+        }
+        .onChange(of: richContentViewerController.currentItem) { _, newItem in
+            guard newItem != nil else { return }
+            openWindow(id: "search-media")
         }
         .onChange(of: voiceInputCoordinator.state) { _, newState in
             // Catches recognition ending on its own (a final result auto-

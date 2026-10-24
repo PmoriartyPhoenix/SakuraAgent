@@ -18,9 +18,11 @@ struct ContentView: View {
     private let webSearchSettings = WebSearchSettingsStore()
     private let kanjiGradeLevelStore = KanjiGradeLevelStore()
     let voiceInputCoordinator: VoiceInputCoordinator
+    let richContentViewerController: RichContentViewerController
 
-    init(voiceInputCoordinator: VoiceInputCoordinator) {
+    init(voiceInputCoordinator: VoiceInputCoordinator, richContentViewerController: RichContentViewerController) {
         self.voiceInputCoordinator = voiceInputCoordinator
+        self.richContentViewerController = richContentViewerController
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
         let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
@@ -52,7 +54,8 @@ struct ContentView: View {
                     updateCheckCoordinator: updateCheckCoordinator,
                     webSearchSettings: webSearchSettings,
                     kanjiGradeLevelStore: kanjiGradeLevelStore,
-                    voiceInputCoordinator: voiceInputCoordinator
+                    voiceInputCoordinator: voiceInputCoordinator,
+                    richContentViewerController: richContentViewerController
                 )
             } else if let startupError {
                 VStack(spacing: 8) {
@@ -84,6 +87,7 @@ struct ContentView: View {
             chatRuntimeCoordinator = try await ChatRuntimeCoordinator.start(
                 initialMode: .generalHelper,
                 languageController: languageController,
+                richContentViewerController: richContentViewerController,
                 webSearchSettings: webSearchSettings,
                 kanjiGradeLevelStore: kanjiGradeLevelStore
             )

@@ -44,6 +44,7 @@ final class ChatRuntimeCoordinator {
     private let ensembleSettings: EnsembleSettingsStore
     private let chatGenerationSettings: ChatGenerationSettingsStore
     private let readAloudSettings: ReadAloudSettingsStore
+    private let richContentViewerController: RichContentViewerController
 
     private var routingTask: Task<Void, Never>?
 
@@ -54,6 +55,7 @@ final class ChatRuntimeCoordinator {
         modelSelector: ModelSelector,
         overrideStore: ManualModelOverrideStore,
         webSearchSettings: WebSearchSettingsStore,
+        richContentViewerController: RichContentViewerController,
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore(),
         ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore(),
         ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore(),
@@ -74,6 +76,7 @@ final class ChatRuntimeCoordinator {
         self.chatGenerationSettings = chatGenerationSettings
         self.readAloudSettings = readAloudSettings
         self.isReadAloudEnabled = readAloudSettings.isEnabled
+        self.richContentViewerController = richContentViewerController
 
         let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
         let webSearchRuntime = SearxngWebSearchRuntime(
@@ -173,7 +176,13 @@ final class ChatRuntimeCoordinator {
     /// set (and the system prompt's search guidance) reflect it immediately.
     func installToolSources() async {
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
-        let sources: [any SessionToolSource] = searchAllowed ? [WebSearchToolSource(viewModel: viewModel)] : []
+        let sources: [any SessionToolSource] = searchAllowed ? [
+            WebSearchToolSource(viewModel: viewModel),
+            ImageSearchToolSource(
+                client: SearxngRawImageSearchClient(baseURL: webSearchSettings.searxngBaseURL),
+                richContentViewerController: richContentViewerController
+            )
+        ] : []
         await bootstrap.conversationRuntime.updateSessionToolSources(sources)
     }
 
@@ -257,6 +266,7 @@ extension ChatRuntimeCoordinator {
     static func start(
         initialMode: AssistantMode,
         languageController: LanguagePreferenceController,
+        richContentViewerController: RichContentViewerController,
         overrideStore: ManualModelOverrideStore = ManualModelOverrideStore(),
         webSearchSettings: WebSearchSettingsStore = WebSearchSettingsStore(),
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore()
@@ -278,6 +288,7 @@ extension ChatRuntimeCoordinator {
             modelSelector: modelSelector,
             overrideStore: overrideStore,
             webSearchSettings: webSearchSettings,
+            richContentViewerController: richContentViewerController,
             kanjiGradeLevelStore: kanjiGradeLevelStore
         )
 
