@@ -19,10 +19,16 @@ struct ContentView: View {
     private let kanjiGradeLevelStore = KanjiGradeLevelStore()
     let voiceInputCoordinator: VoiceInputCoordinator
     let richContentViewerController: RichContentViewerController
+    let equationInputCoordinator: EquationInputCoordinator
 
-    init(voiceInputCoordinator: VoiceInputCoordinator, richContentViewerController: RichContentViewerController) {
+    init(
+        voiceInputCoordinator: VoiceInputCoordinator,
+        richContentViewerController: RichContentViewerController,
+        equationInputCoordinator: EquationInputCoordinator
+    ) {
         self.voiceInputCoordinator = voiceInputCoordinator
         self.richContentViewerController = richContentViewerController
+        self.equationInputCoordinator = equationInputCoordinator
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
         let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
@@ -55,7 +61,8 @@ struct ContentView: View {
                     webSearchSettings: webSearchSettings,
                     kanjiGradeLevelStore: kanjiGradeLevelStore,
                     voiceInputCoordinator: voiceInputCoordinator,
-                    richContentViewerController: richContentViewerController
+                    richContentViewerController: richContentViewerController,
+                    equationInputCoordinator: equationInputCoordinator
                 )
             } else if let startupError {
                 VStack(spacing: 8) {

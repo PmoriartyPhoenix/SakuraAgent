@@ -43,6 +43,7 @@
 		F90EAFDC3073585B00F98275 /* ManifoldUI in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFDB3073585B00F98275 /* ManifoldUI */; };
 		F90EAFDE3073585B00F98275 /* ManifoldUIModelManagement in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFDD3073585B00F98275 /* ManifoldUIModelManagement */; };
 		F90EAFE03073585B00F98275 /* ManifoldVoice in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAFDF3073585B00F98275 /* ManifoldVoice */; };
+		F9E62D5E308CFF84002C46EB /* SwiftMath in Frameworks */ = {isa = PBXBuildFile; productRef = F9E62D5D308CFF84002C46EB /* SwiftMath */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -119,6 +120,7 @@
 				F90EAFBA3073585B00F98275 /* ManifoldHuggingFace in Frameworks */,
 				F90EAFD43073585B00F98275 /* ManifoldServerKit in Frameworks */,
 				F90EAFB23073585B00F98275 /* ManifoldContract in Frameworks */,
+				F9E62D5E308CFF84002C46EB /* SwiftMath in Frameworks */,
 				F90EAFD63073585B00F98275 /* ManifoldTelemetryOTLP in Frameworks */,
 				F90EAFB03073585B00F98275 /* ManifoldCloudSaaS in Frameworks */,
 				F90EAFA63073585B00F98275 /* ManifoldAgentInstructions in Frameworks */,
@@ -216,6 +218,7 @@
 				F90EAFDB3073585B00F98275 /* ManifoldUI */,
 				F90EAFDD3073585B00F98275 /* ManifoldUIModelManagement */,
 				F90EAFDF3073585B00F98275 /* ManifoldVoice */,
+				F9E62D5D308CFF84002C46EB /* SwiftMath */,
 			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* SakuraAgent.app */;
@@ -278,6 +281,7 @@
 				F90EAF3A3072B85900F98275 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
 				F90EAF3D3072B8A900F98275 /* XCRemoteSwiftPackageReference "KeychainAccess" */,
 				F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
+				F9E62D45308CF7DA002C46EB /* XCRemoteSwiftPackageReference "SwiftMath" */,
 			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
@@ -671,6 +675,14 @@
 				minimumVersion = 1.5.0;
 			};
 		};
+		F9E62D45308CF7DA002C46EB /* XCRemoteSwiftPackageReference "SwiftMath" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/mgriebling/SwiftMath.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.7.3;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -853,6 +865,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */;
 			productName = ManifoldVoice;
+		};
+		F9E62D5D308CFF84002C46EB /* SwiftMath */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F9E62D45308CF7DA002C46EB /* XCRemoteSwiftPackageReference "SwiftMath" */;
+			productName = SwiftMath;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

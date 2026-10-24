@@ -21,10 +21,17 @@ struct SakuraAgentApp: App {
     // `voiceInputCoordinator` is shared with "dictation" — scenes can't
     // reach into each other's view hierarchy, only state injected from here.
     @State private var richContentViewerController = RichContentViewerController()
+    // Shared with the "equation-pad" window below the same way
+    // `voiceInputCoordinator` is shared with "dictation".
+    @State private var equationInputCoordinator = EquationInputCoordinator()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(voiceInputCoordinator: voiceInputCoordinator, richContentViewerController: richContentViewerController)
+            ContentView(
+                voiceInputCoordinator: voiceInputCoordinator,
+                richContentViewerController: richContentViewerController,
+                equationInputCoordinator: equationInputCoordinator
+            )
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
@@ -37,6 +44,11 @@ struct SakuraAgentApp: App {
 
         Window(String(localized: "Dictation"), id: "dictation") {
             DictationWindowView(coordinator: voiceInputCoordinator)
+        }
+        .windowResizability(.contentSize)
+
+        Window(String(localized: "Equation Pad"), id: "equation-pad") {
+            EquationPadWindowView(coordinator: equationInputCoordinator)
         }
         .windowResizability(.contentSize)
 

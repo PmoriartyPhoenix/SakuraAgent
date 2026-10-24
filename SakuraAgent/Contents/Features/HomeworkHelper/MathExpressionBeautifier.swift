@@ -34,8 +34,10 @@ nonisolated enum MathExpressionBeautifier {
 
     /// `sqrt(144)` → `√144`; `sqrt(x+1)` → `√(x+1)` (parens kept when the
     /// argument isn't a single token, since `√x+1` would misleadingly read
-    /// as `(√x) + 1`).
-    private static func replaceSqrt(_ text: String) -> String {
+    /// as `(√x) + 1`). Not `private`: `EquationTextPrettifier` reuses it
+    /// directly for the same reason `superscriptDigit` is exposed above —
+    /// one canonical sqrt-to-radical transform instead of two.
+    static func replaceSqrt(_ text: String) -> String {
         guard let regex = try? NSRegularExpression(pattern: #"sqrt\(([^()]+)\)"#) else { return text }
         let nsText = text as NSString
         var result = text

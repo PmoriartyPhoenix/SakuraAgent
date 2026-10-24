@@ -24,6 +24,12 @@ struct MainChatWindowView: View {
     /// state that's injected from above both of them.
     let voiceInputCoordinator: VoiceInputCoordinator
     let richContentViewerController: RichContentViewerController
+    /// Owned by `SakuraAgentApp`, same arm's-length relationship as
+    /// `voiceInputCoordinator` above — the equation pad is a sibling
+    /// `Window` scene, not a child view, so it can't reach
+    /// `coordinator.viewModel` directly and instead calls back through
+    /// `onInsertText` (wired up in `.task` below).
+    let equationInputCoordinator: EquationInputCoordinator
 
     @State private var showModelManagement = false
     @State private var selectedMode: AssistantMode = .generalHelper
@@ -84,6 +90,9 @@ struct MainChatWindowView: View {
                 floatingChecklistController.toggleVisibility()
             }
             installReturnKeySendMonitor()
+            equationInputCoordinator.onInsertText = { text in
+                appendToInputText(text)
+            }
         }
         .onDisappear {
             connectionMonitor.stopMonitoring()
@@ -111,6 +120,14 @@ struct MainChatWindowView: View {
             // covers the user tapping the mic button again.
             if newState != .listening {
                 dismissWindow(id: "dictation")
+            }
+        }
+        .onChange(of: equationInputCoordinator.isPadOpen) { _, isOpen in
+            // Covers both Insert (the coordinator closes itself) and the
+            // user closing the pad window directly — same "ended on its
+            // own" pattern as the dictation window above.
+            if !isOpen {
+                dismissWindow(id: "equation-pad")
             }
         }
         .onChange(of: coordinator.viewModel.inputText) { _, newText in
@@ -206,6 +223,7 @@ struct MainChatWindowView: View {
                         .chatEmptyState {
                             emptySessionPlaceholder
                         }
+                        .chatMessageRenderer { params in Self.prettifiedMathMessageRenderer(params) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Color.clear.frame(width: Self.chatAreaGutterWidth)
@@ -216,6 +234,7 @@ struct MainChatWindowView: View {
                 Spacer()
                 voiceInputButton
                 readAloudButton
+                equationInputButton
             }
             .padding(.horizontal, 12)
             .padding(.bottom, Self.chatAreaGutterBottomInset)
@@ -302,6 +321,70 @@ struct MainChatWindowView: View {
         .help(voiceInputCoordinator.isListening ? String(localized: "Stop dictation") : String(localized: "Start dictation"))
     }
 
+    /// Opens the Equation Pad: draw math on the trackpad with a finger, or
+    /// use its keypad, including long division and calculus notation
+    /// `MathNotationConverter`'s plain-text phrasing can't express. Sits
+    /// next to the other composer-adjacent buttons; highlighted while the
+    /// pad window is open, same toggle convention as `voiceInputButton`.
+    private var equationInputButton: some View {
+        Button {
+            equationInputCoordinator.isPadOpen.toggle()
+            if equationInputCoordinator.isPadOpen {
+                openWindow(id: "equation-pad")
+            }
+        } label: {
+            Image(systemName: "function")
+                .font(.title2)
+                .foregroundStyle(equationInputCoordinator.isPadOpen ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Equation input"))
+        .help(equationInputCoordinator.isPadOpen
+            ? String(localized: "Close equation pad")
+            : String(localized: "Open equation pad"))
+    }
+
+    /// Appends dictated/equation text to whatever's already typed, the same
+    /// "don't replace the draft" convention `toggleVoiceInput()` uses for
+    /// speech — separated with a space unless the draft already ends in
+    /// whitespace.
+    private func appendToInputText(_ text: String) {
+        let current = coordinator.viewModel.inputText
+        if current.isEmpty || current.hasSuffix(" ") || current.hasSuffix("\n") {
+            coordinator.viewModel.inputText = current + text
+        } else {
+            coordinator.viewModel.inputText = current + " " + text
+        }
+    }
+
+    /// Rewrites a message's text parts to Unicode for display only — the
+    /// stored `ChatMessage` and whatever `ChatRuntimeCoordinator` sends to
+    /// the model are untouched, since this only ever runs inside
+    /// `ChatView`'s rendering path. Non-text parts (images, tool calls, …)
+    /// pass through unchanged; `defaultMessageView()` is used whenever
+    /// prettifying made no difference, so every message not touching math
+    /// renders exactly as ManifoldKit would on its own.
+    ///
+    /// `static`, capturing nothing: a bound instance method would
+    /// implicitly capture `self` — this view's many stored class references
+    /// — to call it, which a plain `View` struct has no business asserting
+    /// is safe to cross actors. This needs none of that state anyway.
+    /// Called from an inline closure at the `.chatMessageRenderer` call
+    /// site rather than passed directly by reference — eta-converting a
+    /// `@MainActor`-isolated static method straight into the `@Sendable
+    /// @MainActor` closure `.chatMessageRenderer` expects doesn't always
+    /// carry the isolation annotation through cleanly.
+    private static func prettifiedMathMessageRenderer(_ params: ChatMessageRenderParameters) -> AnyView {
+        let prettifiedParts = params.message.contentParts.map { part -> MessagePart in
+            guard case .text(let text) = part else { return part }
+            return .text(EquationTextPrettifier.prettify(text, role: params.message.role))
+        }
+        guard prettifiedParts != params.message.contentParts else { return params.defaultMessageView() }
+        var prettifiedMessage = params.message
+        prettifiedMessage.contentParts = prettifiedParts
+        return AnyView(MessageBubbleView(message: prettifiedMessage, isStreaming: params.isStreaming, isPinned: params.isPinned))
+    }
+
     /// Shown only when `HomeworkAnswerPatternDetector` flags what's
     /// currently typed — never a standing affordance. `ChatView` has no
     /// pre-send hook (same limitation already noted for model routing), so
@@ -360,6 +443,14 @@ struct MainChatWindowView: View {
     }
 
     private func updateDetectedMathNotation(for text: String) {
+        // The Equation Pad already wrote a plain, parseable form (e.g.
+        // `x^2`) deliberately chosen to be unambiguous for the model —
+        // offering to "Convert" it again would just be offering to turn it
+        // into `x²`, undoing that choice right after Insert made it.
+        if let lastInserted = equationInputCoordinator.lastInsertedText, !lastInserted.isEmpty, text.contains(lastInserted) {
+            detectedMathNotation = nil
+            return
+        }
         guard MathNotationDetector.detects(text) else {
             detectedMathNotation = nil
             return
