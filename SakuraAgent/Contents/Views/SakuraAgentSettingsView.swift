@@ -60,6 +60,7 @@ struct SakuraAgentSettingsView: View {
     let webSearchSettings: WebSearchSettingsStore
     let updateCheckCoordinator: UpdateCheckCoordinator
     let kanjiGradeLevelStore: KanjiGradeLevelStore
+    let systemPromptPreview: String
     var onSettingsChanged: () -> Void = {}
 
     @State private var isWebsiteHelperSearchEnabled: Bool
@@ -90,11 +91,13 @@ struct SakuraAgentSettingsView: View {
         webSearchSettings: WebSearchSettingsStore,
         updateCheckCoordinator: UpdateCheckCoordinator,
         kanjiGradeLevelStore: KanjiGradeLevelStore,
+        systemPromptPreview: String = "",
         onSettingsChanged: @escaping () -> Void = {}
     ) {
         self.webSearchSettings = webSearchSettings
         self.updateCheckCoordinator = updateCheckCoordinator
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
+        self.systemPromptPreview = systemPromptPreview
         self.onSettingsChanged = onSettingsChanged
         _isWebsiteHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .websiteHelper))
         _isGeneralHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .generalHelper))
@@ -299,6 +302,19 @@ struct SakuraAgentSettingsView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .frame(width: 32, alignment: .trailing)
+            }
+            if !systemPromptPreview.isEmpty {
+                ScrollView {
+                    Text(systemPromptPreview)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 60, maxHeight: 120)
+                .padding(8)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                .accessibilityLabel("Built-in system prompt")
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(localized: "System prompt addition"))

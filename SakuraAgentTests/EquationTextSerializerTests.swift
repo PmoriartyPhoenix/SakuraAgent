@@ -66,6 +66,22 @@ struct EquationTextSerializerTests {
         #expect(EquationTextSerializer.llmText(node) == "long division: 144 / 12")
     }
 
+    @Test func longDivisionWithAnXPlaceholderIsCalledOutExplicitly() {
+        // One or more digits drawn/tapped as "X" (already a plain drawable
+        // variable letter — see `MathSymbolTemplates`) means this is a
+        // missing-digit puzzle, not an ordinary division problem: the LLM
+        // form says so, rather than leaving a bare "1X4 / X2" to guess at.
+        let node = EquationNode.longDivision(
+            divisor: .row([.literal("x"), .literal("2")]),
+            dividend: .row([.literal("1"), .literal("x"), .literal("4")])
+        )
+        let llmText = EquationTextSerializer.llmText(node)
+        #expect(llmText.contains("digit"))
+        #expect(llmText.contains("1x4") || llmText.contains("1X4"))
+        #expect(llmText.contains("x2") || llmText.contains("X2"))
+        #expect(EquationTextSerializer.displayText(node) == "x2⟌1x4")
+    }
+
     @Test func constantsAndRelations() {
         #expect(EquationTextSerializer.llmText(.literal("π")) == "pi")
         #expect(EquationTextSerializer.llmText(.literal("∞")) == "infinity")

@@ -21,16 +21,20 @@ struct LanguageSelectorView: View {
     /// only ever reflected a *manual* pin, so detection had no visible
     /// effect to check it worked against. Appending what Auto currently
     /// resolves to (when it has resolved anything) surfaces that.
-    private var autoLabel: String {
-        switch controller.preference {
-        case .automatic(.japanese):
-            String(localized: "Auto (日本語)")
-        case .automatic(.english):
-            String(localized: "Auto (English)")
-        case .undetermined, .manual:
-            String(localized: "Auto")
-        }
-    }
+     private var autoLabel: String {
+         let locale: Locale
+
+         switch controller.preference {
+         case .manual(.japanese), .automatic(.japanese):
+             locale = Locale(identifier: "ja")
+         case .manual(.english), .automatic(.english):
+             locale = Locale(identifier: "en")
+         case .undetermined:
+             locale = .current // uses the Mac’s system language
+         }
+
+         return String(localized: "Auto", locale: locale)
+     }
 
     private var manualSelectionBinding: Binding<SupportedLanguage?> {
         Binding(

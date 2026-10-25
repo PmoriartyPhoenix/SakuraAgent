@@ -178,7 +178,8 @@ struct MainChatWindowView: View {
             SakuraAgentSettingsView(
                 webSearchSettings: webSearchSettings,
                 updateCheckCoordinator: updateCheckCoordinator,
-                kanjiGradeLevelStore: kanjiGradeLevelStore
+                kanjiGradeLevelStore: kanjiGradeLevelStore,
+                systemPromptPreview: coordinator.localizedBaseSystemPrompt(for: selectedMode)
             ) {
                 Task {
                     coordinator.applyModeAndLanguage()
@@ -225,7 +226,11 @@ struct MainChatWindowView: View {
     /// common single-line-draft case. Trade-off: ManifoldKit's own
     /// transcript/composer divider is drawn inside `ChatView`, so it now
     /// spans only this narrowed middle column instead of the full window.
-    private static let chatAreaGutterWidth: CGFloat = 48
+    private static let chatAreaLeadingGutterWidth: CGFloat = 48
+    /// Four trailing controls are approximately 24 points wide and use the
+    /// HStack's standard spacing. Keep this only wide enough to give the
+    /// composer the same gap before the first control.
+    private static let chatAreaTrailingGutterWidth: CGFloat = 128
     /// Tuned against `ChatInputBar`'s own `.padding(.vertical, 10)` +
     /// `GlassComposerStyle`'s inner `.padding(10)`, so a `.title2` icon here
     /// lands at roughly the same height as the send button. Approximate —
@@ -238,7 +243,7 @@ struct MainChatWindowView: View {
     private var chatArea: some View {
         ZStack(alignment: .bottom) {
             HStack(spacing: 0) {
-                Color.clear.frame(width: Self.chatAreaGutterWidth)
+                Color.clear.frame(width: Self.chatAreaLeadingGutterWidth)
                 NavigationStack {
                     ChatView(showModelManagement: $showModelManagement)
                         .chatEmptyState {
@@ -247,7 +252,7 @@ struct MainChatWindowView: View {
                         .chatMessageRenderer { params in Self.prettifiedMathMessageRenderer(params) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Color.clear.frame(width: Self.chatAreaGutterWidth)
+                Color.clear.frame(width: Self.chatAreaTrailingGutterWidth)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
@@ -373,7 +378,7 @@ struct MainChatWindowView: View {
         Button {
             openWindow(id: "dictionary-lookup")
         } label: {
-            Image(systemName: "character.magnify")
+            Image(systemName: "book.closed")
                 .font(.title2)
                 .foregroundStyle(.secondary)
         }

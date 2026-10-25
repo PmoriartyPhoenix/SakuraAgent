@@ -63,6 +63,38 @@ struct HomeworkAnswerCheckerMathTests {
         #expect(result.verdict == .correct)
     }
 
+    @Test func wrongMathAnswerGetsARealTeachingHintFromTheModel() async {
+        let llmClient = FakeHomeworkCheckerInferenceClient(behavior: .reply(
+            #"{"correct_answer": "", "verdict": "not_yet", "hint": "Remember order of operations: multiply before you add.", "confidence": "high"}"#
+        ))
+        let checker = makeChecker(
+            mathExtractionReply: #"{"is_math": true, "kind": "arithmetic", "expression": "12*7+5", "variable": "", "latex": ""}"#,
+            mathSolverLines: [#"{"ok": true, "result": "89"}"#],
+            llmClient: llmClient
+        )
+
+        let result = await checker.check(problem: "what's 12*7+5?", studentAnswer: "90", language: .english)
+
+        #expect(result.verdict == .notYet)
+        #expect(result.hint == "Remember order of operations: multiply before you add.")
+        #expect(!result.hint.contains("89"))
+    }
+
+    @Test func teachingHintStillGuardsAgainstALeakedAnswer() async {
+        let llmClient = FakeHomeworkCheckerInferenceClient(behavior: .reply(
+            #"{"correct_answer": "", "verdict": "not_yet", "hint": "The answer is 89, you forgot to add 5.", "confidence": "high"}"#
+        ))
+        let checker = makeChecker(
+            mathExtractionReply: #"{"is_math": true, "kind": "arithmetic", "expression": "12*7+5", "variable": "", "latex": ""}"#,
+            mathSolverLines: [#"{"ok": true, "result": "89"}"#],
+            llmClient: llmClient
+        )
+
+        let result = await checker.check(problem: "what's 12*7+5?", studentAnswer: "90", language: .english)
+
+        #expect(!result.hint.contains("89"))
+    }
+
     @Test func mathTheSolverCannotSolveFallsBackToTheLLMPath() async {
         let llmClient = FakeHomeworkCheckerInferenceClient(behavior: .reply(#"{"correct_answer":"4","verdict":"correct","hint":"Good.","confidence":"low"}"#))
         let checker = makeChecker(

@@ -104,6 +104,15 @@ nonisolated struct HomeworkAnswerChecker {
         return HomeworkCheckResult(verdict: verdict, hint: safeHint, isConfident: reply.confidence == "high")
     }
 
+    /// Long division with one or more digits replaced by `X`
+    /// (`EquationTextSerializer`'s "figure out what digit each X stands
+    /// for" phrasing) is exactly the kind of input `PythonMathSolver`
+    /// can't parse as a number — `math_solver.py` reports an error, which
+    /// `PythonMathSolver.solve` turns into `.failed(reason:)`, which makes
+    /// this whole function return `nil` here, same as any other math the
+    /// deterministic solver can't handle. `check(problem:studentAnswer:language:)`
+    /// then falls through to the general LLM path below, which is the one
+    /// actually equipped to reason through a digit puzzle like this.
     private func checkMathDeterministically(problem: String, studentAnswer: String, language: SupportedLanguage) async -> HomeworkCheckResult? {
         guard
             let extraction = await mathExtractor.extract(problemText: problem, language: language),
@@ -114,8 +123,57 @@ nonisolated struct HomeworkAnswerChecker {
         guard case .solved(let groundTruth) = outcome else { return nil }
 
         let matches = EnsembleVerifier.numericallyMatches(studentAnswer, groundTruth)
-        let hint = matches ? Self.correctHint(language: language) : Self.notYetHint(language: language)
-        return HomeworkCheckResult(verdict: matches ? .correct : .notYet, hint: hint, isConfident: true)
+        guard !matches else {
+            return HomeworkCheckResult(verdict: .correct, hint: Self.correctHint(language: language), isConfident: true)
+        }
+        let hint = await teachingHint(problem: problem, studentAnswer: studentAnswer, groundTruth: groundTruth, language: language)
+        return HomeworkCheckResult(verdict: .notYet, hint: hint, isConfident: true)
+    }
+
+    /// The exact answer (`groundTruth`) is already known deterministically
+    /// — this call exists only to get a real, worked explanation of the
+    /// *method* in place of the generic `notYetHint` fallback, not to
+    /// verify anything again. Reuses `check`'s own
+    /// correct_answer/verdict/hint/confidence JSON shape (only `hint` is
+    /// read here) rather than a second client/schema. Never blocks the
+    /// deterministic path on an LLM round-trip failing: falls back to
+    /// `notYetHint` if the call fails, decodes to nothing, or the
+    /// guardrail filter — checked against the real `groundTruth`, same as
+    /// every hint this type returns — catches a leak.
+    private func teachingHint(problem: String, studentAnswer: String, groundTruth: String, language: SupportedLanguage) async -> String {
+        let systemPrompt = Self.buildTeachingSystemPrompt(language: language)
+        let userPrompt = Self.buildUserPrompt(problem: problem, studentAnswer: studentAnswer, language: language)
+        guard
+            let raw = try? await client.checkAnswer(systemPrompt: systemPrompt, userPrompt: userPrompt, modelName: modelName, numCtx: numCtx),
+            let data = Self.stripReasoning(raw).data(using: .utf8),
+            let reply = try? JSONDecoder().decode(HomeworkCheckReply.self, from: data),
+            !reply.hint.isEmpty
+        else {
+            return Self.notYetHint(language: language)
+        }
+        return guardrail.filterHint(reply.hint, correctAnswer: groundTruth, language: language)
+    }
+
+    static func buildTeachingSystemPrompt(language: SupportedLanguage) -> String {
+        switch language {
+        case .english:
+            return """
+            A student's homework answer has already been determined to be incorrect by an exact \
+            calculation — you do not need to verify it again. Reply with JSON only: \
+            {"correct_answer": "", "verdict": "not_yet", \
+            "hint": "<a step-by-step explanation of the correct method for solving this type of \
+            problem — where her reasoning likely went wrong and what to do instead — written so \
+            it does not state or spell out the final numeric answer>", "confidence": "high"}.
+            """
+        case .japanese:
+            return """
+            生徒の宿題の答えは、正確な計算によってすでに誤りだと判定されています。もう一度確認する\
+            必要はありません。JSONのみで返答してください: {"correct_answer": "", \
+            "verdict": "not_yet", "hint": "<この種の問題を正しく解く方法の段階的な説明。彼女の考\
+            え方のどこが間違っていたか、代わりに何をすべきかを含め、最終的な数値の答えを述べたり書\
+            き出したりしないように書くこと>", "confidence": "high"}.
+            """
+        }
     }
 
     static func correctHint(language: SupportedLanguage) -> String {
@@ -157,20 +215,28 @@ nonisolated struct HomeworkAnswerChecker {
         case .english:
             return """
             You are privately checking a student's homework answer. Work out the correct answer \
-            yourself, then compare it with her answer. Reply with JSON only: \
+            yourself, then compare it with her answer. This may be a missing-digit puzzle (e.g. \
+            a long division problem with some digits replaced by "X") rather than an ordinary \
+            problem with one numeric answer — if so, your own worked answer is the full set of \
+            digit values. Reply with JSON only: \
             {"correct_answer": "<your own worked answer, never shown to the student>", \
             "verdict": "correct" or "not_yet", \
-            "hint": "<a short hint about where her reasoning went wrong, written so it does not \
-            state or spell out the correct answer>", "confidence": "high" or "low"}.
+            "hint": "<if not_yet, a step-by-step explanation of the correct method — where her \
+            reasoning went wrong and what to do instead, not just a pointer — written so it \
+            does not state or spell out the correct answer>", "confidence": "high" or "low"}.
             """
         case .japanese:
             return """
             あなたは生徒の宿題の答えを内密に確認しています。まず自分で正しい答えを導き出し、\
-            それから彼女の答えと比較してください。JSONのみで返答してください: \
+            それから彼女の答えと比較してください。これは数字の一部が「X」に置き換えられた、答えが\
+            一つの数値ではないパズル(一部の桁がXになった筆算の割り算など)である場合もあります。\
+            その場合、自分で導いた答えはすべての桁の値の組み合わせになります。JSONのみで返答して\
+            ください: \
             {"correct_answer": "<自分で導いた答え。生徒には決して見せない>", \
             "verdict": "correct" または "not_yet", \
-            "hint": "<彼女の考え方のどこが違ったかについての短いヒント。正しい答えを述べたり書き出し\
-            たりしないように書くこと>", "confidence": "high" または "low"}.
+            "hint": "<not_yetの場合、正しい方法の段階的な説明。彼女の考え方のどこが間違っていたか\
+            と代わりに何をすべきかを含め、単なる指摘ではなく、正しい答えを述べたり書き出したりしな\
+            いように書くこと>", "confidence": "high" または "low"}.
             """
         }
     }

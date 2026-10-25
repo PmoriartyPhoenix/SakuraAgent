@@ -253,8 +253,22 @@ nonisolated enum EquationTextSerializer {
         case .product(let variable, let lower, let upper, let expression):
             return "product from \(variable) = \(llmText(lower)) to \(llmText(upper)) of \(llmText(expression))"
         case .longDivision(let divisor, let dividend):
-            return "long division: \(llmText(dividend)) / \(llmText(divisor))"
+            let dividendText = llmText(dividend)
+            let divisorText = llmText(divisor)
+            // "x"/"X" drawn or tapped as one of the digits (it's already a
+            // plain drawable/typable letter — see `MathSymbolTemplates`)
+            // means this is a missing-digit puzzle, not an ordinary division
+            // problem: the LLM form says so explicitly, rather than leaving
+            // it to guess what a bare "1X4 / X2" means.
+            guard containsPlaceholderDigit(dividendText) || containsPlaceholderDigit(divisorText) else {
+                return "long division: \(dividendText) / \(divisorText)"
+            }
+            return "long division with one or more digits replaced by X — figure out what digit each X stands for: dividend \(dividendText), divisor \(divisorText)"
         }
+    }
+
+    private static func containsPlaceholderDigit(_ text: String) -> Bool {
+        text.lowercased().contains("x")
     }
 
     private static func integralName(for kind: EquationNode.IntegralKind) -> String {

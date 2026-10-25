@@ -124,23 +124,56 @@ final class ChatRuntimeCoordinator {
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? mode.defaultModelName)
     }
 
-    /// Call whenever the resolved language changes (Phase 3) so the system
-    /// prompt stays in the right language without needing a mode switch.
+    /// Call whenever the resolved language changes (Phase 3) so the reply
+    /// language instruction stays current without needing a mode switch.
     /// Also re-applies the Settings-configurable generation settings
     /// (temperature, custom system-prompt addition) so a change there takes
     /// effect immediately via the same `onSettingsChanged` path Settings
     /// already uses for web search/kanji/Ollama-address changes.
     func applyModeAndLanguage() {
-        let language = languageController.languageForModelPrompt
+        let replyLanguage = languageController.languageForModelPrompt
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
-        let basePrompt = selectedMode.systemPrompt(
-            language: language,
+        var prompt = selectedMode.systemPrompt(
+            language: .english,
+            includeWebSearchGuidance: searchAllowed,
+            kanjiGradeLevel: .juniorHighAndAbove
+        )
+        let customAddition = chatGenerationSettings.customSystemPromptAddition
+        if !customAddition.isEmpty {
+            prompt += "\n\n\(customAddition)"
+        }
+        prompt += "\n\n\(replyLanguageInstruction(for: replyLanguage))"
+        if replyLanguage == .japanese,
+           let kanjiInstruction = kanjiGradeLevelStore.gradeLevel.systemPromptInstruction() {
+            prompt += "\n\n\(kanjiInstruction)"
+        }
+        viewModel.systemPrompt = prompt
+        viewModel.temperature = Float(chatGenerationSettings.temperature)
+    }
+
+    private func replyLanguageInstruction(for language: SupportedLanguage) -> String {
+        switch language {
+        case .english:
+            "Reply to the user in English."
+        case .japanese:
+            "Reply to the user in Japanese."
+        }
+    }
+
+    /// Read-only, localized preview for Settings. This is intentionally
+    /// separate from `viewModel.systemPrompt`, which stays canonical English
+    /// and gains the active reply-language instruction at send time.
+    func localizedBaseSystemPrompt(for mode: AssistantMode) -> String {
+        let preferredLanguage = Locale.preferredLanguages.first ?? Locale.current.identifier
+        let displayLanguage: SupportedLanguage = Locale(identifier: preferredLanguage).languageCode?.lowercased() == "ja"
+            ? .japanese
+            : .english
+        let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: mode, settings: webSearchSettings)
+        return mode.systemPrompt(
+            language: displayLanguage,
             includeWebSearchGuidance: searchAllowed,
             kanjiGradeLevel: kanjiGradeLevelStore.gradeLevel
         )
-        let customAddition = chatGenerationSettings.customSystemPromptAddition
-        viewModel.systemPrompt = customAddition.isEmpty ? basePrompt : "\(basePrompt)\n\n\(customAddition)"
-        viewModel.temperature = Float(chatGenerationSettings.temperature)
     }
 
     /// Re-points the live chat session at whatever `OllamaServerSettingsStore`
@@ -276,7 +309,8 @@ extension ChatRuntimeCoordinator {
             includeDefaultBackends: false,
             configuration: ManifoldConfiguration(
                 appName: "SakuraAgent",
-                bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.sakuraagent.app"
+                bundleIdentifier: Bundle.main.bundleIdentifier ?? "com.sakuraagent.app",
+                features: .init(showGenerationSettings: false)
             )
         )
         let catalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])

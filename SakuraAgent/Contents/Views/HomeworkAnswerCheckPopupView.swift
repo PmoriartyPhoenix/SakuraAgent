@@ -68,11 +68,37 @@ struct HomeworkAnswerCheckPopupView: View {
         }
     }
 
+    /// Wrong answers are marked in red — the struck-through answer itself,
+    /// plus an explicit "Incorrect" label — rather than just a neutral
+    /// hint, so it's unambiguous at a glance that this didn't check out.
+    /// Below that, `result.hint` is the actual teaching: for math this is
+    /// now a real worked-method explanation (`HomeworkAnswerChecker`'s
+    /// deterministic path asks the model for one, same as the general
+    /// path already did), not just "try again" — "mark it wrong, then
+    /// teach how to get it right" applies the same way to every subject
+    /// this popup checks, not only math.
     private func resultView(_ result: HomeworkCheckResult) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: result.verdict == .correct ? "checkmark.circle.fill" : "arrow.counterclockwise.circle")
-                .foregroundStyle(result.verdict == .correct ? .green : .orange)
-            Text(result.hint)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: result.verdict == .correct ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .foregroundStyle(result.verdict == .correct ? .green : .red)
+                if result.verdict == .correct {
+                    Text(String(localized: "Correct!"))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.green)
+                } else {
+                    Text(answerText)
+                        .strikethrough(color: .red)
+                        .foregroundStyle(.red)
+                    Text(String(localized: "Incorrect"))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.red)
+                }
+            }
+            if !result.hint.isEmpty {
+                Text(result.hint)
+                    .foregroundStyle(.primary)
+            }
             if !result.isConfident {
                 Text(String(localized: "(not fully sure)"))
                     .font(.caption)
