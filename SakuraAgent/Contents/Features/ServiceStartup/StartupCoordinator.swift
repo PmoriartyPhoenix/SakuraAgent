@@ -25,6 +25,7 @@ private enum StartupStepID {
     static let checkOllamaRunning = "checkOllamaRunning"
     static let checkRequiredModels = "checkRequiredModels"
     static let fetchKanjiGradeData = "fetchKanjiGradeData"
+    static let fetchDictionaryData = "fetchDictionaryData"
     static let checkSympyAvailability = "checkSympyAvailability"
     static let checkForOllamaUpdates = "checkForOllamaUpdates"
     static let installSympy = "installSympy"
@@ -75,6 +76,7 @@ final class StartupCoordinator {
     private let commandRunner: AllowlistedCommandRunner
     private let manifest: RequiredModelManifest
     private let kyoikuKanjiFetcher: KyoikuKanjiFetcher
+    private let dictionaryUpdateCoordinator: DictionaryUpdateCoordinator
     private let sympyAvailabilityChecker: SympyAvailabilityChecker
     private let pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner
     private let updateChecker: UpdateChecker
@@ -104,6 +106,7 @@ final class StartupCoordinator {
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
         kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(),
+        dictionaryUpdateCoordinator: DictionaryUpdateCoordinator = DictionaryUpdateCoordinator(),
         sympyAvailabilityChecker: SympyAvailabilityChecker = SympyAvailabilityChecker(),
         pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner = PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner()),
         updateChecker: UpdateChecker? = nil,
@@ -119,6 +122,7 @@ final class StartupCoordinator {
         self.commandRunner = commandRunner
         self.manifest = manifest
         self.kyoikuKanjiFetcher = kyoikuKanjiFetcher
+        self.dictionaryUpdateCoordinator = dictionaryUpdateCoordinator
         self.sympyAvailabilityChecker = sympyAvailabilityChecker
         self.pythonEnvironmentCommandRunner = pythonEnvironmentCommandRunner
         self.updateChecker = updateChecker ?? UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: isHomebrewInstalled)
@@ -221,6 +225,19 @@ final class StartupCoordinator {
         } else {
             checklist.fail(StartupStepID.fetchKanjiGradeData, message: String(localized: "Couldn't fetch kanji grade-level data"))
         }
+    }
+
+    /// Fetches and indexes JMdict (and any opt-in EDRDG dataset the user
+    /// already enabled) — the same "not required to pass startup" shape as
+    /// `fetchKanjiGradeDataIfNeeded()` above, kicked off alongside it rather
+    /// than as a separate startup concept. `DictionaryUpdateCoordinator`
+    /// itself never throws, so there's no failure state to show here beyond
+    /// the checklist row simply not appearing to succeed.
+    func fetchDictionaryDataIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.fetchDictionaryData, title: String(localized: "Fetch dictionary data"))
+        checklist.start(StartupStepID.fetchDictionaryData)
+        await dictionaryUpdateCoordinator.updateIfNeeded()
+        checklist.succeed(StartupStepID.fetchDictionaryData)
     }
 
     /// Checks whether `sympy` is importable by the system's `python3` —

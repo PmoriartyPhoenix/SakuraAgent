@@ -74,6 +74,11 @@ final class EquationInputCoordinator {
     private struct PenRegion {
         var position: CGPoint
         var scale: CGFloat
+        /// `true` for a "continue the main equation from here" region (the
+        /// baseline position after a fraction or a finished exponent) —
+        /// never required content, unlike a bound/numerator/denominator/
+        /// integrand slot, so `canInsert` doesn't wait for it to be visited.
+        var isExit: Bool = false
     }
 
     private static let defaultGlyphSize = CGSize(width: 32, height: 42)
@@ -160,7 +165,7 @@ final class EquationInputCoordinator {
         let bracket = RecognizedGlyph(symbol: "⟌", bounds: CGRect(origin: penCursor, size: bracketSize))
         glyphs.append(bracket)
         inkStrokeGroups.append([])
-        regionStack.append(PenRegion(position: CGPoint(x: bracket.bounds.maxX + 10, y: bracket.bounds.maxY + 10), scale: 1)) // after (visited last)
+        regionStack.append(PenRegion(position: CGPoint(x: bracket.bounds.maxX + 10, y: bracket.bounds.maxY + 10), scale: 1, isExit: true)) // after (visited last)
         penCursor = CGPoint(x: bracket.bounds.maxX + 2, y: bracket.bounds.minY) // dividend (visited now)
         penScale = 1
         isPlacementDirected = true
@@ -178,7 +183,7 @@ final class EquationInputCoordinator {
         glyphs.append(bar)
         inkStrokeGroups.append([])
         let gap: CGFloat = 10
-        regionStack.append(PenRegion(position: CGPoint(x: bar.bounds.maxX + 14, y: penCursor.y), scale: 1)) // after the fraction (visited last)
+        regionStack.append(PenRegion(position: CGPoint(x: bar.bounds.maxX + 14, y: penCursor.y), scale: 1, isExit: true)) // after the fraction (visited last)
         regionStack.append(PenRegion(position: CGPoint(x: bar.bounds.minX + 4, y: bar.bounds.maxY + gap), scale: 0.8)) // denominator (visited 2nd)
         penCursor = CGPoint(x: bar.bounds.minX + 4, y: bar.bounds.minY - Self.defaultGlyphSize.height * 0.8 - gap) // numerator (visited now)
         penScale = 0.8
@@ -193,7 +198,7 @@ final class EquationInputCoordinator {
     func insertExponentShortcut() {
         cancelInProgressStroke()
         guard let base = glyphs.last else { return }
-        regionStack.append(PenRegion(position: CGPoint(x: base.bounds.maxX + 8, y: penCursor.y), scale: 1)) // back to baseline after
+        regionStack.append(PenRegion(position: CGPoint(x: base.bounds.maxX + 8, y: penCursor.y), scale: 1, isExit: true)) // back to baseline after
         penCursor = CGPoint(x: base.bounds.maxX + 2, y: base.bounds.minY - 4)
         penScale = 0.55
         isPlacementDirected = true
@@ -204,7 +209,7 @@ final class EquationInputCoordinator {
     func insertSubscriptShortcut() {
         cancelInProgressStroke()
         guard let base = glyphs.last else { return }
-        regionStack.append(PenRegion(position: CGPoint(x: base.bounds.maxX + 8, y: penCursor.y), scale: 1))
+        regionStack.append(PenRegion(position: CGPoint(x: base.bounds.maxX + 8, y: penCursor.y), scale: 1, isExit: true))
         penCursor = CGPoint(x: base.bounds.maxX + 2, y: base.bounds.maxY - Self.defaultGlyphSize.height * 0.3)
         penScale = 0.55
         isPlacementDirected = true
@@ -326,14 +331,17 @@ final class EquationInputCoordinator {
         liveDisplayText = EquationTextSerializer.displayText(tree)
         liveLLMText = EquationTextSerializer.llmText(tree)
         longDivisionParts = Self.extractLongDivision(tree)
-        // `regionStack.isEmpty` catches what `tree.containsEmptySlot` can't:
-        // a structural key's slot that's still completely unfilled (e.g. a
+        // The non-exit check catches what `tree.containsEmptySlot` can't: a
+        // structural key's slot that's still completely unfilled (e.g. a
         // bare fraction bar with nothing above or below it yet) doesn't
         // parse as a fraction at all — `EquationLayoutParser` falls back to
         // reading it as a plain `−` literal, which isn't `.empty` — so this
-        // equation isn't really done until every queued region has been
-        // visited, regardless of what the tree itself looks like.
-        canInsert = !glyphs.isEmpty && !tree.containsEmptySlot && regionStack.isEmpty
+        // equation isn't done while a *mandatory* queued region (a
+        // numerator/denominator/bound/integrand) hasn't been visited yet,
+        // regardless of what the tree itself looks like. An `isExit` region
+        // doesn't count: it's just "where to continue after," never
+        // required content (see `PenRegion.isExit`'s doc comment).
+        canInsert = !glyphs.isEmpty && !tree.containsEmptySlot && !regionStack.contains { !$0.isExit }
     }
 
     /// SwiftMath has no long-division macro, so `EquationPadWindowView`

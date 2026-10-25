@@ -53,6 +53,9 @@ struct SplashScreenView: View {
             await coordinator.fetchKanjiGradeDataIfNeeded()
         }
         .task {
+            await coordinator.fetchDictionaryDataIfNeeded()
+        }
+        .task {
             await coordinator.checkSympyAvailabilityIfNeeded()
         }
         .task {

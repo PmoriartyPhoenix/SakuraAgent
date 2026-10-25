@@ -31,6 +31,13 @@ nonisolated enum KanjiGradeLevel: Int, CaseIterable, Sendable, Equatable, Codabl
     /// Written in Japanese since it's an instruction the model reads
     /// alongside the rest of a Japanese-language system prompt.
     ///
+    /// This constrains *how a response is shaped* — which kanji it's
+    /// allowed to use — for every kind of output this app produces from
+    /// the generated text, not just the chat bubble: `ReadAloudPostGenerationTask`/
+    /// `ChatReplySpeaker` speak whatever text generation already produced,
+    /// so a grade-constrained reply is grade-constrained when read aloud
+    /// too, with no separate audio-specific handling needed here.
+    ///
     /// Prefers a literal, real character list from `KyoikuKanjiCache` (the
     /// startup splash's non-blocking fetch — see `KyoikuKanjiFetcher`) over
     /// trusting the model's own knowledge of grade boundaries, since a small
@@ -38,11 +45,36 @@ nonisolated enum KanjiGradeLevel: Int, CaseIterable, Sendable, Equatable, Codabl
     /// to which grade. Falls back to the generic grade-number phrasing when
     /// nothing has been fetched yet (first launch, no network, or every
     /// source failed validation).
-    func systemPromptInstruction(kanjiCache: KyoikuKanjiCache = KyoikuKanjiCache()) -> String? {
+    ///
+    /// When KANJIDIC2 (`DictionaryLookupStore`, a separate opt-in dataset —
+    /// reference data, not a style constraint; see that type's header) has
+    /// been indexed, each kanji is listed with its reading and meaning
+    /// instead of as a bare character run — genuinely useful reference
+    /// data for the model (consistent, correct readings), not just a
+    /// restatement of the constraint itself. Falls back to the bare list,
+    /// exactly today's behavior, whenever KANJIDIC2 is off or any kanji in
+    /// the list doesn't resolve.
+    func systemPromptInstruction(kanjiCache: KyoikuKanjiCache = KyoikuKanjiCache(), dictionary: DictionaryLookupStore = DictionaryLookupStore()) -> String? {
         guard self != .juniorHighAndAbove else { return nil }
-        if let allowedKanji = kanjiCache.cumulativeKanji(throughGrade: rawValue), !allowedKanji.isEmpty {
-            return "漢字は次の文字だけを使ってください。それ以外はひらがなで書いてください: \(allowedKanji)"
+        guard let allowedKanji = kanjiCache.cumulativeKanji(throughGrade: rawValue), !allowedKanji.isEmpty else {
+            return "漢字は小学\(rawValue)年生までに習うものだけを使ってください。それ以外の漢字はひらがなで書いてください。"
         }
-        return "漢字は小学\(rawValue)年生までに習うものだけを使ってください。それ以外の漢字はひらがなで書いてください。"
+        if let enriched = Self.enrichedKanjiList(allowedKanji, dictionary: dictionary) {
+            return "漢字は次の文字だけを使ってください。それ以外はひらがなで書いてください。各漢字の読み方と意味: \(enriched)"
+        }
+        return "漢字は次の文字だけを使ってください。それ以外はひらがなで書いてください: \(allowedKanji)"
+    }
+
+    /// `nil` when KANJIDIC2 isn't enabled/indexed yet, or doesn't cover
+    /// every kanji in `kanji` — callers fall back to the bare character
+    /// list rather than show a partially-enriched, confusing instruction.
+    private static func enrichedKanjiList(_ kanji: String, dictionary: DictionaryLookupStore) -> String? {
+        let entries: [String] = kanji.compactMap { character in
+            guard let entry = dictionary.lookup(String(character)).first(where: { $0.source == .kanjidic }) else { return nil }
+            let meaning = entry.glosses.first ?? ""
+            return "\(character)(\(entry.reading)/\(meaning))"
+        }
+        guard entries.count == kanji.count else { return nil }
+        return entries.joined(separator: " ")
     }
 }

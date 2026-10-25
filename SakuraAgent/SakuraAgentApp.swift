@@ -59,5 +59,13 @@ struct SakuraAgentApp: App {
             RichContentViewerWindowView(controller: richContentViewerController)
         }
         .defaultSize(width: 560, height: 440)
+
+        // No shared state to thread through here — `DictionaryLookupWindowView`
+        // is self-contained (its own `DictionaryLookupStore()`), unlike the
+        // dictation/equation-pad windows above.
+        Window(String(localized: "Dictionary Lookup"), id: "dictionary-lookup") {
+            DictionaryLookupWindowView()
+        }
+        .defaultSize(width: 440, height: 400)
     }
 }

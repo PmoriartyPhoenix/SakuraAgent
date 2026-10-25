@@ -43,6 +43,20 @@ struct MainChatWindowView: View {
     @State private var detectedMathNotation: String?
     @State private var returnKeySendMonitor: Any?
     @State private var isShowingChatHistory = false
+    @State private var detectedChatTrigger: ChatTriggerMatch?
+    @State private var isRunningChatTrigger = false
+    @State private var chatTriggerFailed = false
+    @State private var triggerPopupContext: TriggerPopupContext?
+
+    private let chatTriggerSettings = ChatTriggerSettingsStore()
+    private let chatTriggerActionRunner = ChatTriggerActionRunner()
+
+    private struct TriggerPopupContext: Identifiable {
+        let id = UUID()
+        let action: ChatTriggerAction
+        let kind: ChatTriggerKind
+        let sourceText: String
+    }
 
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -52,6 +66,7 @@ struct MainChatWindowView: View {
             OllamaConnectionBannerView(monitor: connectionMonitor)
             checkMyAnswerBanner
             mathNotationBanner
+            chatTriggerBanner
             chatArea
         }
         .environment(coordinator.viewModel)
@@ -134,6 +149,7 @@ struct MainChatWindowView: View {
             coordinator.handleInputTextChanged(newText, installedModelNames: installedModelNames)
             updateDetectedCheckMyAnswerSplit(for: newText)
             updateDetectedMathNotation(for: newText)
+            updateDetectedChatTrigger(for: newText)
             // Covers both typed and dictated input — `VoiceInputCoordinator`
             // writes transcription results into this same `inputText`
             // property (see `toggleVoiceInput()` below), so one hook
@@ -180,6 +196,11 @@ struct MainChatWindowView: View {
                 HomeworkAnswerCheckPopupView(split: split, language: languageController.languageForModelPrompt) {
                     isShowingCheckMyAnswerPopup = false
                 }
+            }
+        }
+        .sheet(item: $triggerPopupContext) { context in
+            TranslatedResponsePopupView(action: context.action, kind: context.kind, sourceText: context.sourceText) {
+                triggerPopupContext = nil
             }
         }
         .alert(
@@ -235,6 +256,7 @@ struct MainChatWindowView: View {
                 voiceInputButton
                 readAloudButton
                 equationInputButton
+                dictionaryLookupButton
             }
             .padding(.horizontal, 12)
             .padding(.bottom, Self.chatAreaGutterBottomInset)
@@ -342,6 +364,22 @@ struct MainChatWindowView: View {
         .help(equationInputCoordinator.isPadOpen
             ? String(localized: "Close equation pad")
             : String(localized: "Open equation pad"))
+    }
+
+    /// Opens the standalone word/kanji lookup window — a plain reference
+    /// tool, not tied to any mode or draft, unlike the chat-trigger banner
+    /// below.
+    private var dictionaryLookupButton: some View {
+        Button {
+            openWindow(id: "dictionary-lookup")
+        } label: {
+            Image(systemName: "character.magnify")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Look up a word or kanji"))
+        .help(String(localized: "Look up a word or kanji"))
     }
 
     /// Appends dictated/equation text to whatever's already typed, the same
@@ -457,6 +495,96 @@ struct MainChatWindowView: View {
         }
         let converted = MathNotationConverter.convert(text)
         detectedMathNotation = converted != text ? converted : nil
+    }
+
+    /// Shown whenever `ChatTriggerDetector` matches the current draft
+    /// against every built-in and custom trigger — same "suggest, never
+    /// auto-send" banner convention as `mathNotationBanner`/
+    /// `checkMyAnswerBanner`.
+    @ViewBuilder
+    private var chatTriggerBanner: some View {
+        if let detectedChatTrigger {
+            HStack {
+                Text(bannerLabel(for: detectedChatTrigger))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer()
+                if isRunningChatTrigger {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    if chatTriggerFailed {
+                        Text(String(localized: "Couldn't do that."))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button(chatTriggerFailed ? String(localized: "Retry") : bannerButtonTitle(for: detectedChatTrigger)) {
+                        Task { await runChatTrigger(detectedChatTrigger) }
+                    }
+                }
+            }
+            .font(.callout)
+            .padding(8)
+            .background(.green.opacity(0.12))
+        }
+    }
+
+    private func bannerLabel(for match: ChatTriggerMatch) -> String {
+        switch match {
+        case .lastResponse(let trigger):
+            return String(localized: "\(trigger.action.summary) — last response")
+        case .specificText(let trigger, let text):
+            return "\(trigger.action.summary): \"\(text)\""
+        }
+    }
+
+    private func bannerButtonTitle(for match: ChatTriggerMatch) -> String {
+        switch match {
+        case .lastResponse: return String(localized: "Show")
+        case .specificText: return String(localized: "Convert")
+        }
+    }
+
+    private func updateDetectedChatTrigger(for text: String) {
+        detectedChatTrigger = ChatTriggerDetector.match(text, triggers: chatTriggerSettings.allTriggers)
+        chatTriggerFailed = false
+    }
+
+    /// Runs the matched trigger. A kanji-lookup trigger in Homework Helper
+    /// never calls `chatTriggerActionRunner` at all — see
+    /// `KanjiLookupModeBehavior`'s header for why this mode rephrases into
+    /// a normal chat turn asking to be taught the lookup method, instead
+    /// of answering directly.
+    private func runChatTrigger(_ match: ChatTriggerMatch) async {
+        switch match {
+        case .specificText(let trigger, let text):
+            if trigger.kind == .kanjiLookup, case .teachLookupMethod(let prompt) = KanjiLookupModeBehavior.behavior(for: selectedMode, lookupSubject: "\"\(text)\"") {
+                coordinator.viewModel.inputText = prompt
+                detectedChatTrigger = nil
+                return
+            }
+            isRunningChatTrigger = true
+            chatTriggerFailed = false
+            let result = await chatTriggerActionRunner.run(action: trigger.action, kind: trigger.kind, on: text)
+            isRunningChatTrigger = false
+            if let result {
+                coordinator.viewModel.inputText = result
+                detectedChatTrigger = nil
+            } else {
+                chatTriggerFailed = true
+            }
+
+        case .lastResponse(let trigger):
+            if trigger.kind == .kanjiLookup, case .teachLookupMethod(let prompt) = KanjiLookupModeBehavior.behavior(for: selectedMode, lookupSubject: String(localized: "the kanji in my last message")) {
+                coordinator.viewModel.inputText = prompt
+                detectedChatTrigger = nil
+                return
+            }
+            guard let lastReply = coordinator.viewModel.messages.last(where: { $0.role == .assistant })?.content, !lastReply.isEmpty else {
+                chatTriggerFailed = true
+                return
+            }
+            triggerPopupContext = TriggerPopupContext(action: trigger.action, kind: trigger.kind, sourceText: lastReply)
+        }
     }
 
     private func toggleVoiceInput() async {

@@ -11,6 +11,9 @@ private enum SettingsSection: CaseIterable, Identifiable {
     case ensemble
     case ollamaServer
     case generation
+    case chatTriggers
+    case dictionaries
+    case about
 
     var id: Self { self }
 
@@ -21,6 +24,9 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .ensemble: return String(localized: "Ensemble")
         case .ollamaServer: return String(localized: "Ollama Server")
         case .generation: return String(localized: "Generation")
+        case .chatTriggers: return String(localized: "Chat Triggers")
+        case .dictionaries: return String(localized: "Dictionaries")
+        case .about: return String(localized: "About")
         }
     }
 
@@ -36,6 +42,9 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .ensemble: return "checkmark.seal"
         case .ollamaServer: return "server.rack"
         case .generation: return "slider.horizontal.3"
+        case .chatTriggers: return "bolt.badge.a"
+        case .dictionaries: return "books.vertical"
+        case .about: return "info.circle"
         }
     }
 }
@@ -199,6 +208,9 @@ struct SakuraAgentSettingsView: View {
         case .ensemble: ensembleForm
         case .ollamaServer: ollamaServerForm
         case .generation: generationForm
+        case .chatTriggers: ChatTriggerSettingsSectionView()
+        case .dictionaries: DictionarySettingsSectionView()
+        case .about: AboutSectionView()
         }
     }
 
