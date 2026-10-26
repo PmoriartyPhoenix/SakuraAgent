@@ -109,22 +109,24 @@ final class SFSpeechRecognitionEngine: SpeechRecognitionEngine, @unchecked Senda
             throw SpeechRecognitionError.recognizerUnavailable
         }
 
-        // `installTap` (not the newer `installAudioTap`, deprecated macOS 27)
-        // deliberately: the replacement hands back `AVReadOnlyAudioPCMBuffer`,
-        // and `SFSpeechAudioBufferRecognitionRequest.append(_:)` only accepts
-        // the older `AVAudioPCMBuffer` — there's no documented conversion
-        // between the two, so switching would break feeding audio to the
-        // recognizer entirely. Installed once for the whole session — a
-        // locale switch only swaps the recognizer/request/task below, never
-        // reinstalls this, so there's no audio gap at the switch point.
+        // `installAudioTap` (not the deprecated `installTap`) hands back a
+        // read-only `AVReadOnlyAudioPCMBuffer`, which
+        // `SFSpeechAudioBufferRecognitionRequest.append(_:)` can't accept
+        // directly — there's no high-level conversion between the two, so
+        // `convertToPCMBuffer(_:format:)` below copies its raw
+        // `AudioBufferList` into a fresh `AVAudioPCMBuffer`, the same
+        // low-level technique `copyBuffer(_:)` already uses for the rolling
+        // buffer. Installed once for the whole session — a locale switch
+        // only swaps the recognizer/request/task below, never reinstalls
+        // this, so there's no audio gap at the switch point.
         let inputNode = audioEngine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
         self.recordingFormat = recordingFormat
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
-            guard let self else { return }
-            self.request?.append(buffer)
-            self.appendToRollingBuffer(buffer)
-            continuation.yield(.audioLevel(Self.normalizedLevel(for: buffer)))
+        try inputNode.installAudioTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
+            guard let self, let pcmBuffer = Self.convertToPCMBuffer(buffer, format: recordingFormat) else { return }
+            self.request?.append(pcmBuffer)
+            self.appendToRollingBuffer(pcmBuffer)
+            continuation.yield(.audioLevel(Self.normalizedLevel(for: pcmBuffer)))
         }
 
         audioEngine.prepare()
@@ -256,6 +258,28 @@ final class SFSpeechRecognitionEngine: SpeechRecognitionEngine, @unchecked Senda
         let maxBufferCount = max(Int(Self.rollingBufferDuration * recordingFormat.sampleRate / framesPerBuffer), 1)
         if recentAudioBuffers.count > maxBufferCount {
             recentAudioBuffers.removeFirst(recentAudioBuffers.count - maxBufferCount)
+        }
+    }
+
+    /// `installAudioTap`'s `AVReadOnlyAudioPCMBuffer` has no high-level
+    /// conversion to the `AVAudioPCMBuffer` that
+    /// `SFSpeechAudioBufferRecognitionRequest.append(_:)` requires, so this
+    /// copies the underlying `AudioBufferList` channel-by-channel into a
+    /// freshly allocated mutable buffer instead.
+    private static func convertToPCMBuffer(_ buffer: AVReadOnlyAudioPCMBuffer, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        buffer.withUnsafeAudioBufferList { sourceList -> AVAudioPCMBuffer? in
+            let sourceBuffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: sourceList))
+            let bytesPerFrame = format.streamDescription.pointee.mBytesPerFrame
+            guard let firstBuffer = sourceBuffers.first, bytesPerFrame > 0 else { return nil }
+            let frameCount = AVAudioFrameCount(firstBuffer.mDataByteSize) / bytesPerFrame
+            guard let pcmBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else { return nil }
+            pcmBuffer.frameLength = frameCount
+            let destinationBuffers = UnsafeMutableAudioBufferListPointer(pcmBuffer.mutableAudioBufferList)
+            for (source, destination) in zip(sourceBuffers, destinationBuffers) {
+                guard let sourceData = source.mData, let destinationData = destination.mData else { continue }
+                memcpy(destinationData, sourceData, Int(source.mDataByteSize))
+            }
+            return pcmBuffer
         }
     }
 

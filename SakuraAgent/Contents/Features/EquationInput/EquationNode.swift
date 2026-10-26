@@ -15,7 +15,7 @@ import Foundation
 /// integral's bound region) but that has no glyphs in it yet — only possible
 /// while a pad session is still in progress; `EquationInputCoordinator`
 /// never hands a tree containing `.empty` to Insert.
-indirect enum EquationNode: Equatable, Sendable {
+nonisolated indirect enum EquationNode: Equatable, Sendable {
     /// An unfilled structural slot (renders as `\square` in LaTeX).
     case empty
     /// Ordered left-to-right siblings on one baseline.
@@ -38,7 +38,7 @@ indirect enum EquationNode: Equatable, Sendable {
     /// `divisor⟌dividend`, e.g. `12⟌144`.
     case longDivision(divisor: EquationNode, dividend: EquationNode)
 
-    enum IntegralKind: Equatable, Sendable {
+    nonisolated enum IntegralKind: Equatable, Sendable {
         case single, double, contour
     }
 

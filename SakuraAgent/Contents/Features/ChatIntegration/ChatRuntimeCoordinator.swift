@@ -165,7 +165,7 @@ final class ChatRuntimeCoordinator {
     /// and gains the active reply-language instruction at send time.
     func localizedBaseSystemPrompt(for mode: AssistantMode) -> String {
         let preferredLanguage = Locale.preferredLanguages.first ?? Locale.current.identifier
-        let displayLanguage: SupportedLanguage = Locale(identifier: preferredLanguage).languageCode?.lowercased() == "ja"
+        let displayLanguage: SupportedLanguage = Locale(identifier: preferredLanguage).language.languageCode?.identifier.lowercased() == "ja"
             ? .japanese
             : .english
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: mode, settings: webSearchSettings)

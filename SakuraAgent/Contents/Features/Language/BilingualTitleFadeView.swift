@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// While the language is `.undetermined`, cross-fades "SakuraAgent" between
-/// its Japanese and English forms on a loop (for example さくらエージェント
-/// and "SakuraAgent"); once `resolvedLanguage` is non-`nil`, it shows that
-/// language's form and stops animating. Respects Reduce Motion by showing
-/// both forms stacked, statically, instead of looping.
+/// every language `viewModel` has a title for (for example さくらエージェント
+/// and "SakuraAgent") on a loop; once `resolvedLanguage` is non-`nil`, it
+/// shows that language's form and stops animating. Respects Reduce Motion
+/// by showing every form stacked, statically, instead of looping.
 struct BilingualTitleFadeView: View {
     var viewModel: BilingualTitleFadeViewModel
     let resolvedLanguage: SupportedLanguage?
@@ -37,11 +37,12 @@ struct BilingualTitleFadeView: View {
     @ViewBuilder
     private var content: some View {
         if resolvedLanguage == nil, reduceMotion {
-            // Still undetermined, but Reduce Motion is on: show both forms
+            // Still undetermined, but Reduce Motion is on: show every form
             // at once instead of looping.
             VStack(spacing: 2) {
-                Text(viewModel.japaneseTitle)
-                Text(viewModel.englishTitle)
+                ForEach(viewModel.orderedLanguages, id: \.self) { language in
+                    Text(viewModel.titles[language] ?? "")
+                }
             }
             .accessibilityElement(children: .combine)
         } else {

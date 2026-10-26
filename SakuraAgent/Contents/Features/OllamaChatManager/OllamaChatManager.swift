@@ -31,15 +31,15 @@ nonisolated enum OllamaKeepAlive: Sendable, Equatable {
     }
 }
 
-private struct OllamaChatMessage: Decodable {
+nonisolated private struct OllamaChatMessage: Decodable {
     let content: String
 }
 
-private struct OllamaChatResponse: Decodable {
+nonisolated private struct OllamaChatResponse: Decodable {
     let message: OllamaChatMessage
 }
 
-private struct OllamaStreamChunk: Decodable {
+nonisolated private struct OllamaStreamChunk: Decodable {
     let message: OllamaChatMessage
     let done: Bool
 }
