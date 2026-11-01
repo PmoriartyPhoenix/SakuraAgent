@@ -7,6 +7,14 @@ import Foundation
 nonisolated enum AssistantToolIdentifier: String, Equatable, Sendable {
     case openWebPage
     case searchWeb
+    /// The page-pointer overlay's `open_safari_page`/`point_at_page_elements`
+    /// tools (`PagePointerToolSource`) — Website Helper and General Helper
+    /// only, since the overlay needs a concrete task-on-a-web-page context.
+    case pointAtPage
+    /// `import_attached_document_as_plan` (`PlanDocumentToolSource`) —
+    /// Website Helper only, since that's the only mode with a floating
+    /// checklist to import a plan into.
+    case importPlanDocument
 }
 
 /// Which kind of question or task session this is. Selects the system
@@ -36,8 +44,8 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
 
     var allowedTools: [AssistantToolIdentifier] {
         switch self {
-        case .websiteHelper: return [.openWebPage]
-        case .generalHelper: return [.openWebPage, .searchWeb]
+        case .websiteHelper: return [.openWebPage, .pointAtPage, .importPlanDocument]
+        case .generalHelper: return [.openWebPage, .searchWeb, .pointAtPage]
         case .homeworkHelper: return []
         }
     }

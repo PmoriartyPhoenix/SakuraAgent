@@ -15,8 +15,8 @@ struct AssistantModeTests {
     }
 
     @Test func allowedToolsMatchEachModesNeeds() {
-        #expect(AssistantMode.websiteHelper.allowedTools == [.openWebPage])
-        #expect(AssistantMode.generalHelper.allowedTools == [.openWebPage, .searchWeb])
+        #expect(AssistantMode.websiteHelper.allowedTools == [.openWebPage, .pointAtPage, .importPlanDocument])
+        #expect(AssistantMode.generalHelper.allowedTools == [.openWebPage, .searchWeb, .pointAtPage])
         #expect(AssistantMode.homeworkHelper.allowedTools == [])
     }
 

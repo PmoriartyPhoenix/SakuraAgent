@@ -20,9 +20,16 @@ final class WebPointerOverlayController {
     private let driver: any SafariOverlayDriving
     private let openAccessibilitySettingsAction: @MainActor () -> Void
 
+    /// `driver` has no default — unlike `permissionChecker` (a plain,
+    /// non-isolated struct), `SafariAccessibilityOverlayDriver` is itself
+    /// `@MainActor`, and a default argument expression that constructs a
+    /// main-actor-isolated value doesn't type-check from this initializer's
+    /// own default-argument context. Every real call site passes one
+    /// explicitly instead (same reasoning `VoiceInputCoordinator` already
+    /// applies to its own real, MainActor-isolated `engine` dependency).
     init(
         permissionChecker: any AccessibilityPermissionChecking = SystemAccessibilityPermissionChecker(),
-        driver: any SafariOverlayDriving = SafariAccessibilityOverlayDriver(),
+        driver: any SafariOverlayDriving,
         openAccessibilitySettingsAction: @escaping @MainActor () -> Void = WebPointerOverlayController.openSystemAccessibilitySettings
     ) {
         self.permissionChecker = permissionChecker

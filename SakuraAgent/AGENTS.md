@@ -9,6 +9,7 @@ SakuraAgent/
 │   ├── Features/
 │   │   ├── ServiceStartup/       ← Ollama and model checks, update check, install console, Homebrew start prompt
 │   │   ├── ModelRouting/         ← router + manual override
+│   │   ├── ModeRouting/          ← auto mode detection + last-used-mode persistence
 │   │   ├── Language/             ← detection, selector, bilingual title
 │   │   ├── WebsiteHelper/        ← Wix guidance, plan import, page opener
 │   │   ├── GeneralHelper/        ← everyday computer-task guidance

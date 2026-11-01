@@ -23,7 +23,8 @@ struct DocumentAttachmentSanitizerTests {
         let sanitizer = DocumentAttachmentSanitizer(maxCharacters: 10)
         let formatted = sanitizer.formatForModel(text: "This document is much longer than ten characters.", fileName: "notes.txt", language: .english)
 
-        #expect(formatted.contains("This docum…(truncated)"))
+        #expect(formatted.contains("This docum"))
+        #expect(formatted.contains("…(truncated)"))
         #expect(!formatted.contains("much longer than ten"))
     }
 

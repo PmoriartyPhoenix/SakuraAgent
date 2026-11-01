@@ -89,10 +89,29 @@ struct ContentView: View {
         }
     }
 
+    /// Restores whichever top-level mode-picker selection ("Auto" or a
+    /// concrete mode) was last used; a concrete mode also becomes the
+    /// starting mode itself (Auto has no mode of its own until the first
+    /// draft is classified, so it starts on General Helper until then).
     private func startChatRuntime() async {
+        let lastSelection = LastSelectedModeStore().lastSelection
+        let initialMode: AssistantMode
+        let initialIsAutoModeEnabled: Bool
+        switch lastSelection {
+        case .specific(let mode):
+            initialMode = mode
+            initialIsAutoModeEnabled = false
+        case .auto:
+            initialMode = .generalHelper
+            initialIsAutoModeEnabled = true
+        case nil:
+            initialMode = .generalHelper
+            initialIsAutoModeEnabled = false
+        }
         do {
             chatRuntimeCoordinator = try await ChatRuntimeCoordinator.start(
-                initialMode: .generalHelper,
+                initialMode: initialMode,
+                initialIsAutoModeEnabled: initialIsAutoModeEnabled,
                 languageController: languageController,
                 richContentViewerController: richContentViewerController,
                 webSearchSettings: webSearchSettings,

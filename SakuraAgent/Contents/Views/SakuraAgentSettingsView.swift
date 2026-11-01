@@ -225,9 +225,15 @@ struct SakuraAgentSettingsView: View {
 
     private var webSearchForm: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Text(String(localized: "Checked: that mode can search the web when it doesn't already know the answer, and will show its sources. Unchecked: it only answers from what it already knows."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Toggle(AssistantMode.websiteHelper.displayName, isOn: $isWebsiteHelperSearchEnabled)
+                .help(String(localized: "When checked, Website Helper can search the web for things it doesn't already know and show its sources."))
             Toggle(AssistantMode.generalHelper.displayName, isOn: $isGeneralHelperSearchEnabled)
+                .help(String(localized: "When checked, General Helper can search the web for things it doesn't already know and show its sources."))
             Toggle(AssistantMode.homeworkHelper.displayName, isOn: $isHomeworkHelperSearchEnabled)
+                .help(String(localized: "When checked, Homework Helper can search the web for things it doesn't already know and show its sources. It never uses search to find or check an answer."))
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(localized: "Search engine address"))
                 Text(String(localized: "The address of the SearXNG instance used to perform web searches for the modes above. Only change this if you're running your own SearXNG server."))

@@ -4,7 +4,8 @@ import Testing
 
 struct LastSelectedModeStoreTests {
     private func makeStore() -> LastSelectedModeStore {
-        let defaults = UserDefaults(suiteName: #file + #function + UUID().uuidString)!
+        let suiteName = "LastSelectedModeStoreTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
         return LastSelectedModeStore(defaults: defaults)
     }
 

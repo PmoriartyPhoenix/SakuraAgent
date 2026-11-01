@@ -2,8 +2,10 @@ import Foundation
 import Testing
 @testable import SakuraAgent
 
-@MainActor
-private final class FakeAccessibilityPermissionChecker: AccessibilityPermissionChecking {
+/// `@unchecked Sendable`, not `@MainActor`: `AccessibilityPermissionChecking`
+/// is a `nonisolated` protocol, and every test here only ever touches this
+/// from the single `@MainActor` test struct anyway.
+private final class FakeAccessibilityPermissionChecker: AccessibilityPermissionChecking, @unchecked Sendable {
     var isTrustedResult: Bool
     init(isTrustedResult: Bool) { self.isTrustedResult = isTrustedResult }
     func isTrusted() -> Bool { isTrustedResult }

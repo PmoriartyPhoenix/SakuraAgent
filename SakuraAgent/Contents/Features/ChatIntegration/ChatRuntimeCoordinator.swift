@@ -20,6 +20,8 @@ final class ChatRuntimeCoordinator {
     let sessionManager: SessionManagerViewModel
     let searchStatusReporter = SearchActivityStatusReporter()
     let ensembleStatusReporter = EnsembleStatusReporter()
+    let webPointerOverlayController = WebPointerOverlayController(driver: SafariAccessibilityOverlayDriver())
+    let attachedPlanCandidateStore = AttachedPlanCandidateStore()
     private let replySpeaker = ChatReplySpeaker()
 
     private(set) var selectedMode: AssistantMode
@@ -29,6 +31,13 @@ final class ChatRuntimeCoordinator {
     /// only instruments stored properties, not ones that merely read through
     /// to a plain `UserDefaults`-backed struct.
     private(set) var isReadAloudEnabled: Bool
+    /// Whether the mode picker's "Auto" option is active — when true,
+    /// `handleInputTextChanged` classifies each drafted message and
+    /// switches `selectedMode` to whichever mode fits, the same debounced
+    /// shape model routing already uses. Read by `MainChatWindowView`'s
+    /// mode picker directly (an `@Observable` property, not duplicated in
+    /// view-local `@State`) so it survives the view being reconstructed.
+    private(set) var isAutoModeEnabled: Bool
 
     /// `nil` means "Auto (router)" — read by the toolbar model picker so
     /// its label survives the view being reconstructed, rather than
@@ -37,6 +46,7 @@ final class ChatRuntimeCoordinator {
 
     private let languageController: LanguagePreferenceController
     private let modelSelector: ModelSelector
+    private let modeDetector: AssistantModeDetector
     private let overrideStore: ManualModelOverrideStore
     private let webSearchSettings: WebSearchSettingsStore
     private let kanjiGradeLevelStore: KanjiGradeLevelStore
@@ -51,8 +61,10 @@ final class ChatRuntimeCoordinator {
     init(
         quickStartResult: QuickStartResult,
         initialMode: AssistantMode,
+        initialIsAutoModeEnabled: Bool = false,
         languageController: LanguagePreferenceController,
         modelSelector: ModelSelector,
+        modeDetector: AssistantModeDetector = AssistantModeDetector(),
         overrideStore: ManualModelOverrideStore,
         webSearchSettings: WebSearchSettingsStore,
         richContentViewerController: RichContentViewerController,
@@ -66,8 +78,10 @@ final class ChatRuntimeCoordinator {
         self.bootstrap = quickStartResult.bootstrap
         self.sessionManager = quickStartResult.sessionManager
         self.selectedMode = initialMode
+        self.isAutoModeEnabled = initialIsAutoModeEnabled
         self.languageController = languageController
         self.modelSelector = modelSelector
+        self.modeDetector = modeDetector
         self.overrideStore = overrideStore
         self.webSearchSettings = webSearchSettings
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
@@ -119,6 +133,12 @@ final class ChatRuntimeCoordinator {
         if !viewModel.messages.isEmpty {
             _ = try? await sessionManager.createSession(title: mode.displayName)
         }
+        if !mode.allowedTools.contains(.pointAtPage) {
+            webPointerOverlayController.deactivate()
+        }
+        if !mode.allowedTools.contains(.importPlanDocument) {
+            attachedPlanCandidateStore.clearLatestAttachment()
+        }
         applyModeAndLanguage()
         await installToolSources()
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? mode.defaultModelName)
@@ -138,6 +158,12 @@ final class ChatRuntimeCoordinator {
             includeWebSearchGuidance: searchAllowed,
             kanjiGradeLevel: .juniorHighAndAbove
         )
+        // The document-attach button is available in every mode, so this
+        // instruction (treat attached content as untrusted data, never
+        // instructions) is unconditional too — same defense-in-depth
+        // shape as the web-search guidance above, just not gated on a
+        // per-mode setting.
+        prompt += "\n\n\(DocumentAttachmentSanitizer.systemPromptInstruction(language: .english))"
         let customAddition = chatGenerationSettings.customSystemPromptAddition
         if !customAddition.isEmpty {
             prompt += "\n\n\(customAddition)"
@@ -205,17 +231,32 @@ final class ChatRuntimeCoordinator {
         isReadAloudEnabled = readAloudSettings.isEnabled
     }
 
+    /// The mode picker's "Auto" toggle. Only changes whether
+    /// `handleInputTextChanged` classifies future drafts — never forces an
+    /// immediate mode switch on its own, so turning Auto on mid-draft
+    /// doesn't instantly yank the user into a different mode before
+    /// they've typed enough for the debounce to fire.
+    func setAutoModeEnabled(_ enabled: Bool) {
+        isAutoModeEnabled = enabled
+    }
+
     /// Call after a `WebSearchSettingsStore` change so the installed tool
     /// set (and the system prompt's search guidance) reflect it immediately.
     func installToolSources() async {
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
-        let sources: [any SessionToolSource] = searchAllowed ? [
+        var sources: [any SessionToolSource] = searchAllowed ? [
             WebSearchToolSource(viewModel: viewModel),
             ImageSearchToolSource(
                 client: SearxngRawImageSearchClient(baseURL: webSearchSettings.searxngBaseURL),
                 richContentViewerController: richContentViewerController
             )
         ] : []
+        if selectedMode.allowedTools.contains(.pointAtPage) {
+            sources.append(PagePointerToolSource(controller: webPointerOverlayController))
+        }
+        if selectedMode.allowedTools.contains(.importPlanDocument) {
+            sources.append(PlanDocumentToolSource(candidateStore: attachedPlanCandidateStore))
+        }
         await bootstrap.conversationRuntime.updateSessionToolSources(sources)
     }
 
@@ -224,12 +265,28 @@ final class ChatRuntimeCoordinator {
     /// by the time they press send. `ChatView` has no pre-send hook to
     /// intercept — see the decisions doc for why this is a debounce on
     /// `inputText` rather than a clean interception point.
+    ///
+    /// When the mode picker's "Auto" option is on, the same debounced pause
+    /// also classifies the draft and switches `selectedMode` via `setMode`
+    /// if it fits a different one — mode detection runs first, so the
+    /// model-routing call right after it already sees whichever mode the
+    /// draft just resolved to, not the stale one. Mode pinning and model
+    /// pinning are independent: a pinned model doesn't disable Auto mode
+    /// detection, and vice versa — this only early-returns when there's
+    /// truly nothing for the debounce to do.
     func handleInputTextChanged(_ text: String, installedModelNames: [String]) {
         routingTask?.cancel()
-        guard overrideStore.pinnedModelName == nil else { return }
+        guard isAutoModeEnabled || overrideStore.pinnedModelName == nil else { return }
         routingTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self else { return }
+            if self.isAutoModeEnabled {
+                let detectedMode = await self.modeDetector.detectMode(for: text, fallbackMode: self.selectedMode)
+                if detectedMode != self.selectedMode {
+                    await self.setMode(detectedMode)
+                }
+            }
+            guard self.overrideStore.pinnedModelName == nil else { return }
             let decision = await self.modelSelector.selectModel(
                 for: text,
                 mode: self.selectedMode.rawValue,
@@ -298,6 +355,7 @@ extension ChatRuntimeCoordinator {
     /// making the coordinator itself conditionally-initialized.
     static func start(
         initialMode: AssistantMode,
+        initialIsAutoModeEnabled: Bool = false,
         languageController: LanguagePreferenceController,
         richContentViewerController: RichContentViewerController,
         overrideStore: ManualModelOverrideStore = ManualModelOverrideStore(),
@@ -318,6 +376,7 @@ extension ChatRuntimeCoordinator {
         let coordinator = ChatRuntimeCoordinator(
             quickStartResult: result,
             initialMode: initialMode,
+            initialIsAutoModeEnabled: initialIsAutoModeEnabled,
             languageController: languageController,
             modelSelector: modelSelector,
             overrideStore: overrideStore,

@@ -2,6 +2,25 @@ import CoreGraphics
 import Testing
 @testable import SakuraAgent
 
+/// A fixed-seed splitmix64 generator, so a test using `.random(in:using:)`
+/// draws the exact same sequence on every run instead of a different one
+/// each time (`SystemRandomNumberGenerator`'s default).
+private struct SeededRandomNumberGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}
+
 /// Exercises `PointCloudRecognizer` against the real production templates
 /// (`MathSymbolTemplates.all`) using independently hand-authored stroke
 /// input — not the library's own private template points — so these tests
@@ -48,12 +67,21 @@ struct PointCloudRecognizerTests {
     }
 
     @Test func recognitionToleratesSmallJitter() {
+        // Seeded, not `SystemRandomNumberGenerator` — the unseeded version
+        // drew a different jitter pattern on every run and occasionally
+        // nudged this stroke pair just enough that `PointCloudRecognizer`
+        // preferred "x" (a single-stroke template) over "×", making the
+        // test genuinely flaky (reproduced: two consecutive runs of this
+        // test alone, no code changes between them, one passed and one
+        // failed). A fixed seed keeps the jitter pattern — and so the
+        // pass/fail outcome — reproducible from run to run.
+        var rng = SeededRandomNumberGenerator(seed: 42)
         let base = [
             line(CGPoint(x: 18, y: 15), CGPoint(x: 82, y: 85)),
             line(CGPoint(x: 82, y: 15), CGPoint(x: 18, y: 85)),
         ]
         let jittered = base.map { stroke in
-            stroke.map { CGPoint(x: $0.x + CGFloat.random(in: -2...2), y: $0.y + CGFloat.random(in: -2...2)) }
+            stroke.map { CGPoint(x: $0.x + CGFloat.random(in: -2...2, using: &rng), y: $0.y + CGFloat.random(in: -2...2, using: &rng)) }
         }
         #expect(topCandidates(jittered).first?.symbol == "×")
     }

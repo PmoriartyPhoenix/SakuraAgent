@@ -34,6 +34,8 @@ struct MainChatWindowView: View {
     @State private var showModelManagement = false
     @State private var selectedMode: AssistantMode = .generalHelper
     @State private var isShowingPlanImporter = false
+    @State private var isShowingDocumentAttachmentImporter = false
+    @State private var documentAttachmentAlertMessage: String?
     @State private var isShowingSettings = false
     @State private var installedModelNames: [String] = []
     @State private var hoverViewModel = ChecklistItemHoverGuidanceViewModel()
@@ -49,6 +51,7 @@ struct MainChatWindowView: View {
     @State private var triggerPopupContext: TriggerPopupContext?
 
     private let chatTriggerSettings = ChatTriggerSettingsStore()
+    private let lastSelectedModeStore = LastSelectedModeStore()
     private let chatTriggerActionRunner = ChatTriggerActionRunner()
 
     private struct TriggerPopupContext: Identifiable {
@@ -73,7 +76,7 @@ struct MainChatWindowView: View {
         .modelContainer(coordinator.bootstrap.modelContainer)
         .toolbar {
             ToolbarItemGroup {
-                AssistantModeSelector(selectedMode: $selectedMode)
+                AssistantModeSelector(selectedMode: $selectedMode, isAutoModeEnabled: isAutoModeEnabledBinding)
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
                 Button {
@@ -90,6 +93,15 @@ struct MainChatWindowView: View {
                     }
                     .accessibilityLabel(String(localized: "Toggle floating checklist"))
                 }
+                if selectedMode == .websiteHelper || selectedMode == .generalHelper {
+                    pagePointerButton
+                }
+                chatHistoryButton
+                voiceInputButton
+                readAloudButton
+                documentAttachmentButton
+                equationInputButton
+                dictionaryLookupButton
                 Button {
                     isShowingSettings = true
                 } label: {
@@ -121,6 +133,28 @@ struct MainChatWindowView: View {
                 await coordinator.setMode(newMode)
                 updateFloatingChecklistVisibility()
             }
+            // Skip while Auto is on: the mode just detected shouldn't
+            // silently overwrite the persisted "Auto" choice with
+            // whatever it happened to resolve to this time.
+            if !coordinator.isAutoModeEnabled {
+                lastSelectedModeStore.setLastSelection(.specific(newMode))
+            }
+        }
+        .onChange(of: coordinator.selectedMode, initial: true) { _, newMode in
+            // `initial: true` also syncs this view's own `@State` to
+            // whatever mode `coordinator` actually started with (restored
+            // from `LastSelectedModeStore`, independent of this property's
+            // own hardcoded literal default) the moment this view appears.
+            // After that, mirrors `coordinator.selectedMode` back here
+            // whenever Auto-detection changes it out from under the
+            // picker (`handleInputTextChanged` calls `coordinator.setMode`
+            // directly, bypassing this view's binding) — otherwise the
+            // picker's display and every `selectedMode`-gated view below
+            // would go stale. `coordinator.setMode` itself no-ops on an
+            // unchanged mode, so the `.onChange(of: selectedMode)` this
+            // triggers in turn can't loop.
+            guard selectedMode != newMode else { return }
+            selectedMode = newMode
         }
         .onChange(of: languageController.preference) { _, _ in
             coordinator.applyModeAndLanguage()
@@ -159,6 +193,16 @@ struct MainChatWindowView: View {
         .onChange(of: planProgressController.activePlan?.id) { _, _ in
             updateFloatingChecklistVisibility()
         }
+        .onChange(of: coordinator.attachedPlanCandidateStore.importedPlanEvent?.id) { _, newValue in
+            // `PlanDocumentToolSource` only publishes an event here after
+            // the model itself decided an attached document reads as a
+            // plan and `MarkdownPlanImporter` parsed it successfully —
+            // this view's job is just applying that to the shared plan
+            // state, same as the manual "Upload Plan" button already does.
+            guard newValue != nil, let plan = coordinator.attachedPlanCandidateStore.consumeImportedPlanEvent() else { return }
+            planProgressController.setActivePlan(plan)
+            updateFloatingChecklistVisibility()
+        }
         .onChange(of: coordinator.sessionManager.activeSession) { _, newSession in
             // `SessionListView` (in the history sheet) only updates
             // `sessionManager.activeSession` on row tap — it never moves the
@@ -173,6 +217,9 @@ struct MainChatWindowView: View {
         }
         .fileImporter(isPresented: $isShowingPlanImporter, allowedContentTypes: [markdownContentType]) { result in
             handlePlanImportResult(result)
+        }
+        .fileImporter(isPresented: $isShowingDocumentAttachmentImporter, allowedContentTypes: [markdownContentType, .plainText]) { result in
+            handleDocumentAttachmentImport(result)
         }
         .sheet(isPresented: $isShowingSettings) {
             SakuraAgentSettingsView(
@@ -204,6 +251,19 @@ struct MainChatWindowView: View {
                 triggerPopupContext = nil
             }
         }
+        .sheet(isPresented: isShowingPagePointerPermissionPrompt) {
+            AccessibilityPermissionPromptView(controller: coordinator.webPointerOverlayController)
+        }
+        .alert(
+            String(localized: "Open this page in Safari?"),
+            isPresented: isShowingPendingSafariNavigation,
+            presenting: coordinator.webPointerOverlayController.pendingNavigation
+        ) { _ in
+            Button(String(localized: "Open")) { coordinator.webPointerOverlayController.confirmPendingNavigation() }
+            Button(String(localized: "Cancel"), role: .cancel) { coordinator.webPointerOverlayController.denyPendingNavigation() }
+        } message: { pending in
+            Text("\(pending.url.absoluteString) — \(pending.reason)")
+        }
         .alert(
             String(localized: "Voice input isn't available"),
             isPresented: Binding(get: { voiceInputAlertMessage != nil }, set: { if !$0 { voiceInputAlertMessage = nil } }),
@@ -213,75 +273,45 @@ struct MainChatWindowView: View {
         } message: { message in
             Text(message)
         }
+        .alert(
+            String(localized: "Couldn't attach that document"),
+            isPresented: Binding(get: { documentAttachmentAlertMessage != nil }, set: { if !$0 { documentAttachmentAlertMessage = nil } }),
+            presenting: documentAttachmentAlertMessage
+        ) { _ in
+            Button(String(localized: "OK")) { documentAttachmentAlertMessage = nil }
+        } message: { message in
+            Text(message)
+        }
     }
 
-    /// ManifoldKit's `ChatInputBar` — the actual text field and send
-    /// button — is sealed inside the package and always renders at
-    /// `ChatView`'s full width with no seam to put a sibling view beside it
-    /// on the same row. Reserving fixed-width gutters on either side of
-    /// `ChatView` (instead of placing these buttons *inside* its bounds)
-    /// means they can never overlap the real composer's own controls: the
-    /// history/mic buttons live in dedicated space, bottom-aligned to land
-    /// visually on the same row as the input bar's send button in the
-    /// common single-line-draft case. Trade-off: ManifoldKit's own
-    /// transcript/composer divider is drawn inside `ChatView`, so it now
-    /// spans only this narrowed middle column instead of the full window.
-    private static let chatAreaLeadingGutterWidth: CGFloat = 48
-    /// Four trailing controls are approximately 24 points wide and use the
-    /// HStack's standard spacing. Keep this only wide enough to give the
-    /// composer the same gap before the first control.
-    private static let chatAreaTrailingGutterWidth: CGFloat = 128
-    /// Tuned against `ChatInputBar`'s own `.padding(.vertical, 10)` +
-    /// `GlassComposerStyle`'s inner `.padding(10)`, so a `.title2` icon here
-    /// lands at roughly the same height as the send button. Approximate —
-    /// SwiftUI's unparameterized `.padding()` amount isn't a published
-    /// constant — and only exact while the draft is a single line; a
-    /// multi-line draft grows the real input bar upward while these buttons
-    /// stay pinned to the window's bottom edge.
-    private static let chatAreaGutterBottomInset: CGFloat = 19
-
+    /// History/voice/read-aloud/attachment/equation/dictionary controls
+    /// used to live in a bottom-aligned overlay beside `ChatView`, with
+    /// fixed-width side gutters reserved so they'd never overlap
+    /// ManifoldKit's own sealed composer/send button. That reservation
+    /// spanned `ChatView`'s *full height*, not just the composer row, so
+    /// the transcript above was narrowed margin-to-margin for no reason —
+    /// moved to the toolbar instead (alongside the mode/language/model
+    /// pickers) so `ChatView` can take the full window width with nothing
+    /// reserved on either side.
     private var chatArea: some View {
-        ZStack(alignment: .bottom) {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: Self.chatAreaLeadingGutterWidth)
-                NavigationStack {
-                    ChatView(showModelManagement: $showModelManagement)
-                        .chatEmptyState {
-                            emptySessionPlaceholder
-                        }
-                        .chatMessageRenderer { params in Self.prettifiedMathMessageRenderer(params) }
+        NavigationStack {
+            ChatView(showModelManagement: $showModelManagement)
+                .chatEmptyState {
+                    emptySessionPlaceholder
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Color.clear.frame(width: Self.chatAreaTrailingGutterWidth)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            HStack {
-                chatHistoryButton
-                Spacer()
-                voiceInputButton
-                readAloudButton
-                equationInputButton
-                dictionaryLookupButton
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, Self.chatAreaGutterBottomInset)
+                .chatMessageRenderer { params in Self.prettifiedMathMessageRenderer(params) }
         }
-        // `ChatView`'s content (message bubbles, its own toolbar) can want
-        // to be wider than the gutter-narrowed slot it's given here; without
-        // an explicit bound + clip it was overflowing past the gutters —
-        // painting over the history/mic buttons — and past the window's own
-        // edge. Pinning this to exactly the parent's available size and
-        // clipping anything that still asks for more keeps it inside both.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
     }
 
     /// Replaces ManifoldKit's built-in empty-session placeholder via the
-    /// sanctioned `.chatEmptyState(_:)` seam — not to change its content
-    /// (same `EmptySessionSuggestionsView` component, same default
-    /// suggestion copy ManifoldKit itself would otherwise show), but to
-    /// close most of the roughly 48pt of fixed top padding ManifoldKit
-    /// applies unconditionally around *whatever* this slot returns
+    /// sanctioned `.chatEmptyState(_:)` seam — not for its content (no
+    /// suggestion chips; an empty `suggestions` array makes
+    /// `EmptySessionSuggestionsView` skip that row entirely, leaving just
+    /// its plain "send a message" title), but to close most of the
+    /// roughly 48pt of fixed top padding ManifoldKit applies
+    /// unconditionally around *whatever* this slot returns
     /// (`ChatHistoryEmptyPlaceholder`'s `.padding(.top, 40)` plus the
     /// transcript scroll view's own `.padding(.vertical, 8)` — neither is
     /// reachable or overridable from here). The negative top padding below
@@ -289,13 +319,69 @@ struct MainChatWindowView: View {
     /// current internal constant rather than a published contract, so it
     /// may need retuning against a future ManifoldKit version.
     private var emptySessionPlaceholder: some View {
-        EmptySessionSuggestionsView(
-            suggestions: ["Summarize a document", "Draft a reply", "Explain a concept"]
-        ) { suggestion in
-            coordinator.viewModel.inputText = suggestion
-            Task { await coordinator.viewModel.sendMessage() }
+        EmptySessionSuggestionsView(suggestions: [])
+            .padding(.top, -28)
+    }
+
+    /// Toggles the page-pointer overlay (`WebPointerOverlayController`).
+    /// This is the overlay's *only* activation entry point — tapping it is
+    /// the explicit user action that's allowed to ask for Accessibility
+    /// permission; nothing else in this view, and no tool call the model
+    /// makes, ever calls `activate()` on its own.
+    private var pagePointerButton: some View {
+        Button {
+            if coordinator.webPointerOverlayController.isActive {
+                coordinator.webPointerOverlayController.deactivate()
+            } else {
+                coordinator.webPointerOverlayController.activate()
+            }
+        } label: {
+            Label(
+                String(localized: "Page Pointer"),
+                systemImage: coordinator.webPointerOverlayController.isActive ? "hand.point.up.left.fill" : "hand.point.up.left"
+            )
         }
-        .padding(.top, -28)
+        .accessibilityLabel(String(localized: "Toggle page-pointer overlay"))
+        .help(coordinator.webPointerOverlayController.isActive
+            ? String(localized: "Turn off page pointer")
+            : String(localized: "Turn on page pointer"))
+    }
+
+    /// Extracted to a separately-type-checked computed property — inlining
+    /// this `Binding(get:set:)` directly into the `.sheet` modifier chain
+    /// below pushed `body`'s already-large modifier chain past the type
+    /// checker's time limit.
+    private var isShowingPagePointerPermissionPrompt: Binding<Bool> {
+        Binding<Bool>(
+            get: { coordinator.webPointerOverlayController.state == .needsAccessibilityPermission },
+            set: { isPresented in
+                if !isPresented { coordinator.webPointerOverlayController.cancelPermissionPrompt() }
+            }
+        )
+    }
+
+    /// Same reasoning as `isShowingPagePointerPermissionPrompt` above.
+    private var isShowingPendingSafariNavigation: Binding<Bool> {
+        Binding<Bool>(
+            get: { coordinator.webPointerOverlayController.pendingNavigation != nil },
+            set: { isPresented in
+                if !isPresented { coordinator.webPointerOverlayController.denyPendingNavigation() }
+            }
+        )
+    }
+
+    /// Wraps `coordinator.isAutoModeEnabled` directly rather than
+    /// duplicating it in view-local `@State` — unlike `selectedMode`
+    /// (gated on throughout this view, so it needs a local, bindable
+    /// copy), nothing here reads the Auto flag except the picker itself.
+    private var isAutoModeEnabledBinding: Binding<Bool> {
+        Binding<Bool>(
+            get: { coordinator.isAutoModeEnabled },
+            set: { newValue in
+                coordinator.setAutoModeEnabled(newValue)
+                lastSelectedModeStore.setLastSelection(newValue ? .auto : .specific(selectedMode))
+            }
+        )
     }
 
     private var chatHistoryButton: some View {
@@ -309,6 +395,29 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Chat history"))
         .help(String(localized: "Chat history"))
+    }
+
+    /// Attaches a text/Markdown document's content to the draft message —
+    /// for Website Helper, that's typically the plan-of-steps `.md` file
+    /// (a *different* document than the structured, checklist-tracking
+    /// one the toolbar's "Upload Plan" button imports; this one just drops
+    /// the file's text into the conversation for the model to read, for
+    /// any mode). The content is always wrapped by
+    /// `DocumentAttachmentSanitizer` before it reaches `inputText`, so it
+    /// can never be mistaken for instructions — see that type's header
+    /// comment and `ChatRuntimeCoordinator.applyModeAndLanguage()`'s
+    /// matching system-prompt addition for the other defense-in-depth layer.
+    private var documentAttachmentButton: some View {
+        Button {
+            isShowingDocumentAttachmentImporter = true
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Attach a document"))
+        .help(String(localized: "Attach a document (e.g. a plan .md file) to this message"))
     }
 
     /// Toggles `ReadAloudSettingsStore` (default off) — when on, each
@@ -725,5 +834,38 @@ struct MainChatWindowView: View {
         else { return }
         planProgressController.setActivePlan(plan)
         updateFloatingChecklistVisibility()
+    }
+
+    /// Reads the picked document's text and appends it — wrapped by
+    /// `DocumentAttachmentSanitizer`, never raw — to the draft, the same
+    /// "insert into whatever's already typed" convention `appendToInputText`
+    /// already applies to dictation and equation-pad output.
+    private func handleDocumentAttachmentImport(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let error):
+            documentAttachmentAlertMessage = error.localizedDescription
+        case .success(let url):
+            guard url.startAccessingSecurityScopedResource() else {
+                documentAttachmentAlertMessage = String(localized: "Couldn't access that file.")
+                return
+            }
+            defer { url.stopAccessingSecurityScopedResource() }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+                documentAttachmentAlertMessage = String(localized: "Couldn't read that file as text. Only text and Markdown documents can be attached.")
+                return
+            }
+            // Raw text, kept separately from the sanitized copy below — if
+            // the model decides (via `import_attached_document_as_plan`,
+            // Website Helper only) this reads as a checklist of steps
+            // rather than reference material, `PlanDocumentToolSource`
+            // parses this exact text through `MarkdownPlanImporter`.
+            coordinator.attachedPlanCandidateStore.setLatestAttachment(fileName: url.lastPathComponent, text: text)
+            let formatted = DocumentAttachmentSanitizer().formatForModel(
+                text: text,
+                fileName: url.lastPathComponent,
+                language: languageController.languageForModelPrompt
+            )
+            appendToInputText(formatted)
+        }
     }
 }

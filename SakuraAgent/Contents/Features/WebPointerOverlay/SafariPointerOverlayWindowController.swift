@@ -48,11 +48,16 @@ final class SafariPointerOverlayWindowController {
             hide()
             return
         }
-        panel.setFrame(frame, display: true)
         let localTargets = targets.map { target, screenPoint -> (PagePointerTarget, CGPoint?) in
             guard let screenPoint else { return (target, nil) }
             return (target, CGPoint(x: screenPoint.x - frame.minX, y: screenPoint.y - frame.minY))
         }
+        // Assigning `contentViewController` resizes the window to the
+        // hosted view's intrinsic/fitting size — setting it before
+        // `setFrame` so the explicit frame below is the one that sticks,
+        // not whatever size a flexible `GeometryReader`-based SwiftUI view
+        // happens to report.
         panel.contentViewController = NSHostingController(rootView: PagePointerOverlayView(targets: localTargets))
+        panel.setFrame(frame, display: true)
     }
 }
