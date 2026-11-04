@@ -11,15 +11,27 @@ import SwiftUI
 struct AssistantModeSelector: View {
     @Binding var selectedMode: AssistantMode
     @Binding var isAutoModeEnabled: Bool
+    /// Custom modes don't fit the `selectedMode`/`isAutoModeEnabled`
+    /// bindings above (those two only ever represent a built-in mode or
+    /// Auto) — selecting one calls `onSelectCustomMode` directly instead,
+    /// the same "bypasses this view's binding" shape `ChatRuntimeCoordinator.handleInputTextChanged`
+    /// already uses for Auto-detected mode switches.
+    var customModes: [CustomModeDefinition] = []
+    var selectedCustomModeID: UUID? = nil
+    var onSelectCustomMode: (UUID) -> Void = { _ in }
 
     private enum Option: Hashable {
         case auto
         case specific(AssistantMode)
+        case custom(UUID)
     }
 
     private var selection: Binding<Option> {
         Binding(
-            get: { isAutoModeEnabled ? .auto : .specific(selectedMode) },
+            get: {
+                if let selectedCustomModeID { return .custom(selectedCustomModeID) }
+                return isAutoModeEnabled ? .auto : .specific(selectedMode)
+            },
             set: { newValue in
                 switch newValue {
                 case .auto:
@@ -27,6 +39,8 @@ struct AssistantModeSelector: View {
                 case .specific(let mode):
                     isAutoModeEnabled = false
                     selectedMode = mode
+                case .custom(let id):
+                    onSelectCustomMode(id)
                 }
             }
         )
@@ -37,6 +51,9 @@ struct AssistantModeSelector: View {
             Text(String(localized: "Auto")).tag(Option.auto)
             ForEach(AssistantMode.allCases) { mode in
                 Text(mode.displayName).tag(Option.specific(mode))
+            }
+            ForEach(customModes) { mode in
+                Text(mode.title).tag(Option.custom(mode.id))
             }
         }
         .pickerStyle(.menu)

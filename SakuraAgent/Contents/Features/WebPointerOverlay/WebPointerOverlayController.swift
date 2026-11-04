@@ -15,9 +15,15 @@ final class WebPointerOverlayController {
     private(set) var state: WebPointerOverlayState = .inactive
     private(set) var pendingNavigation: PendingSafariNavigation?
     private(set) var targets: [PagePointerTarget] = []
+    /// Set whenever Safe Browsing blocks a navigation that otherwise
+    /// would have proceeded (same-site auto-navigate or a confirmed
+    /// pending one) — `MainChatWindowView` surfaces this as an alert,
+    /// same pattern as `pendingNavigation`.
+    private(set) var blockedNavigationWarning: String?
 
     private let permissionChecker: any AccessibilityPermissionChecking
     private let driver: any SafariOverlayDriving
+    private let safeBrowsingChecker: SafeBrowsingChecker
     private let openAccessibilitySettingsAction: @MainActor () -> Void
 
     /// `driver` has no default — unlike `permissionChecker` (a plain,
@@ -30,10 +36,12 @@ final class WebPointerOverlayController {
     init(
         permissionChecker: any AccessibilityPermissionChecking = SystemAccessibilityPermissionChecker(),
         driver: any SafariOverlayDriving,
+        safeBrowsingChecker: SafeBrowsingChecker = SafeBrowsingChecker(),
         openAccessibilitySettingsAction: @escaping @MainActor () -> Void = WebPointerOverlayController.openSystemAccessibilitySettings
     ) {
         self.permissionChecker = permissionChecker
         self.driver = driver
+        self.safeBrowsingChecker = safeBrowsingChecker
         self.openAccessibilitySettingsAction = openAccessibilitySettingsAction
     }
 
@@ -57,6 +65,7 @@ final class WebPointerOverlayController {
     func deactivate() {
         state = .inactive
         pendingNavigation = nil
+        blockedNavigationWarning = nil
         driver.hide()
     }
 
@@ -87,27 +96,45 @@ final class WebPointerOverlayController {
 
     /// The model's requested navigation: the same host as whatever
     /// Safari's frontmost window already shows proceeds immediately (just
-    /// continuing on the site the user is already looking at); anything
-    /// else waits on `confirmPendingNavigation()`/`denyPendingNavigation()`.
-    /// Returns whether it navigated immediately.
+    /// continuing on the site the user is already looking at, after a
+    /// Safe Browsing check); anything else waits on
+    /// `confirmPendingNavigation()`/`denyPendingNavigation()`. Returns
+    /// whether it navigated immediately.
     @discardableResult
-    func requestNavigation(to url: URL, reason: String) -> Bool {
+    func requestNavigation(to url: URL, reason: String) async -> Bool {
         guard let requestedHost = url.host?.lowercased(), !requestedHost.isEmpty else {
             pendingNavigation = PendingSafariNavigation(url: url, reason: reason)
             return false
         }
-        if let currentHost = driver.currentSafariHost()?.lowercased(), currentHost == requestedHost {
-            driver.openInSafari(url)
-            return true
+        guard let currentHost = driver.currentSafariHost()?.lowercased(), currentHost == requestedHost else {
+            pendingNavigation = PendingSafariNavigation(url: url, reason: reason)
+            return false
         }
-        pendingNavigation = PendingSafariNavigation(url: url, reason: reason)
-        return false
+        if case .unsafe(let threatTypes) = await safeBrowsingChecker.check(url) {
+            blockedNavigationWarning = Self.blockedWarningMessage(threatTypes: threatTypes)
+            return false
+        }
+        driver.openInSafari(url)
+        return true
     }
 
-    func confirmPendingNavigation() {
+    func confirmPendingNavigation() async {
         guard let pendingNavigation else { return }
+        if case .unsafe(let threatTypes) = await safeBrowsingChecker.check(pendingNavigation.url) {
+            blockedNavigationWarning = Self.blockedWarningMessage(threatTypes: threatTypes)
+            self.pendingNavigation = nil
+            return
+        }
         driver.openInSafari(pendingNavigation.url)
         self.pendingNavigation = nil
+    }
+
+    func dismissBlockedNavigationWarning() {
+        blockedNavigationWarning = nil
+    }
+
+    private static func blockedWarningMessage(threatTypes: [String]) -> String {
+        String(localized: "Google Safe Browsing flagged this page (\(threatTypes.joined(separator: ", "))), so it wasn't opened.")
     }
 
     func denyPendingNavigation() {

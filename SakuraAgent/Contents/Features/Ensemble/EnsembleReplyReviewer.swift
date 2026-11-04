@@ -42,9 +42,16 @@ nonisolated struct EnsembleReplyReviewer {
     /// `EnsembleVerifier` route this call to whichever model the auto
     /// router picked for this specific question, excluding whichever
     /// model already answered it.
-    func review(question: String, reply: String, evidence: String?, language: SupportedLanguage, modelName: String? = nil) async -> EnsembleReviewResult? {
+    ///
+    /// `userPreferencesContext`, when given, is the identical learned-
+    /// preferences block `ChatRuntimeCoordinator` folded into the primary
+    /// model's system prompt — passed through unchanged so the checker
+    /// judges the reply against the same understanding of the user (e.g.
+    /// not flagging an answer simplified for a known grade level as
+    /// wrong), rather than an independently-decided notion of it.
+    func review(question: String, reply: String, evidence: String?, language: SupportedLanguage, modelName: String? = nil, userPreferencesContext: String? = nil) async -> EnsembleReviewResult? {
         let systemPrompt = Self.buildSystemPrompt(language: language)
-        let userPrompt = Self.buildUserPrompt(question: question, reply: reply, evidence: evidence, language: language)
+        let userPrompt = Self.buildUserPrompt(question: question, reply: reply, evidence: evidence, language: language, userPreferencesContext: userPreferencesContext)
         let effectiveModelName = modelName ?? self.modelName
         guard
             let raw = try? await client.review(systemPrompt: systemPrompt, userPrompt: userPrompt, modelName: effectiveModelName, numCtx: numCtx),
@@ -85,15 +92,17 @@ nonisolated struct EnsembleReplyReviewer {
         }
     }
 
-    static func buildUserPrompt(question: String, reply: String, evidence: String?, language: SupportedLanguage) -> String {
+    static func buildUserPrompt(question: String, reply: String, evidence: String?, language: SupportedLanguage, userPreferencesContext: String? = nil) -> String {
         switch language {
         case .english:
             var prompt = "Question: \(question)\nReply: \(reply)"
             if let evidence { prompt += "\nWeb search evidence:\n\(evidence)" }
+            if let userPreferencesContext { prompt += "\n\n\(userPreferencesContext)" }
             return prompt
         case .japanese:
             var prompt = "質問: \(question)\n返答: \(reply)"
             if let evidence { prompt += "\nウェブ検索の証拠:\n\(evidence)" }
+            if let userPreferencesContext { prompt += "\n\n\(userPreferencesContext)" }
             return prompt
         }
     }

@@ -30,6 +30,11 @@ struct MainChatWindowView: View {
     /// `coordinator.viewModel` directly and instead calls back through
     /// `onInsertText` (wired up in `.task` below).
     let equationInputCoordinator: EquationInputCoordinator
+    /// Owned by `SakuraAgentApp`/`ContentView`, same arm's-length
+    /// relationship as `voiceInputCoordinator` — read by the Settings
+    /// sheet and by the chat-input advisory check, neither of which
+    /// needs to own the system permission request itself.
+    let declaredAgeRangeProvider: DeclaredAgeRangeProvider
 
     @State private var showModelManagement = false
     @State private var selectedMode: AssistantMode = .generalHelper
@@ -49,10 +54,15 @@ struct MainChatWindowView: View {
     @State private var isRunningChatTrigger = false
     @State private var chatTriggerFailed = false
     @State private var triggerPopupContext: TriggerPopupContext?
+    @State private var promptSafetyWarning: String?
+    @State private var promptSafetyCheckTask: Task<Void, Never>?
+
+    private let promptSafetyChecker = PromptSafetyChecker()
 
     private let chatTriggerSettings = ChatTriggerSettingsStore()
     private let lastSelectedModeStore = LastSelectedModeStore()
     private let chatTriggerActionRunner = ChatTriggerActionRunner()
+    private let customModeStore = CustomModeStore()
 
     private struct TriggerPopupContext: Identifiable {
         let id = UUID()
@@ -70,13 +80,23 @@ struct MainChatWindowView: View {
             checkMyAnswerBanner
             mathNotationBanner
             chatTriggerBanner
+            promptSafetyBanner
             chatArea
+            autoModeResolvedModeRow
         }
         .environment(coordinator.viewModel)
         .modelContainer(coordinator.bootstrap.modelContainer)
         .toolbar {
             ToolbarItemGroup {
-                AssistantModeSelector(selectedMode: $selectedMode, isAutoModeEnabled: isAutoModeEnabledBinding)
+                AssistantModeSelector(
+                    selectedMode: $selectedMode,
+                    isAutoModeEnabled: isAutoModeEnabledBinding,
+                    customModes: customModeStore.customModes,
+                    selectedCustomModeID: coordinator.selectedCustomModeID,
+                    onSelectCustomMode: { id in
+                        Task { await coordinator.setCustomMode(id) }
+                    }
+                )
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
                 Button {
@@ -102,6 +122,7 @@ struct MainChatWindowView: View {
                 documentAttachmentButton
                 equationInputButton
                 dictionaryLookupButton
+                userPreferenceMemoryButton
                 Button {
                     isShowingSettings = true
                 } label: {
@@ -184,6 +205,7 @@ struct MainChatWindowView: View {
             updateDetectedCheckMyAnswerSplit(for: newText)
             updateDetectedMathNotation(for: newText)
             updateDetectedChatTrigger(for: newText)
+            updateDetectedPromptSafety(for: newText)
             // Covers both typed and dictated input — `VoiceInputCoordinator`
             // writes transcription results into this same `inputText`
             // property (see `toggleVoiceInput()` below), so one hook
@@ -226,7 +248,8 @@ struct MainChatWindowView: View {
                 webSearchSettings: webSearchSettings,
                 updateCheckCoordinator: updateCheckCoordinator,
                 kanjiGradeLevelStore: kanjiGradeLevelStore,
-                systemPromptPreview: coordinator.localizedBaseSystemPrompt(for: selectedMode)
+                systemPromptPreview: coordinator.localizedBaseSystemPrompt(for: selectedMode),
+                declaredAgeRangeProvider: declaredAgeRangeProvider
             ) {
                 Task {
                     coordinator.applyModeAndLanguage()
@@ -259,10 +282,20 @@ struct MainChatWindowView: View {
             isPresented: isShowingPendingSafariNavigation,
             presenting: coordinator.webPointerOverlayController.pendingNavigation
         ) { _ in
-            Button(String(localized: "Open")) { coordinator.webPointerOverlayController.confirmPendingNavigation() }
+            Button(String(localized: "Open")) {
+                Task { await coordinator.webPointerOverlayController.confirmPendingNavigation() }
+            }
             Button(String(localized: "Cancel"), role: .cancel) { coordinator.webPointerOverlayController.denyPendingNavigation() }
         } message: { pending in
             Text("\(pending.url.absoluteString) — \(pending.reason)")
+        }
+        .alert(
+            String(localized: "This page was blocked"),
+            isPresented: isShowingBlockedNavigationWarning
+        ) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(coordinator.webPointerOverlayController.blockedNavigationWarning ?? "")
         }
         .alert(
             String(localized: "Voice input isn't available"),
@@ -366,6 +399,19 @@ struct MainChatWindowView: View {
             get: { coordinator.webPointerOverlayController.pendingNavigation != nil },
             set: { isPresented in
                 if !isPresented { coordinator.webPointerOverlayController.denyPendingNavigation() }
+            }
+        )
+    }
+
+    /// Same reasoning as `isShowingPendingSafariNavigation` above — kept
+    /// as its own computed property (not inlined in the `.alert` call)
+    /// so the body's modifier chain stays within the type checker's
+    /// patience.
+    private var isShowingBlockedNavigationWarning: Binding<Bool> {
+        Binding<Bool>(
+            get: { coordinator.webPointerOverlayController.blockedNavigationWarning != nil },
+            set: { isPresented in
+                if !isPresented { coordinator.webPointerOverlayController.dismissBlockedNavigationWarning() }
             }
         )
     }
@@ -496,6 +542,47 @@ struct MainChatWindowView: View {
         .help(String(localized: "Look up a word or kanji"))
     }
 
+    /// Opens the standalone window for viewing, adding, and editing what
+    /// `UserPreferenceMemoryStore` has learned about the user — the same
+    /// self-contained `openWindow(id:)` pattern as `dictionaryLookupButton`
+    /// above.
+    private var userPreferenceMemoryButton: some View {
+        Button {
+            openWindow(id: "user-preference-memory")
+        } label: {
+            Image(systemName: "brain.head.profile")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "View learned preferences"))
+        .help(String(localized: "View learned preferences"))
+    }
+
+    /// A thin, bottom-right status line showing which mode Auto actually
+    /// resolved the conversation to — kept out of the already-crowded
+    /// toolbar (where the mode picker itself only ever shows "Auto") and
+    /// placed as its own row below the chat area instead, so it never
+    /// overlaps the input bar. Hidden entirely once a concrete mode is
+    /// picked manually, since there's then nothing Auto-resolved to show.
+    @ViewBuilder
+    private var autoModeResolvedModeRow: some View {
+        if coordinator.isAutoModeEnabled {
+            let resolvedTitle = coordinator.selectedCustomModeID
+                .flatMap { customModeStore.mode(id: $0)?.title }
+                ?? selectedMode.displayName
+            HStack {
+                Spacer()
+                Text(resolvedTitle)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel(String(localized: "Auto picked \(resolvedTitle)"))
+            }
+            .padding(.trailing, 10)
+            .padding(.bottom, 4)
+        }
+    }
+
     /// Appends dictated/equation text to whatever's already typed, the same
     /// "don't replace the draft" convention `toggleVoiceInput()` uses for
     /// speech — separated with a space unless the draft already ends in
@@ -609,6 +696,53 @@ struct MainChatWindowView: View {
         }
         let converted = MathNotationConverter.convert(text)
         detectedMathNotation = converted != text ? converted : nil
+    }
+
+    /// Advisory only, same "ChatView has no pre-send hook" limitation as
+    /// every other banner here — this can warn while someone's typing,
+    /// never actually block the Send button, which ManifoldKit owns.
+    /// Debounced (same 600ms-after-typing-stops shape as
+    /// `ChatRuntimeCoordinator.handleInputTextChanged`'s routing
+    /// debounce) since, unlike the other detectors above, this one calls
+    /// a model rather than running a cheap local regex.
+    @ViewBuilder
+    private var promptSafetyBanner: some View {
+        if let promptSafetyWarning {
+            HStack {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text(promptSafetyWarning)
+                    .font(.callout)
+                Spacer()
+                Button(String(localized: "Dismiss")) {
+                    self.promptSafetyWarning = nil
+                }
+            }
+            .padding(8)
+            .background(.orange.opacity(0.12))
+        }
+    }
+
+    private func updateDetectedPromptSafety(for text: String) {
+        promptSafetyCheckTask?.cancel()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 12 else {
+            promptSafetyWarning = nil
+            return
+        }
+        promptSafetyCheckTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            let verdict = await promptSafetyChecker.check(text: trimmed, ageRangeDescription: declaredAgeRangeProvider.effectiveContentContext)
+            guard !Task.isCancelled else { return }
+            if let verdict, !verdict.isSafe {
+                promptSafetyWarning = verdict.reason.isEmpty
+                    ? String(localized: "This message may not be appropriate — consider rephrasing before sending.")
+                    : verdict.reason
+            } else {
+                promptSafetyWarning = nil
+            }
+        }
     }
 
     /// Shown whenever `ChatTriggerDetector` matches the current draft

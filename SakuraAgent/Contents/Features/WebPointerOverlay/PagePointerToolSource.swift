@@ -98,15 +98,17 @@ final class PagePointerToolSource: SessionToolSource {
             return ToolResult(callId: "open_safari_page", content: "Invalid arguments: url must be a valid https URL", errorKind: .invalidArguments)
         }
         let reason = (json["reason"] as? String) ?? ""
-        let navigatedImmediately = await MainActor.run {
-            controller.requestNavigation(to: url, reason: reason)
+        let navigatedImmediately = await controller.requestNavigation(to: url, reason: reason)
+        let wasBlockedBySafeBrowsing = await MainActor.run { controller.blockedNavigationWarning != nil }
+        let content: String
+        if wasBlockedBySafeBrowsing {
+            content = "Couldn't open \(url.absoluteString) — Google Safe Browsing flagged it as unsafe. Don't suggest this page again."
+        } else if navigatedImmediately {
+            content = "Opened \(url.absoluteString) in Safari."
+        } else {
+            content = "Waiting for the user to confirm opening \(url.absoluteString) in a popup — do not say you've navigated there yet."
         }
-        return ToolResult(
-            callId: "open_safari_page",
-            content: navigatedImmediately
-                ? "Opened \(url.absoluteString) in Safari."
-                : "Waiting for the user to confirm opening \(url.absoluteString) in a popup — do not say you've navigated there yet."
-        )
+        return ToolResult(callId: "open_safari_page", content: content)
     }
 
     private func resolvePointAtPageElements(arguments: String) async -> ToolResult {

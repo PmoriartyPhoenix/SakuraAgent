@@ -47,7 +47,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "what's 12*7+5?", assistantReply: "The answer is 89.", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "what's 12*7+5?", assistantReply: "The answer is 89.", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .confirmed)
     }
@@ -60,7 +60,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "what's 12*7+5?", assistantReply: "The answer is 90.", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "what's 12*7+5?", assistantReply: "The answer is 90.", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         if case .disputed(let message) = reporter.phase {
             #expect(message.contains("89"))
@@ -77,7 +77,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "what's 12*7+5?", assistantReply: "What have you tried so far?", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "what's 12*7+5?", assistantReply: "What have you tried so far?", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .idle)
     }
@@ -89,7 +89,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "solve 2x+3=11", assistantReply: "x = 4", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "solve 2x+3=11", assistantReply: "x = 4", mode: .homeworkHelper, language: .english, answeringModelName: "deepseek-r1:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .idle)
     }
@@ -102,7 +102,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "What's the capital of France?", assistantReply: "Paris", mode: .homeworkHelper, language: .english, answeringModelName: "qwen3:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "What's the capital of France?", assistantReply: "Paris", mode: .homeworkHelper, language: .english, answeringModelName: "qwen3:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .confirmed)
     }
@@ -115,7 +115,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "What's the capital of France?", assistantReply: "Lyon", mode: .homeworkHelper, language: .english, answeringModelName: "qwen3:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "What's the capital of France?", assistantReply: "Lyon", mode: .homeworkHelper, language: .english, answeringModelName: "qwen3:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .disputed(message: "Actually it's Paris."))
     }
@@ -124,7 +124,7 @@ struct EnsembleVerifierTests {
         let verifier = makeVerifier(mathExtractionReply: notMathReply, searchBehavior: .reply([]))
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "obscure question", assistantReply: "some answer", mode: .homeworkHelper, language: .english, answeringModelName: "qwen3:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "obscure question", assistantReply: "some answer", mode: .homeworkHelper, language: .english, answeringModelName: "qwen3:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .idle)
     }
@@ -137,7 +137,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "how do I center a div?", assistantReply: "Use flexbox.", mode: .generalHelper, language: .english, answeringModelName: "qwen3:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "how do I center a div?", assistantReply: "Use flexbox.", mode: .generalHelper, language: .english, answeringModelName: "qwen3:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .confirmed)
     }
@@ -158,7 +158,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "how do I center a div?", assistantReply: "Use flexbox.", mode: .generalHelper, language: .english, answeringModelName: "deepseek-r1:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "how do I center a div?", assistantReply: "Use flexbox.", mode: .generalHelper, language: .english, answeringModelName: "deepseek-r1:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .confirmed)
     }
@@ -174,7 +174,7 @@ struct EnsembleVerifierTests {
         )
         let reporter = EnsembleStatusReporter()
 
-        await verifier.verify(userMessage: "how do I center a div?", assistantReply: "Use flexbox.", mode: .generalHelper, language: .english, answeringModelName: "qwen3:8b", statusReporter: reporter)
+        await verifier.verify(userMessage: "how do I center a div?", assistantReply: "Use flexbox.", mode: .generalHelper, language: .english, answeringModelName: "qwen3:8b", userPreferencesContext: nil, statusReporter: reporter)
 
         #expect(reporter.phase == .confirmed)
     }

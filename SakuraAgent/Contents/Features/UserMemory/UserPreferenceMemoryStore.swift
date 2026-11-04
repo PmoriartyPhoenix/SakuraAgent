@@ -11,6 +11,31 @@ nonisolated struct UserPreferenceFact: Equatable, Sendable {
     var value: String
 }
 
+/// Fixed category taxonomy for a preference entry — shared by the
+/// extraction/consolidation prompts' JSON schema (`OllamaUserPreferenceExtractionInferenceClient`,
+/// `OllamaUserPreferenceConsolidationInferenceClient`) and
+/// `UserPreferenceMemoryWindowView`'s picker, so the model and the manual
+/// editor can never drift onto different category strings.
+nonisolated enum UserPreferenceCategory: String, CaseIterable, Identifiable, Sendable {
+    case communicationStyle = "communication_style"
+    case background = "background"
+    case goal = "goal"
+    case subjectFocus = "subject_focus"
+    case other = "other"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .communicationStyle: String(localized: "Communication style")
+        case .background: String(localized: "Background")
+        case .goal: String(localized: "Goal")
+        case .subjectFocus: String(localized: "Subject focus")
+        case .other: String(localized: "Other")
+        }
+    }
+}
+
 /// Persists durable, learned user preferences in their own per-user
 /// SwiftData store (`<Application Support>/SakuraAgent/UserMemory/store.sqlite`),
 /// separate from ManifoldKit's own chat-session store. Bounded by
@@ -93,6 +118,17 @@ actor UserPreferenceMemoryStore {
         }
         try? context.save()
         return true
+    }
+
+    /// Removes one entry by key — the management window's delete action.
+    /// No-op if `key` (after normalization) doesn't match anything.
+    func remove(key: String) {
+        let normalizedKey = Self.normalize(key, maxLength: 64)
+        var descriptor = FetchDescriptor<UserPreferenceMemory>(predicate: #Predicate { $0.key == normalizedKey })
+        descriptor.fetchLimit = 1
+        guard let existing = try? context.fetch(descriptor).first else { return }
+        context.delete(existing)
+        try? context.save()
     }
 
     /// Full replace used by the startup consolidation pass

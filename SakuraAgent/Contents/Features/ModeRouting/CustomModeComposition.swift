@@ -12,6 +12,59 @@ import Foundation
 /// Pure and synchronous, so a SwiftUI view can call it directly to show
 /// a live preview as the person changes the parent/tone picker, before
 /// ever pressing Save.
+nonisolated struct ResolvedParentComposition: Equatable, Sendable {
+    var instructions: String
+    var toneInstructionLine: String
+    var isHomeworkDerived: Bool
+
+    static let none = ResolvedParentComposition(instructions: "", toneInstructionLine: "", isHomeworkDerived: false)
+}
+
+/// Resolves what `parent` already contributes — a built-in's real system
+/// prompt and current tone setting, or a custom parent's own already-
+/// flattened fields (a single non-recursive read, since every custom
+/// mode is flattened at the moment it's saved). `nil` resolves to
+/// `.none`, the base case for a root mode with nothing to inherit.
+/// Exposed on its own (not just inlined into `composeMode`) so a
+/// Settings view can use the same resolution both to build a live tone
+/// preview and as `existingContext` for `PromptSafetyChecker` — the
+/// instructions a new mode's own addition has to coexist with.
+nonisolated func resolveParentComposition(
+    _ parent: ModeReference?,
+    customModeStore: CustomModeStore,
+    toneSettings: ResponseToneSettingsStore = ResponseToneSettingsStore()
+) -> ResolvedParentComposition {
+    switch parent {
+    case .builtIn(let mode):
+        return ResolvedParentComposition(
+            instructions: mode.systemPrompt(language: .english),
+            toneInstructionLine: toneSettings.tone(for: mode).promptInstruction ?? "",
+            isHomeworkDerived: mode == .homeworkHelper
+        )
+    case .custom(let parentID):
+        guard let parentMode = customModeStore.mode(id: parentID) else { return .none }
+        return ResolvedParentComposition(
+            instructions: parentMode.instructions,
+            toneInstructionLine: parentMode.toneInstructionLine,
+            isHomeworkDerived: parentMode.isHomeworkDerived
+        )
+    case nil:
+        return .none
+    }
+}
+
+/// Flattens a custom mode's definition exactly once, at the moment it's
+/// created or edited in Settings — never re-derived from `parent` at
+/// chat time. See `Docs/Decisions/Phase17-Custom-Assistant-Modes.md`.
+///
+/// Reading a built-in parent's instructions/tone here is the *only*
+/// place a custom mode's composition touches `AssistantMode.systemPrompt`
+/// or `ResponseToneSettingsStore` — once copied down, a later change to
+/// the built-in's tone setting does not retroactively change any custom
+/// mode already derived from it, by design (a copy, not a live link).
+/// Pure and synchronous, so a SwiftUI view can call it directly to show
+/// a live preview as the person changes the parent/tone picker, before
+/// ever pressing Save.
 nonisolated func composeMode(
     id: UUID,
     title: String,
@@ -22,27 +75,10 @@ nonisolated func composeMode(
     customModeStore: CustomModeStore,
     toneSettings: ResponseToneSettingsStore = ResponseToneSettingsStore()
 ) -> CustomModeDefinition {
-    var baseInstructions = ""
-    var baseToneLine = ""
-    var isHomeworkDerived = false
-
-    switch parent {
-    case .builtIn(let mode):
-        baseInstructions = mode.systemPrompt(language: .english)
-        baseToneLine = toneSettings.tone(for: mode).promptInstruction ?? ""
-        isHomeworkDerived = mode == .homeworkHelper
-    case .custom(let parentID):
-        if let parentMode = customModeStore.mode(id: parentID) {
-            baseInstructions = parentMode.instructions
-            baseToneLine = parentMode.toneInstructionLine
-            isHomeworkDerived = parentMode.isHomeworkDerived
-        }
-    case nil:
-        break
-    }
+    let base = resolveParentComposition(parent, customModeStore: customModeStore, toneSettings: toneSettings)
 
     let trimmedOwnInstructions = ownInstructionsAddition.trimmingCharacters(in: .whitespacesAndNewlines)
-    let instructions = [baseInstructions, trimmedOwnInstructions]
+    let instructions = [base.instructions, trimmedOwnInstructions]
         .filter { !$0.isEmpty }
         .joined(separator: "\n\n")
 
@@ -51,7 +87,7 @@ nonisolated func composeMode(
     // around whatever this resolves to, exactly once, at the point it's
     // actually injected into a system prompt.
     let ownToneText = ownTone.promptInstruction ?? ""
-    let toneInstructionLine = [baseToneLine, ownToneText]
+    let toneInstructionLine = [base.toneInstructionLine, ownToneText]
         .filter { !$0.isEmpty }
         .joined(separator: " ")
 
@@ -61,8 +97,10 @@ nonisolated func composeMode(
         description: description,
         instructions: instructions,
         toneInstructionLine: toneInstructionLine,
+        ownInstructionsAddition: trimmedOwnInstructions,
+        ownTone: ownTone,
         parent: parent,
-        isHomeworkDerived: isHomeworkDerived
+        isHomeworkDerived: base.isHomeworkDerived
     )
 }
 

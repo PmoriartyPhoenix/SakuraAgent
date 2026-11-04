@@ -1,4 +1,5 @@
 import SwiftUI
+import DeclaredAgeRange
 
 /// Root view: shows `SplashScreenView` while Phase 1's startup checks run,
 /// then bootstraps the real ManifoldKit chat runtime and hosts
@@ -8,6 +9,8 @@ struct ContentView: View {
     @State private var titleFadeViewModel = BilingualTitleFadeViewModel()
     @State private var chatRuntimeCoordinator: ChatRuntimeCoordinator?
     @State private var startupError: Error?
+    @State private var declaredAgeRangeProvider = DeclaredAgeRangeProvider()
+    @Environment(\.requestAgeRange) private var requestAgeRange
 
     private let coordinator: StartupCoordinator
     private let languageController: LanguagePreferenceController
@@ -62,7 +65,8 @@ struct ContentView: View {
                     kanjiGradeLevelStore: kanjiGradeLevelStore,
                     voiceInputCoordinator: voiceInputCoordinator,
                     richContentViewerController: richContentViewerController,
-                    equationInputCoordinator: equationInputCoordinator
+                    equationInputCoordinator: equationInputCoordinator,
+                    declaredAgeRangeProvider: declaredAgeRangeProvider
                 )
             } else if let startupError {
                 VStack(spacing: 8) {
@@ -80,6 +84,13 @@ struct ContentView: View {
                 .padding()
                 .task {
                     await startChatRuntime()
+                }
+                .task {
+                    // Non-blocking: the system's own permission sheet for
+                    // this can take its time, and chat is fully usable
+                    // without an age range (the safety checker just
+                    // judges conservatively when it's nil).
+                    await declaredAgeRangeProvider.requestIfNeeded(using: requestAgeRange)
                 }
             }
         } else {

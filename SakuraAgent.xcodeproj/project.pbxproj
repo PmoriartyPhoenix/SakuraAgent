@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F90474013097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing in Frameworks */ = {isa = PBXBuildFile; productRef = F90474003097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing */; };
 		F90EAF363072B82800F98275 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF353072B82800F98275 /* MarkdownUI */; };
 		F90EAF393072B84300F98275 /* Markdown in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF383072B84300F98275 /* Markdown */; };
 		F90EAF3C3072B85900F98275 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF3B3072B85900F98275 /* KeyboardShortcuts */; };
@@ -92,6 +93,7 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				F90EAFBC3073585B00F98275 /* ManifoldInference in Frameworks */,
+				F90474013097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing in Frameworks */,
 				F90EAFD03073585B00F98275 /* ManifoldSecrets in Frameworks */,
 				F90EAFDA3073585B00F98275 /* ManifoldTools in Frameworks */,
 				F90EAFAA3073585B00F98275 /* ManifoldAppIntents in Frameworks */,
@@ -219,6 +221,7 @@
 				F90EAFDD3073585B00F98275 /* ManifoldUIModelManagement */,
 				F90EAFDF3073585B00F98275 /* ManifoldVoice */,
 				F9E62D5D308CFF84002C46EB /* SwiftMath */,
+				F90474003097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing */,
 			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* SakuraAgent.app */;
@@ -282,6 +285,7 @@
 				F90EAF3D3072B8A900F98275 /* XCRemoteSwiftPackageReference "KeychainAccess" */,
 				F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
 				F9E62D45308CF7DA002C46EB /* XCRemoteSwiftPackageReference "SwiftMath" */,
+				F90473FF3097E26F00036FE5 /* XCRemoteSwiftPackageReference "google-api-objectivec-client-for-rest" */,
 			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
@@ -465,6 +469,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_ENTITLEMENTS = SakuraAgent/SakuraAgent.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
@@ -513,6 +518,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				CODE_SIGN_ENTITLEMENTS = SakuraAgent/SakuraAgent.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = NO;
@@ -627,6 +633,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		F90473FF3097E26F00036FE5 /* XCRemoteSwiftPackageReference "google-api-objectivec-client-for-rest" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/google-api-objectivec-client-for-rest.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.5.0;
+			};
+		};
 		F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ManifoldKit/ManifoldKit.git";
@@ -686,6 +700,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		F90474003097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F90473FF3097E26F00036FE5 /* XCRemoteSwiftPackageReference "google-api-objectivec-client-for-rest" */;
+			productName = GoogleAPIClientForREST_Safebrowsing;
+		};
 		F90EAF353072B82800F98275 /* MarkdownUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F90EAF343072B82800F98275 /* XCRemoteSwiftPackageReference "swift-markdown-ui" */;

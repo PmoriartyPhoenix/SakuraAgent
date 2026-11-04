@@ -20,6 +20,18 @@ nonisolated struct CustomModeDefinition: Codable, Identifiable, Equatable, Senda
     /// `ChatRuntimeCoordinator.applyModeAndLanguage()`). Empty means no
     /// tone preference at all, same as a built-in mode set to "Default."
     var toneInstructionLine: String
+    /// This mode's own addition only — what the person actually typed,
+    /// before it was merged with the parent's resolved `instructions`.
+    /// Never read when resolving a chat prompt (`instructions` already
+    /// has it folded in); kept only so editing this mode later can
+    /// re-populate the form with exactly what was last authored, since
+    /// the merge into `instructions` is one-way and can't be reversed
+    /// back out of the combined text.
+    var ownInstructionsAddition: String
+    /// This mode's own tone choice only, for the same edit-recall reason
+    /// as `ownInstructionsAddition` — `toneInstructionLine` already has
+    /// it merged in and is never read backwards.
+    var ownTone: ResponseToneStyle
     /// What this mode was created from, kept for display and for
     /// enforcing the one-parent-one-child chain — never read again to
     /// resolve a prompt at chat time.

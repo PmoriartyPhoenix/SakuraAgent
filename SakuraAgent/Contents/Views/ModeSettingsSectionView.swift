@@ -8,31 +8,39 @@ import SwiftUI
 /// `CustomModeStore`'s one-parent-one-child guard).
 /// See `Docs/Decisions/Phase17-Custom-Assistant-Modes.md`.
 struct ModeSettingsSectionView: View {
-    /// From `DeclaredAgeRangeProvider`, requested once at launch — `nil`
-    /// when unavailable or declined, in which case `PromptSafetyChecker`
-    /// judges conservatively instead of skipping the age dimension.
-    let ageRangeDescription: String?
+    /// Owns the Declared Age Range request and the browsing-level
+    /// fallback it defers to while that request stays disabled (see
+    /// `DeclaredAgeRangeProvider`) — this view reads
+    /// `effectiveContentContext` for every safety check below and
+    /// `ageRangeDescription` to decide whether the browsing-level slider
+    /// should grey itself out.
+    let declaredAgeRangeProvider: DeclaredAgeRangeProvider
 
     @State private var toneByMode: [AssistantMode: ResponseToneStyle]
     @State private var editingRulesForMode: AssistantMode?
     @State private var customModes: [CustomModeDefinition]
     @State private var editingCustomMode: CustomModeDraft?
     @State private var deletionBlockedMessage: String?
+    @State private var browsingLevel: BrowsingLevel
 
     private let responseToneSettings = ResponseToneSettingsStore()
     private let rulesStore = ModeAdditionalRulesStore()
     private let customModeStore = CustomModeStore()
     private let safetyChecker = PromptSafetyChecker()
+    private let browsingLevelStore = BrowsingLevelStore()
 
-    init(ageRangeDescription: String?) {
-        self.ageRangeDescription = ageRangeDescription
+    init(declaredAgeRangeProvider: DeclaredAgeRangeProvider) {
+        self.declaredAgeRangeProvider = declaredAgeRangeProvider
         let toneSettings = ResponseToneSettingsStore()
         _toneByMode = State(initialValue: Dictionary(uniqueKeysWithValues: AssistantMode.allCases.map { ($0, toneSettings.tone(for: $0)) }))
         _customModes = State(initialValue: CustomModeStore().customModes)
+        _browsingLevel = State(initialValue: BrowsingLevelStore().level)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
+            browsingLevelSection
+            Divider()
             ForEach(AssistantMode.allCases) { mode in
                 builtInModeCard(for: mode)
                 Divider()
@@ -52,7 +60,7 @@ struct ModeSettingsSectionView: View {
             ModeAdditionalRulesEditorView(
                 mode: mode,
                 initialText: rulesStore.rules(for: mode),
-                ageRangeDescription: ageRangeDescription,
+                ageRangeDescription: declaredAgeRangeProvider.effectiveContentContext,
                 checker: safetyChecker,
                 onSave: { text in rulesStore.setRules(text, for: mode) }
             )
@@ -62,7 +70,7 @@ struct ModeSettingsSectionView: View {
                 draft: draft,
                 customModeStore: customModeStore,
                 safetyChecker: safetyChecker,
-                ageRangeDescription: ageRangeDescription,
+                ageRangeDescription: declaredAgeRangeProvider.effectiveContentContext,
                 onSave: { composed in
                     guard customModeStore.addOrUpdate(composed) else { return false }
                     customModes = customModeStore.customModes
@@ -77,6 +85,49 @@ struct ModeSettingsSectionView: View {
             Button(String(localized: "OK"), role: .cancel) {}
         } message: {
             Text(deletionBlockedMessage ?? "")
+        }
+    }
+
+    /// Manual stand-in for a real declared age range — see
+    /// `DeclaredAgeRangeProvider.effectiveContentContext`. Greys itself
+    /// out the moment a real age range is available (once the Declared
+    /// Age Range request is re-enabled and returns one), since that
+    /// always takes priority over this manual guess.
+    private var browsingLevelSection: some View {
+        let hasRealAgeRange = declaredAgeRangeProvider.ageRangeDescription != nil
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(String(localized: "Content Safety Level"))
+                .font(.headline)
+                .foregroundStyle(hasRealAgeRange ? .secondary : .primary)
+            Text(
+                hasRealAgeRange
+                    ? String(localized: "A declared age range is available and takes priority over this setting.")
+                    : String(localized: "Used as a stand-in for a declared age range when judging whether something is age-appropriate. Defaults to the most conservative level.")
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Slider(
+                value: Binding(
+                    get: { Double(browsingLevel.rawValue) },
+                    set: { newValue in
+                        let level = BrowsingLevel(rawValue: Int(newValue.rounded())) ?? .basicSafeBrowsing
+                        browsingLevel = level
+                        browsingLevelStore.setLevel(level)
+                    }
+                ),
+                in: 0...Double(BrowsingLevel.allCases.count - 1),
+                step: 1
+            ) {
+                EmptyView()
+            } minimumValueLabel: {
+                Text(BrowsingLevel.basicSafeBrowsing.displayName).font(.caption2)
+            } maximumValueLabel: {
+                Text(BrowsingLevel.moreOpen.displayName).font(.caption2)
+            }
+            .disabled(hasRealAgeRange)
+            Text(browsingLevel.displayName)
+                .font(.caption)
+                .foregroundStyle(hasRealAgeRange ? .tertiary : .secondary)
         }
     }
 

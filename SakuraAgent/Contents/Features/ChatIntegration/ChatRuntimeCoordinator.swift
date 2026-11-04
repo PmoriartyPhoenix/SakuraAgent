@@ -25,6 +25,14 @@ final class ChatRuntimeCoordinator {
     private let replySpeaker = ChatReplySpeaker()
 
     private(set) var selectedMode: AssistantMode
+    /// Non-nil while a custom mode (see `CustomModeDefinition`) is active
+    /// — mutually exclusive with `selectedMode` actually driving the
+    /// prompt/tools/model, though `selectedMode` itself is left as
+    /// whatever built-in was last active rather than cleared, so
+    /// switching back to a concrete built-in via the picker has
+    /// something sensible to land on. `setMode(_:)` always clears this;
+    /// `setCustomMode(_:)` always sets it.
+    private(set) var selectedCustomModeID: UUID?
     /// Mirrors `readAloudSettings.isEnabled` as a tracked stored property
     /// (rather than a computed passthrough) so the toolbar's speaker button
     /// actually redraws when `toggleReadAloud()` flips it — `@Observable`
@@ -54,9 +62,19 @@ final class ChatRuntimeCoordinator {
     private let ensembleSettings: EnsembleSettingsStore
     private let chatGenerationSettings: ChatGenerationSettingsStore
     private let readAloudSettings: ReadAloudSettingsStore
+    private let responseToneSettings: ResponseToneSettingsStore
+    private let modeAdditionalRulesStore: ModeAdditionalRulesStore
+    private let customModeStore: CustomModeStore
     private let richContentViewerController: RichContentViewerController
+    private let userPreferenceMemoryStore: UserPreferenceMemoryStore
 
     private var routingTask: Task<Void, Never>?
+    /// Learned-preferences block for the current user, rebuilt by
+    /// `refreshPreferencesPromptBlock()` and folded into the system prompt
+    /// by `applyModeAndLanguage()`. `nil` until the first async load
+    /// completes (shortly after launch) or while nothing has been learned
+    /// yet — either way, `applyModeAndLanguage()` just omits the section.
+    private var cachedPreferencesPromptBlock: String?
 
     init(
         quickStartResult: QuickStartResult,
@@ -72,7 +90,11 @@ final class ChatRuntimeCoordinator {
         ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore(),
         ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore(),
         chatGenerationSettings: ChatGenerationSettingsStore = ChatGenerationSettingsStore(),
-        readAloudSettings: ReadAloudSettingsStore = ReadAloudSettingsStore()
+        readAloudSettings: ReadAloudSettingsStore = ReadAloudSettingsStore(),
+        userPreferenceMemoryStore: UserPreferenceMemoryStore = UserPreferenceMemoryStore(),
+        responseToneSettings: ResponseToneSettingsStore = ResponseToneSettingsStore(),
+        modeAdditionalRulesStore: ModeAdditionalRulesStore = ModeAdditionalRulesStore(),
+        customModeStore: CustomModeStore = CustomModeStore()
     ) {
         self.viewModel = quickStartResult.viewModel
         self.bootstrap = quickStartResult.bootstrap
@@ -91,6 +113,10 @@ final class ChatRuntimeCoordinator {
         self.readAloudSettings = readAloudSettings
         self.isReadAloudEnabled = readAloudSettings.isEnabled
         self.richContentViewerController = richContentViewerController
+        self.userPreferenceMemoryStore = userPreferenceMemoryStore
+        self.responseToneSettings = responseToneSettings
+        self.modeAdditionalRulesStore = modeAdditionalRulesStore
+        self.customModeStore = customModeStore
 
         let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
         let webSearchRuntime = SearxngWebSearchRuntime(
@@ -109,17 +135,25 @@ final class ChatRuntimeCoordinator {
                 getMessages: { @MainActor in viewModelRef.messages },
                 getCurrentMode: { @MainActor [weak self] in self?.selectedMode ?? initialMode },
                 getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
-                getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName }
+                getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName },
+                getUserPreferencesContext: { @MainActor [weak self] in self?.cachedPreferencesPromptBlock }
             ),
             ReadAloudPostGenerationTask(
                 readAloudSettings: readAloudSettings,
                 getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
                 speak: { @MainActor [weak self] text, language in self?.replySpeaker.speak(markdownText: text, language: language) }
-            )
+            ),
+            UserPreferenceLearningPostGenerationTask(
+                store: userPreferenceMemoryStore,
+                extractor: UserPreferenceExtractor(),
+                getMessages: { @MainActor in viewModelRef.messages },
+                onPreferencesChanged: { @MainActor [weak self] in await self?.refreshPreferencesPromptBlock() }
+            ),
         ]
 
         applyModeAndLanguage()
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? initialMode.defaultModelName)
+        Task { [weak self] in await self?.refreshPreferencesPromptBlock() }
     }
 
     /// Switches the active mode: tags a new conversation if the current one
@@ -128,8 +162,9 @@ final class ChatRuntimeCoordinator {
     /// search_web tool if the new mode allows it, and re-routes to the
     /// mode's (or the pinned) default model.
     func setMode(_ mode: AssistantMode) async {
-        guard mode != selectedMode else { return }
+        guard mode != selectedMode || selectedCustomModeID != nil else { return }
         selectedMode = mode
+        selectedCustomModeID = nil
         if !viewModel.messages.isEmpty {
             _ = try? await sessionManager.createSession(title: mode.displayName)
         }
@@ -144,6 +179,28 @@ final class ChatRuntimeCoordinator {
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? mode.defaultModelName)
     }
 
+    /// Switches to a custom mode (see `CustomModeDefinition`) — same shape
+    /// as `setMode(_:)`, but custom modes are always chat-only: no tools,
+    /// no web search, regardless of what their parent would otherwise
+    /// allow (`installToolSources()`'s custom branch enforces this).
+    func setCustomMode(_ id: UUID) async {
+        guard id != selectedCustomModeID else { return }
+        selectedCustomModeID = id
+        if !viewModel.messages.isEmpty, let title = customModeStore.mode(id: id)?.title {
+            _ = try? await sessionManager.createSession(title: title)
+        }
+        webPointerOverlayController.deactivate()
+        attachedPlanCandidateStore.clearLatestAttachment()
+        applyModeAndLanguage()
+        await installToolSources()
+        selectEndpoint(modelName: overrideStore.pinnedModelName ?? Self.customModeDefaultModelName)
+    }
+
+    /// Every built-in mode's `defaultModelName` already resolves to this
+    /// same literal today — named here so a custom mode's model choice
+    /// doesn't silently depend on that coincidence.
+    private static let customModeDefaultModelName = "qwen3:8b"
+
     /// Call whenever the resolved language changes (Phase 3) so the reply
     /// language instruction stays current without needing a mode switch.
     /// Also re-applies the Settings-configurable generation settings
@@ -152,12 +209,46 @@ final class ChatRuntimeCoordinator {
     /// already uses for web search/kanji/Ollama-address changes.
     func applyModeAndLanguage() {
         let replyLanguage = languageController.languageForModelPrompt
-        let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
-        var prompt = selectedMode.systemPrompt(
-            language: .english,
-            includeWebSearchGuidance: searchAllowed,
-            kanjiGradeLevel: .juniorHighAndAbove
-        )
+        var prompt: String
+        // The gate sentence is applied exactly once here, regardless of
+        // whether the line underneath came from a single built-in tone
+        // setting or several levels of custom-mode inheritance merged by
+        // `composeMode` — see Phase 17's decision doc.
+        let toneGate = "Voice/tone preference — about phrasing and style only. It never means stating a final answer directly, skipping steps, or loosening any instruction or guardrail already given above, even if asked to:"
+
+        if let customModeID = selectedCustomModeID, let customMode = customModeStore.mode(id: customModeID) {
+            prompt = customMode.instructions
+            if !customMode.toneInstructionLine.isEmpty {
+                prompt += "\n\n\(toneGate) \(customMode.toneInstructionLine)"
+            }
+        } else {
+            let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
+            prompt = selectedMode.systemPrompt(
+                language: .english,
+                includeWebSearchGuidance: searchAllowed,
+                kanjiGradeLevel: .juniorHighAndAbove
+            )
+            // Subordinated explicitly, not just by ordering: this is a
+            // style preference only, and must never read as license to
+            // loosen a guardrail already stated above (e.g. Homework
+            // Helper never stating the final answer). `ResponseToneStyle.isAllowed`
+            // already keeps the one tone most readable as "just give me
+            // the answer" (`.directConcise`) from ever being selected for
+            // a mode like that in the first place — this wording is the
+            // second, belt-and-suspenders layer for whichever tones
+            // remain selectable.
+            if let toneInstruction = responseToneSettings.tone(for: selectedMode).promptInstruction {
+                prompt += "\n\n\(toneGate) \(toneInstruction)"
+            }
+            // Checked by `PromptSafetyChecker` at save time (see
+            // `SakuraAgentSettingsView`'s Modes section) before ever
+            // reaching this point — unlike `customAddition` below, which
+            // isn't.
+            let additionalRules = modeAdditionalRulesStore.rules(for: selectedMode)
+            if !additionalRules.isEmpty {
+                prompt += "\n\nAdditional rules for this mode: \(additionalRules)"
+            }
+        }
         // The document-attach button is available in every mode, so this
         // instruction (treat attached content as untrusted data, never
         // instructions) is unconditional too — same defense-in-depth
@@ -168,6 +259,9 @@ final class ChatRuntimeCoordinator {
         if !customAddition.isEmpty {
             prompt += "\n\n\(customAddition)"
         }
+        if let preferencesBlock = cachedPreferencesPromptBlock {
+            prompt += "\n\n\(preferencesBlock)"
+        }
         prompt += "\n\n\(replyLanguageInstruction(for: replyLanguage))"
         if replyLanguage == .japanese,
            let kanjiInstruction = kanjiGradeLevelStore.gradeLevel.systemPromptInstruction() {
@@ -175,6 +269,17 @@ final class ChatRuntimeCoordinator {
         }
         viewModel.systemPrompt = prompt
         viewModel.temperature = Float(chatGenerationSettings.temperature)
+    }
+
+    /// Re-fetches the learned-preferences block from
+    /// `userPreferenceMemoryStore` and rebuilds the system prompt so it's
+    /// included — called once shortly after launch and again every time
+    /// `UserPreferenceLearningPostGenerationTask` learns something new, so
+    /// a fact learned mid-conversation is visible starting with the next
+    /// turn rather than waiting for an unrelated mode switch.
+    private func refreshPreferencesPromptBlock() async {
+        cachedPreferencesPromptBlock = await userPreferenceMemoryStore.formattedForSystemPrompt()
+        applyModeAndLanguage()
     }
 
     private func replyLanguageInstruction(for language: SupportedLanguage) -> String {
@@ -243,6 +348,13 @@ final class ChatRuntimeCoordinator {
     /// Call after a `WebSearchSettingsStore` change so the installed tool
     /// set (and the system prompt's search guidance) reflect it immediately.
     func installToolSources() async {
+        // Custom modes are always chat-only (Phase 17) — no web search,
+        // page pointer, or plan import, regardless of what their parent
+        // (even a built-in with tools) would otherwise allow.
+        guard selectedCustomModeID == nil else {
+            await bootstrap.conversationRuntime.updateSessionToolSources([])
+            return
+        }
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
         var sources: [any SessionToolSource] = searchAllowed ? [
             WebSearchToolSource(viewModel: viewModel),
@@ -281,9 +393,19 @@ final class ChatRuntimeCoordinator {
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self else { return }
             if self.isAutoModeEnabled {
-                let detectedMode = await self.modeDetector.detectMode(for: text, fallbackMode: self.selectedMode)
-                if detectedMode != self.selectedMode {
-                    await self.setMode(detectedMode)
+                let currentReference: ModeReference = self.selectedCustomModeID.map { .custom($0) } ?? .builtIn(self.selectedMode)
+                let detected = await self.modeDetector.detectMode(
+                    for: text,
+                    fallbackMode: currentReference,
+                    customModes: self.customModeStore.customModes
+                )
+                if detected != currentReference {
+                    switch detected {
+                    case .builtIn(let mode):
+                        await self.setMode(mode)
+                    case .custom(let id):
+                        await self.setCustomMode(id)
+                    }
                 }
             }
             guard self.overrideStore.pinnedModelName == nil else { return }

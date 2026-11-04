@@ -18,7 +18,9 @@ One correction made while implementing: an engineer-drafted prompt specifying th
 
 Rather than invent a Settings-based age field, `DeclaredAgeRangeProvider` uses Apple's real Declared Age Range API (`requestAgeRange` environment action, `AgeRangeService`) — a system-presented permission sheet, with Family Sharing parental controls already built in upstream. Requested once per launch (the system itself caches the response), feeding `PromptSafetyChecker`; declined or unavailable falls back to judging conservatively rather than skipping the age dimension.
 
-**Known cost:** the `com.apple.developer.declared-age-range` entitlement requires development code signing (a Team ID in Signing & Capabilities), which this project didn't previously need. This broke every build until a team was selected — flagged to the author directly rather than worked around silently; the author chose to configure signing themselves rather than drop the entitlement.
+**Known cost:** the `com.apple.developer.declared-age-range` entitlement requires development code signing (a Team ID in Signing & Capabilities), which this project didn't previously need. This broke every build until a team was selected — flagged to the author directly rather than worked around silently.
+
+**Update (Phase 17):** the author doesn't have an Apple Developer account, so configuring signing wasn't an option after all. The entitlement was removed and the actual `requestAgeRange` call disabled (commented out, not deleted) — `ageRangeDescription` now always resolves to `nil`. A manually-set `BrowsingLevel` (see `BrowsingLevelStore`, Phase 17) stands in for it in the meantime, exposed as a Settings slider that greys out the moment a real declared age range becomes available again. See `Docs/Decisions/Phase17-Custom-Assistant-Modes.md` for the full resolution.
 
 ## Hard gate vs. advisory — the ceiling is ManifoldKit's own API surface
 

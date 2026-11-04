@@ -61,6 +61,9 @@ struct SplashScreenView: View {
         .task {
             await coordinator.checkForOllamaUpdatesIfNeeded()
         }
+        .task {
+            await coordinator.maintainUserPreferenceMemoryIfNeeded()
+        }
         .onChange(of: coordinator.phase) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSympyAvailability) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.optionalModelNamesAvailable) { _, _ in attemptAutoAdvance() }

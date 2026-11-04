@@ -17,7 +17,7 @@ nonisolated struct OllamaUserPreferenceConsolidationInferenceClient: UserPrefere
                     "type": "object",
                     "properties": [
                         "key": ["type": "string"],
-                        "category": ["type": "string", "enum": ["communication_style", "background", "goal", "subject_focus", "other"]],
+                        "category": ["type": "string", "enum": UserPreferenceCategory.allCases.map(\.rawValue)],
                         "value": ["type": "string"],
                     ],
                     "required": ["key", "category", "value"],

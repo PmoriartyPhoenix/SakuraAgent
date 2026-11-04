@@ -19,6 +19,12 @@ nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
     /// at the time this task runs — passed to `EnsembleVerifier` so the
     /// auto router it sends the check to can exclude that exact model.
     let getAnsweringModelName: @Sendable () async -> String?
+    /// Same learned-preferences block `ChatRuntimeCoordinator` folds into
+    /// `viewModel.systemPrompt` for the primary model, read fresh so the
+    /// checker model `EnsembleVerifier` routes to sees the identical
+    /// context rather than an independently-decided subset of it — the
+    /// two must never disagree about what's known about the user.
+    let getUserPreferencesContext: @Sendable () async -> String?
 
     func run(message: ChatMessage, session: ChatSession) async throws {
         guard ensembleSettings.isEnabled else { return }
@@ -35,6 +41,7 @@ nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
         let mode = await getCurrentMode()
         let language = await getCurrentLanguage()
         let answeringModelName = await getAnsweringModelName()
+        let userPreferencesContext = await getUserPreferencesContext()
 
         await verifier.verify(
             userMessage: precedingMessage.content,
@@ -42,6 +49,7 @@ nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
             mode: mode,
             language: language,
             answeringModelName: answeringModelName,
+            userPreferencesContext: userPreferencesContext,
             statusReporter: statusReporter
         )
     }

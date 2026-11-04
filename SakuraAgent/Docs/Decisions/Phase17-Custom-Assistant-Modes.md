@@ -1,17 +1,18 @@
 # Phase 17: Custom Assistant Modes with Single-Chain Inheritance — Plan
 
-**Status:** 🟡 In progress
+**Status:** 🟢 Implemented — builds clean, 40 existing tests pass; no new automated tests yet (see "Still open" below)
 **Location:** `Docs/Decisions/Phase17-Custom-Assistant-Modes.md`
 
 ## Checklist
 
 - [x] `CustomModeDefinition` + `CustomModeStore` (1:1-per-level + no-cycle + has-a-child deletion guard)
-- [ ] `composeMode(...)` — one-shot flattening at settings-save time, no live chain-walking
-- [ ] Wire `selectedCustomModeID` into `ChatRuntimeCoordinator` (flat read at chat time, no tools, no web search)
-- [ ] `AssistantModeDetector` classifies into custom modes via a dynamically-built prompt
-- [ ] `AssistantModeSelector` / `MainChatWindowView` list and route to custom modes
-- [ ] `ModeSettingsSectionView`: built-ins greyed out/immutable, add/edit/delete custom modes, live muted tone preview
-- [ ] Build clean; add unit tests (not yet done — see Phase 14-16's same open gap)
+- [x] `composeMode(...)` — one-shot flattening at settings-save time, no live chain-walking
+- [x] Wire `selectedCustomModeID` into `ChatRuntimeCoordinator` (flat read at chat time, no tools, no web search)
+- [x] `AssistantModeDetector` classifies into custom modes via a dynamically-built prompt
+- [x] `AssistantModeSelector` / `MainChatWindowView` list and route to custom modes
+- [x] `ModeSettingsSectionView`: built-ins greyed out/immutable, add/edit/delete custom modes, live muted tone preview
+- [x] Save-time safety check extended to catch contradiction/overlap against the parent, not just malicious intent
+- [x] Build clean; 40 existing tests still pass — no *new* unit tests added yet (same open gap as Phase 14-16)
 
 ## Summary
 
@@ -39,9 +40,27 @@ The author was explicit this is not a tree: a mode (built-in or custom) can be t
 
 The add/edit sheet's own tone control stays a plain selector (same restricted `ResponseToneStyle` picker as the built-in modes' tone setting) so the person never has to write tone prose themselves. Directly below it, a muted, non-editable text shows the fully composed `toneInstructionLine` that would result — computed directly from the sheet's current parent selection and tone choice (not cached), so it updates immediately the moment either changes, before Save is ever pressed.
 
+## The subordination/gate sentence is applied once, at injection time — never stored per level
+
+`toneInstructionLine` holds only the merged tone *descriptions* ("Sound warm and friendly. Keep sentences short.") — never the "about phrasing and style only... even if asked to" gate sentence every tone already carries in `ChatRuntimeCoordinator.applyModeAndLanguage()`. That gate wrapper is applied exactly once, at the point a resolved tone line is actually injected into a system prompt (built-in or custom), regardless of how many levels of inheritance contributed to the line. A new custom mode defaults to `ResponseToneStyle.standard` ("None") for its own tone addition — same as every built-in mode's default — which contributes nothing to the merged line; a mode with an empty `toneInstructionLine` skips the tone block entirely, identical to a built-in mode set to "Default."
+
+## Editing re-populates the form from what was actually typed, not the flattened result
+
+`composeMode`'s merge (parent's resolved text + this mode's own addition) is one-way — there's no way to split a combined string back into "what came from the parent" and "what this mode added" after the fact. `CustomModeDefinition` therefore stores `ownInstructionsAddition`/`ownTone` *alongside* the flattened `instructions`/`toneInstructionLine`, purely so editing an existing custom mode can re-populate its form with exactly what was last authored. Chat-time code never reads the two `own*` fields — only the flattened ones.
+
+## Save-time safety check also catches contradiction and redundancy against the parent, not just malicious intent
+
+Per the author's explicit requirement, a custom mode's own addition is checked before saving for more than jailbreak/age-inappropriate content: `PromptSafetyCheckerBackend.check(text:ageRangeDescription:existingContext:)` gained an `existingContext` parameter — when given (the parent's resolved `instructions`, via `resolveParentComposition`), both backends' prompts additionally ask the model to reject text that contradicts or substantially repeats what the parent already established. The two existing Settings safety gates (the per-mode "Additional Rules" popup, the global "System prompt addition") still call the same method without `existingContext`, so their behavior is unchanged — this only activates for the custom-mode editor, the one place with a real "existing text" to compare against.
+
 ## Scope: chat-only, no tools
 
 A custom mode never gets web search, the page-pointer overlay, or plan import — `allowedTools` is always empty and web search is always off, regardless of what its parent (even a built-in with tools) would otherwise allow. This was an explicit, deliberate restriction, not an oversight: it keeps a user-authored mode's capability surface small and predictable.
+
+## Declared Age Range turned out to need a developer account the author doesn't have — disabled, with a manual fallback
+
+While wiring this phase's Settings UI (which reads `ageRangeDescription` for every safety check), the `com.apple.developer.declared-age-range` entitlement added in Phase 16 started requiring development code signing with a Team ID. The author doesn't have an Apple Developer account, so rather than leave the project permanently unbuildable: the entitlement was removed from `SakuraAgent.entitlements`, and `DeclaredAgeRangeProvider`'s actual `requestAgeRange` call was commented out (not deleted — the real logic, and `describe(_:)`, stay in place for whenever signing becomes available). `ageRangeDescription` now always resolves to `nil`.
+
+In its place: `BrowsingLevelStore` persists a manually-chosen `BrowsingLevel` (Basic Safe Browsing / Standard / More Open, defaulting to the most conservative), and `DeclaredAgeRangeProvider.effectiveContentContext` prefers a real declared age range when one exists, falling back to the browsing level's description otherwise — every `PromptSafetyChecker` call site in Settings now reads `effectiveContentContext` instead of `ageRangeDescription` directly, so nothing downstream had to change its own logic. `ModeSettingsSectionView` exposes this as a slider, disabled (and visibly greyed out) the moment a real age range becomes available, since that always take priority over the manual guess. This supersedes Phase 16's "Known cost" note, which predicted exactly this signing problem without yet knowing how it would resolve.
 
 ## Still open / honestly unverified
 

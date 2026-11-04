@@ -2,7 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>com.apple.developer.declared-age-range</key>
-	<true/>
+	<!-- com.apple.developer.declared-age-range removed: it requires development
+	     code signing with a Team ID, which this project doesn't have. See
+	     DeclaredAgeRangeProvider.swift — the age-range request is disabled to
+	     match, and PromptSafetyChecker already judges conservatively when no
+	     age range is available. -->
 </dict>
 </plist>

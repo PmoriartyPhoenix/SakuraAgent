@@ -20,8 +20,15 @@ nonisolated struct PromptSafetyVerdict: Equatable, Sendable {
 /// Ollama fallback. `nil` means this backend couldn't produce a verdict
 /// at all (unavailable, declined, unreachable, unparseable reply) — never
 /// used to mean "safe."
+///
+/// `existingContext`, when given, is text `text` will sit alongside or on
+/// top of (e.g. a custom mode's own instructions addition, checked
+/// against its parent's already-resolved instructions) — the backend
+/// should also judge whether `text` contradicts or substantially
+/// overlaps/repeats `existingContext`, not just whether `text` is
+/// malicious or age-inappropriate on its own.
 nonisolated protocol PromptSafetyCheckerBackend: Sendable {
-    func check(text: String, ageRangeDescription: String?) async -> PromptSafetyVerdict?
+    func check(text: String, ageRangeDescription: String?, existingContext: String?) async -> PromptSafetyVerdict?
 }
 
 /// Tries on-device Apple Intelligence first (no network call at all,
@@ -48,10 +55,17 @@ nonisolated struct PromptSafetyChecker: Sendable {
     /// block the action or just skip silently, since that tradeoff
     /// differs between a hard gate (Settings saves) and a best-effort
     /// advisory (the chat typing banner).
-    func check(text: String, ageRangeDescription: String?) async -> PromptSafetyVerdict? {
-        if let verdict = await primaryBackend.check(text: text, ageRangeDescription: ageRangeDescription) {
+    ///
+    /// `existingContext` — see `PromptSafetyCheckerBackend`'s doc comment
+    /// — lets a custom mode's own instructions addition be checked for
+    /// contradiction/overlap against its parent's resolved instructions,
+    /// not just for malicious intent in isolation. Omit it for plain
+    /// single-text checks (a chat message, the global system-prompt
+    /// addition) that have nothing to compare against.
+    func check(text: String, ageRangeDescription: String?, existingContext: String? = nil) async -> PromptSafetyVerdict? {
+        if let verdict = await primaryBackend.check(text: text, ageRangeDescription: ageRangeDescription, existingContext: existingContext) {
             return verdict
         }
-        return await fallbackBackend.check(text: text, ageRangeDescription: ageRangeDescription)
+        return await fallbackBackend.check(text: text, ageRangeDescription: ageRangeDescription, existingContext: existingContext)
     }
 }

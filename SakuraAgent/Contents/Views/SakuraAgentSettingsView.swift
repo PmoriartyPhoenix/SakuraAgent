@@ -6,6 +6,7 @@ import SwiftUI
 /// stacked on top of each other instead of side by side), so this picks a
 /// section explicitly and shows only that section's content.
 private enum SettingsSection: CaseIterable, Identifiable {
+    case modes
     case webSearch
     case japaneseOutput
     case ensemble
@@ -19,6 +20,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .modes: return String(localized: "Modes")
         case .webSearch: return String(localized: "Web Search")
         case .japaneseOutput: return String(localized: "Japanese Output")
         case .ensemble: return String(localized: "Ensemble")
@@ -37,6 +39,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
     /// content, and doubles as each segment's accessibility label.
     var icon: String {
         switch self {
+        case .modes: return "square.stack.3d.up"
         case .webSearch: return "magnifyingglass"
         case .japaneseOutput: return "character.book.closed"
         case .ensemble: return "checkmark.seal"
@@ -61,12 +64,18 @@ struct SakuraAgentSettingsView: View {
     let updateCheckCoordinator: UpdateCheckCoordinator
     let kanjiGradeLevelStore: KanjiGradeLevelStore
     let systemPromptPreview: String
+    /// Threaded down to the Modes section (its own safety checks, and
+    /// the browsing-level fallback slider) and used directly below for
+    /// this view's own global "System prompt addition" gate, so every
+    /// safety check in Settings reads the same content context.
+    let declaredAgeRangeProvider: DeclaredAgeRangeProvider
     var onSettingsChanged: () -> Void = {}
 
     @State private var isWebsiteHelperSearchEnabled: Bool
     @State private var isGeneralHelperSearchEnabled: Bool
     @State private var isHomeworkHelperSearchEnabled: Bool
     @State private var searxngBaseURLText: String
+    @State private var safeBrowsingAPIKeyText: String
     @State private var kanjiGradeLevel: KanjiGradeLevel
     @State private var ollamaBaseURLText: String
     @State private var kanjiSourceURLText: String
@@ -77,7 +86,9 @@ struct SakuraAgentSettingsView: View {
     @State private var temperature: Double
     @State private var customSystemPromptAddition: String
     @State private var isReadAloudEnabled: Bool
-    @State private var selectedSection: SettingsSection = .webSearch
+    @State private var selectedSection: SettingsSection = .modes
+    @State private var isCheckingCustomAddition = false
+    @State private var customAdditionRejectionReason: String?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -86,23 +97,28 @@ struct SakuraAgentSettingsView: View {
     private let ensembleSettings = EnsembleSettingsStore()
     private let chatGenerationSettings = ChatGenerationSettingsStore()
     private let readAloudSettings = ReadAloudSettingsStore()
+    private let safeBrowsingAPIKeyStore = SafeBrowsingAPIKeyStore()
+    private let safetyChecker = PromptSafetyChecker()
 
     init(
         webSearchSettings: WebSearchSettingsStore,
         updateCheckCoordinator: UpdateCheckCoordinator,
         kanjiGradeLevelStore: KanjiGradeLevelStore,
         systemPromptPreview: String = "",
+        declaredAgeRangeProvider: DeclaredAgeRangeProvider,
         onSettingsChanged: @escaping () -> Void = {}
     ) {
         self.webSearchSettings = webSearchSettings
         self.updateCheckCoordinator = updateCheckCoordinator
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
         self.systemPromptPreview = systemPromptPreview
+        self.declaredAgeRangeProvider = declaredAgeRangeProvider
         self.onSettingsChanged = onSettingsChanged
         _isWebsiteHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .websiteHelper))
         _isGeneralHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .generalHelper))
         _isHomeworkHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .homeworkHelper))
         _searxngBaseURLText = State(initialValue: webSearchSettings.searxngBaseURL.absoluteString)
+        _safeBrowsingAPIKeyText = State(initialValue: SafeBrowsingAPIKeyStore().apiKey ?? "")
         _kanjiGradeLevel = State(initialValue: kanjiGradeLevelStore.gradeLevel)
         _ollamaBaseURLText = State(initialValue: OllamaServerSettingsStore().baseURL.absoluteString)
         _kanjiSourceURLText = State(initialValue: KyoikuKanjiSourceSettingsStore().primaryURL.absoluteString)
@@ -193,10 +209,6 @@ struct SakuraAgentSettingsView: View {
             chatGenerationSettings.setTemperature(newValue)
             onSettingsChanged()
         }
-        .onChange(of: customSystemPromptAddition) { _, newValue in
-            chatGenerationSettings.setCustomSystemPromptAddition(newValue)
-            onSettingsChanged()
-        }
         .onChange(of: isReadAloudEnabled) { _, newValue in
             readAloudSettings.setIsEnabled(newValue)
             onSettingsChanged()
@@ -206,6 +218,7 @@ struct SakuraAgentSettingsView: View {
     @ViewBuilder
     private var sectionContent: some View {
         switch selectedSection {
+        case .modes: ModeSettingsSectionView(declaredAgeRangeProvider: declaredAgeRangeProvider)
         case .webSearch: webSearchForm
         case .japaneseOutput: japaneseOutputForm
         case .ensemble: ensembleForm
@@ -242,6 +255,17 @@ struct SakuraAgentSettingsView: View {
                 TextField(String(localized: "SearXNG address"), text: $searxngBaseURLText)
                     .labelsHidden()
                     .onSubmit(saveSearxngBaseURL)
+                    .textFieldStyle(.roundedBorder)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Google Safe Browsing API key"))
+                Text(String(localized: "When set, every page this app opens on its own — a link the assistant navigates to, or an \"Open this page\" result — is checked against Google Safe Browsing first. Stored in the Keychain, not with your other settings. Leave blank to skip this check."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                SecureField(String(localized: "API key"), text: $safeBrowsingAPIKeyText)
+                    .labelsHidden()
+                    .onSubmit(saveSafeBrowsingAPIKey)
                     .textFieldStyle(.roundedBorder)
             }
         }
@@ -324,7 +348,7 @@ struct SakuraAgentSettingsView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(localized: "System prompt addition"))
-                Text(String(localized: "Added after each mode's own system prompt — mode guardrails (like Homework Helper never stating the final answer) still apply no matter what's typed here."))
+                Text(String(localized: "Added after each mode's own system prompt — mode guardrails (like Homework Helper never stating the final answer) still apply no matter what's typed here. Checked for safety before it's saved."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $customSystemPromptAddition)
@@ -340,6 +364,18 @@ struct SakuraAgentSettingsView: View {
                         }
                     }
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(.separator))
+                HStack {
+                    if isCheckingCustomAddition {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(String(localized: "Save")) { Task { await saveCustomSystemPromptAddition() } }
+                    }
+                    if let customAdditionRejectionReason {
+                        Text(customAdditionRejectionReason)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
             }
         }
         .padding(.horizontal, Self.sectionMargin)
@@ -390,6 +426,10 @@ struct SakuraAgentSettingsView: View {
         }
     }
 
+    private func saveSafeBrowsingAPIKey() {
+        safeBrowsingAPIKeyStore.setAPIKey(safeBrowsingAPIKeyText)
+    }
+
     private func saveSearxngBaseURL() {
         guard let url = URL(string: searxngBaseURLText) else { return }
         webSearchSettings.setSearxngBaseURL(url)
@@ -414,5 +454,35 @@ struct SakuraAgentSettingsView: View {
         kanjiSourceSettings.setPrimaryURL(url)
         KyoikuKanjiCache().clear()
         onSettingsChanged()
+    }
+
+    /// A hard gate, same as the Modes section's "Additional Rules" popup:
+    /// this text is injected into every mode's system prompt, so it's
+    /// only ever persisted after `PromptSafetyChecker` confirms it isn't
+    /// a jailbreak/manipulation attempt and is appropriate for the
+    /// configured age range. Empty text always clears without a check.
+    private func saveCustomSystemPromptAddition() async {
+        let trimmed = customSystemPromptAddition.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            chatGenerationSettings.setCustomSystemPromptAddition("")
+            customAdditionRejectionReason = nil
+            onSettingsChanged()
+            return
+        }
+        isCheckingCustomAddition = true
+        customAdditionRejectionReason = nil
+        let verdict = await safetyChecker.check(text: trimmed, ageRangeDescription: declaredAgeRangeProvider.effectiveContentContext)
+        isCheckingCustomAddition = false
+        switch verdict {
+        case .some(let verdict) where verdict.isSafe:
+            chatGenerationSettings.setCustomSystemPromptAddition(trimmed)
+            onSettingsChanged()
+        case .some(let verdict):
+            customAdditionRejectionReason = verdict.reason.isEmpty
+                ? String(localized: "This couldn't be saved — it didn't pass the safety check.")
+                : verdict.reason
+        case .none:
+            customAdditionRejectionReason = String(localized: "Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
+        }
     }
 }

@@ -29,6 +29,7 @@ private enum StartupStepID {
     static let checkSympyAvailability = "checkSympyAvailability"
     static let checkForOllamaUpdates = "checkForOllamaUpdates"
     static let installSympy = "installSympy"
+    static let maintainUserPreferenceMemory = "maintainUserPreferenceMemory"
     static func pullModel(_ name: String) -> String { "pullModel.\(name)" }
 }
 
@@ -80,6 +81,7 @@ final class StartupCoordinator {
     private let sympyAvailabilityChecker: SympyAvailabilityChecker
     private let pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner
     private let updateChecker: UpdateChecker
+    private let userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer
     private let isHomebrewInstalled: @Sendable () -> Bool
     private let isOllamaInstalled: @Sendable () -> Bool
     private let hasSufficientDiskSpace: @Sendable () -> Bool
@@ -110,6 +112,7 @@ final class StartupCoordinator {
         sympyAvailabilityChecker: SympyAvailabilityChecker = SympyAvailabilityChecker(),
         pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner = PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner()),
         updateChecker: UpdateChecker? = nil,
+        userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer = UserPreferenceMemoryMaintainer(store: UserPreferenceMemoryStore()),
         isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
         isOllamaInstalled: @escaping @Sendable () -> Bool = { AllowlistedCommandRunner.defaultLocateExecutable("ollama") != nil },
         hasSufficientDiskSpace: @escaping @Sendable () -> Bool = { DiskSpaceChecker.hasSufficientSpaceForModelPull() },
@@ -126,6 +129,7 @@ final class StartupCoordinator {
         self.sympyAvailabilityChecker = sympyAvailabilityChecker
         self.pythonEnvironmentCommandRunner = pythonEnvironmentCommandRunner
         self.updateChecker = updateChecker ?? UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: isHomebrewInstalled)
+        self.userPreferenceMemoryMaintainer = userPreferenceMemoryMaintainer
         self.isHomebrewInstalled = isHomebrewInstalled
         self.isOllamaInstalled = isOllamaInstalled
         self.hasSufficientDiskSpace = hasSufficientDiskSpace
@@ -300,6 +304,21 @@ final class StartupCoordinator {
         } catch {
             checklist.fail(StartupStepID.checkForOllamaUpdates, message: "\(error)")
         }
+    }
+
+    /// Reviews everything learned about the user so far and asks a model
+    /// to merge near-duplicates, resolve contradictions, and drop
+    /// anything no longer useful — `UserPreferenceMemoryMaintainer`
+    /// itself throttles this to once a day and skips it below a minimum
+    /// entry count, so most launches resolve this step instantly. Same
+    /// "not required to pass startup" shape as
+    /// `fetchKanjiGradeDataIfNeeded()`: never touches `phase`, and never
+    /// throws.
+    func maintainUserPreferenceMemoryIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.maintainUserPreferenceMemory, title: String(localized: "Review learned preferences"))
+        checklist.start(StartupStepID.maintainUserPreferenceMemory)
+        await userPreferenceMemoryMaintainer.maintainIfNeeded()
+        checklist.succeed(StartupStepID.maintainUserPreferenceMemory)
     }
 
     /// Resets the checklist and console, then runs the read-only checks again.

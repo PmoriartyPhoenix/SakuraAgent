@@ -67,5 +67,13 @@ struct SakuraAgentApp: App {
             DictionaryLookupWindowView()
         }
         .defaultSize(width: 440, height: 400)
+
+        // Also self-contained (its own `UserPreferenceMemoryStore()`),
+        // same reasoning as "dictionary-lookup" above — nothing here needs
+        // to be shared with the live chat window's state.
+        Window(String(localized: "Learned Preferences"), id: "user-preference-memory") {
+            UserPreferenceMemoryWindowView()
+        }
+        .defaultSize(width: 480, height: 440)
     }
 }

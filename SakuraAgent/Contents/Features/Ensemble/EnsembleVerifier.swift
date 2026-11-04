@@ -61,6 +61,7 @@ nonisolated struct EnsembleVerifier {
         mode: AssistantMode,
         language: SupportedLanguage,
         answeringModelName: String?,
+        userPreferencesContext: String?,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportThinking()
@@ -68,16 +69,19 @@ nonisolated struct EnsembleVerifier {
 
         if let mathExtraction = await mathExtractor.extract(problemText: userMessage, language: language),
            mathExtraction.isMath, mathExtraction.kind != .notMath {
+            // Math correctness never depends on who the user is, so the
+            // deterministic ground-truth check skips this context
+            // entirely — only the two model-opinion paths below need it.
             await verifyMath(mathExtraction, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, statusReporter: statusReporter)
             return
         }
 
         if mode == .homeworkHelper {
-            await verifyWithWebSearch(userMessage: userMessage, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, statusReporter: statusReporter)
+            await verifyWithWebSearch(userMessage: userMessage, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, userPreferencesContext: userPreferencesContext, statusReporter: statusReporter)
             return
         }
 
-        await verifyGenerally(userMessage: userMessage, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, statusReporter: statusReporter)
+        await verifyGenerally(userMessage: userMessage, assistantReply: assistantReply, language: language, checkerModelName: checkerModelName, userPreferencesContext: userPreferencesContext, statusReporter: statusReporter)
     }
 
     /// Sends the same question to `LocalModelRouter` every normal answer
@@ -146,6 +150,7 @@ nonisolated struct EnsembleVerifier {
         assistantReply: String,
         language: SupportedLanguage,
         checkerModelName: String,
+        userPreferencesContext: String?,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportSearchingWeb(query: userMessage)
@@ -162,7 +167,7 @@ nonisolated struct EnsembleVerifier {
         let evidence = results.map { "\($0.title): \($0.snippet)" }.joined(separator: "\n")
 
         statusReporter.reportVerifyingWithSecondModel()
-        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: evidence, language: language, modelName: checkerModelName) else {
+        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: evidence, language: language, modelName: checkerModelName, userPreferencesContext: userPreferencesContext) else {
             statusReporter.reset()
             return
         }
@@ -179,10 +184,11 @@ nonisolated struct EnsembleVerifier {
         assistantReply: String,
         language: SupportedLanguage,
         checkerModelName: String,
+        userPreferencesContext: String?,
         statusReporter: EnsembleStatusReporter
     ) async {
         statusReporter.reportVerifyingWithSecondModel()
-        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: nil, language: language, modelName: checkerModelName) else {
+        guard let review = await replyReviewer.review(question: userMessage, reply: assistantReply, evidence: nil, language: language, modelName: checkerModelName, userPreferencesContext: userPreferencesContext) else {
             statusReporter.reset()
             return
         }

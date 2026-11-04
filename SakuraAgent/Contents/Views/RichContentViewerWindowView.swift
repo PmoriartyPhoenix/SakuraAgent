@@ -35,6 +35,8 @@ private struct ImageResultsGridView: View {
     let query: String
     let results: [ImageSearchResult]
 
+    @State private var safeBrowsingWarning: String?
+
     private let opener = AllowedWebPageOpener(allowedHostSuffixes: nil)
     private let columns = [GridItem(.adaptive(minimum: 160), spacing: 16)]
 
@@ -65,7 +67,7 @@ private struct ImageResultsGridView: View {
                             .lineLimit(2)
 
                         Button(result.pageURL.host ?? result.pageURL.absoluteString) {
-                            opener.open(result.pageURL)
+                            Task { await open(result.pageURL) }
                         }
                         .buttonStyle(.link)
                         .font(.caption2)
@@ -75,5 +77,23 @@ private struct ImageResultsGridView: View {
             .padding()
         }
         .navigationTitle(String(localized: "Images: \(query)"))
+        .alert(
+            String(localized: "This page was blocked"),
+            isPresented: Binding(get: { safeBrowsingWarning != nil }, set: { if !$0 { safeBrowsingWarning = nil } })
+        ) {
+            Button(String(localized: "OK"), role: .cancel) {}
+        } message: {
+            Text(safeBrowsingWarning ?? "")
+        }
+    }
+
+    private func open(_ url: URL) async {
+        switch await opener.openIfSafe(url) {
+        case .opened, .blockedByAllowlist:
+            break
+        case .blockedBySafeBrowsing(let threatTypes):
+            let threatList = threatTypes.joined(separator: ", ")
+            safeBrowsingWarning = String(localized: "Google Safe Browsing flagged this page (\(threatList)), so it wasn't opened.")
+        }
     }
 }

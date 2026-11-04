@@ -21,7 +21,7 @@ nonisolated enum AssistantToolIdentifier: String, Equatable, Sendable {
 /// prompt, default model, and allowed tools (plan: "AssistantMode model").
 /// Extensible: add a case here, plus a branch in each computed property
 /// below, when a new mode is needed.
-nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, Sendable {
+nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, Sendable, Codable {
     case websiteHelper
     case homeworkHelper
     case generalHelper
@@ -33,6 +33,21 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         case .websiteHelper: return String(localized: "Website Helper")
         case .homeworkHelper: return String(localized: "Homework Helper")
         case .generalHelper: return String(localized: "General Helper")
+        }
+    }
+
+    /// A short, user-facing summary of what this mode is for — shown in
+    /// the Settings "Modes" section, next to the mode's own tone setting
+    /// and "Additional Rules" so each mode's purpose is legible without
+    /// having to read its full system prompt.
+    var description: String {
+        switch self {
+        case .websiteHelper:
+            return String(localized: "Step-by-step guidance for building or editing a website with the Wix website builder.")
+        case .homeworkHelper:
+            return String(localized: "Guides toward an answer for homework and schoolwork questions, without just giving the answer away.")
+        case .generalHelper:
+            return String(localized: "Everyday computer tasks and general questions, with web search when needed.")
         }
     }
 
