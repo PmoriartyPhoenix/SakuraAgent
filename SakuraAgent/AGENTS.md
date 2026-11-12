@@ -54,11 +54,11 @@ SakuraAgent/
 
 # Adding a new LLM / model
 
-This app talks to **Ollama only**, deliberately — `ChatRuntimeCoordinator` calls `ManifoldKit.quickStart(backends: [OllamaBackends.self], includeDefaultBackends: false, ...)`, and `Docs/Decisions/Phase8-Main-UI-Integration.md` explains why, even though ManifoldKit itself also ships OpenAI/Claude/LM Studio backends. "Adding an LLM" means different things depending on what's actually being added — don't conflate them.
+This app talks to **Ollama first**, deliberately — `ChatRuntimeCoordinator` calls `ManifoldKit.quickStart(backends: [OllamaBackends.self], includeDefaultBackends: false, ...)`, and `Docs/Decisions/Phase8-Main-UI-Integration.md` explains why, even though ManifoldKit itself also ships OpenAI/Claude/LM Studio backends. "Adding an LLM" means different things depending on what's actually being added — don't conflate them.
 
 **Adding a new Ollama model (the normal case):**
 1. add it to `Resources/RequiredModelManifest.json` (`required: true` only if the app can't function without it — this drives the startup install/pull flow).
-2. add it to `Resources/ModelCapabilityCatalog.json` with its `strengths` (from the fixed `ModelStrength` set: `general`, `reasoning`, `code`, `japanese`, `smallFast`) and `isRouterCandidate` — this is what `LocalModelRouter` shows the router model and what mode defaults match against.
+2. add it to `Resources/ModelCapabilityCatalog.json` with its `strengths` (from the fixed `ModelStrength` set: `general`, `reasoning`, `code`, `japanese`, `smallFast`, `vision`) and `isRouterCandidate` — this is what `LocalModelRouter` shows the router model and what mode defaults match against.
 3. if it should be a mode's default, update that mode's `defaultModelName` in `Contents/Models/AssistantMode.swift`.
 4. if a feature needs its own fixed model rather than a router-selected one (e.g. `HomeworkAnswerChecker`'s checker model, `EnsembleVerifier`'s reviewer), wire the name through that feature's existing config/init — don't add a new global.
 5. update/add tests — `ModelCapabilityCatalogTests`, `AssistantModeTests`, and the router accuracy evaluation in `Docs/Decisions/Phase9-Router-Evaluation-And-Performance.md` are the existing precedent for what counts as covered.
@@ -68,5 +68,4 @@ This app talks to **Ollama only**, deliberately — `ChatRuntimeCoordinator` cal
 2. implement the real version as `Ollama<Feature>InferenceClient`, **in its own file**, calling through the shared `OllamaOneShotChatClient` (`Contents/Utilities/OllamaOneShotChatClient.swift`) or `OllamaHTTPTransport` directly for streaming.
 3. never put the real network client in the same file as the feature's tested logic — bundling them drags that file's coverage below the 90% gate. This project already made and fixed that mistake twice (Phase 5, Phase 9); don't reintroduce it.
 
-**Adding a different backend/provider (OpenAI, Claude, LM Studio, any cloud API):** this is not the same as adding a model. It means changing `quickStart`'s `backends:`/`includeDefaultBackends:` arguments, which directly reverses the explicit "Ollama-only, no cloud backends" decision in `Docs/Decisions/Phase8-Main-UI-Integration.md`. Never do this as a side effect of an unrelated task — it needs its own planning-doc entry (see planning standards above) explaining why, and explicit sign-off, before any code changes.
-
+Cloud members are discuraged (visual and dismiss buttons), but can be put into a pannel along with the local llms. it must have warnings and visual indicators for their use, but allowing the connectors to be set.  the user must be able to be warned of what they are sending and have visual indicators that cloud providers are in the mix. 
