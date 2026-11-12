@@ -8,6 +8,10 @@ nonisolated enum AllowlistedCommand: Equatable, Sendable {
     case upgradeOllama
     case startOllamaService
     case pullModel(name: String)
+    /// A model the user typed in by hand (the "Other" field in the missing-
+    /// model prompt). Not limited to the manifest, but the name must be a
+    /// plain Ollama model reference — see `isValidUserChosenModelName`.
+    case pullUserChosenModel(name: String)
     /// Refreshes Homebrew's own formula/tap metadata (`brew update`). This is
     /// what makes Homebrew itself, and its record of Ollama's dependency
     /// versions, current — it must run before `checkOllamaOutdated` can give
@@ -21,7 +25,7 @@ nonisolated enum AllowlistedCommand: Equatable, Sendable {
         switch self {
         case .installOllama, .upgradeOllama, .startOllamaService, .refreshHomebrewMetadata, .checkOllamaOutdated:
             return "brew"
-        case .pullModel:
+        case .pullModel, .pullUserChosenModel:
             return "ollama"
         }
     }
@@ -34,7 +38,7 @@ nonisolated enum AllowlistedCommand: Equatable, Sendable {
             return ["upgrade", "ollama"]
         case .startOllamaService:
             return ["services", "start", "ollama"]
-        case .pullModel(let name):
+        case .pullModel(let name), .pullUserChosenModel(let name):
             return ["pull", name]
         case .refreshHomebrewMetadata:
             return ["update"]
@@ -49,7 +53,7 @@ nonisolated enum AllowlistedCommand: Equatable, Sendable {
         case .installOllama: return "Install Ollama"
         case .upgradeOllama: return "Upgrade Ollama"
         case .startOllamaService: return "Start Ollama service"
-        case .pullModel(let name): return "Pull \(name)"
+        case .pullModel(let name), .pullUserChosenModel(let name): return "Pull \(name)"
         case .refreshHomebrewMetadata: return "Refresh Homebrew"
         case .checkOllamaOutdated: return "Check Ollama for updates"
         }
@@ -61,6 +65,8 @@ nonisolated enum AllowlistedCommandError: Error, Equatable {
     /// optional lists — rejected before any process is launched.
     case modelNotInManifest(String)
     case executableNotFound(String)
+    /// A hand-typed model name that isn't a plain Ollama model reference.
+    case invalidModelName(String)
 }
 
 /// Runs only the fixed `AllowlistedCommand` cases, resolving `brew`/`ollama`
@@ -90,11 +96,24 @@ nonisolated struct AllowlistedCommandRunner {
             }
         }
 
+        if case .pullUserChosenModel(let name) = command, !Self.isValidUserChosenModelName(name) {
+            throw AllowlistedCommandError.invalidModelName(name)
+        }
+
         guard let executableURL = locateExecutable(command.executableName) else {
             throw AllowlistedCommandError.executableNotFound(command.executableName)
         }
 
         return processRunner.run(executableURL: executableURL, arguments: command.arguments)
+    }
+
+    /// Letters, digits and `. _ - / :` only, starting with a letter or digit
+    /// (so it can never read as a command-line option), at most 128
+    /// characters. The name goes to `ollama pull` as one argv entry, never
+    /// through a shell.
+    static func isValidUserChosenModelName(_ name: String) -> Bool {
+        guard (1...128).contains(name.count), let first = name.first, first.isLetter || first.isNumber else { return false }
+        return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-/:".contains($0)) }
     }
 
     /// Checks the two standard Homebrew install locations (Apple Silicon and Intel).

@@ -31,6 +31,7 @@ private enum StartupStepID {
     static let installSympy = "installSympy"
     static let checkSearxngInstalled = "checkSearxngInstalled"
     static let startSearxng = "startSearxng"
+    static let checkModelCoverage = "checkModelCoverage"
     static let maintainUserPreferenceMemory = "maintainUserPreferenceMemory"
     static func pullModel(_ name: String) -> String { "pullModel.\(name)" }
 }
@@ -82,8 +83,25 @@ final class StartupCoordinator {
     /// row actually exists and was checked, not just that it hasn't failed
     /// yet because it hasn't run.
     private(set) var hasCheckedSearxngInstallation = false
+    /// Categories (code / vision / general / thinking) with no installed
+    /// model — set by `evaluateModelCoverage`, shown as a failed
+    /// "Check model coverage" row whose Retry downloads the recommendations.
+    private(set) var missingModelCategories: [ModelCategory] = []
+    /// Manifest models that would fill the missing categories, shown in the
+    /// install prompt and pulled by `installRecommendedCoverageModels()`.
+    private(set) var recommendedCoverageModelNames: [String] = []
+    private(set) var isInstallingCoverageModels = false
+    private var hasDeclinedCoveragePrompt = false
+
+    /// `true` while the "missing model" prompt should be on screen: a
+    /// category is uncovered, startup has otherwise finished, and the user
+    /// hasn't said "not now".
+    var isCoveragePromptVisible: Bool {
+        phase == .ready && !missingModelCategories.isEmpty && !hasDeclinedCoveragePrompt
+    }
 
     private let searxngService: SearxngServiceController
+    private var modelCatalog: ModelCapabilityCatalog
     private let healthChecker: OllamaServiceHealthChecker
     private let homebrewLauncher: HomebrewServiceLauncher
     private let commandRunner: AllowlistedCommandRunner
@@ -120,6 +138,7 @@ final class StartupCoordinator {
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
         searxngService: SearxngServiceController,
+        modelCatalog: ModelCapabilityCatalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: []),
         kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(),
         dictionaryUpdateCoordinator: DictionaryUpdateCoordinator = DictionaryUpdateCoordinator(),
         sympyAvailabilityChecker: SympyAvailabilityChecker = SympyAvailabilityChecker(),
@@ -138,6 +157,7 @@ final class StartupCoordinator {
         self.commandRunner = commandRunner
         self.manifest = manifest
         self.searxngService = searxngService
+        self.modelCatalog = modelCatalog
         self.kyoikuKanjiFetcher = kyoikuKanjiFetcher
         self.dictionaryUpdateCoordinator = dictionaryUpdateCoordinator
         self.sympyAvailabilityChecker = sympyAvailabilityChecker
@@ -413,6 +433,8 @@ final class StartupCoordinator {
             runningTask = Task { [weak self] in await self?.fetchKanjiGradeDataIfNeeded() }
         case StartupStepID.checkForOllamaUpdates:
             runningTask = Task { [weak self] in await self?.checkForOllamaUpdatesIfNeeded() }
+        case StartupStepID.checkModelCoverage:
+            runningTask = Task { [weak self] in await self?.pullRecommendedCoverageModels() }
         case StartupStepID.checkSearxngInstalled:
             runningTask = Task { [weak self] in await self?.performInstallSearxng() }
         case StartupStepID.startSearxng:
@@ -503,6 +525,7 @@ final class StartupCoordinator {
         guard case .promptPullMissingModels(let missing) = phase else { return }
         phase = .pullingModels
         consoleLines = []
+        var installedAfterPull = installedModelNamesAtLastCheck
         for modelName in missing {
             guard hasSufficientDiskSpace() else {
                 let stepID = StartupStepID.pullModel(modelName)
@@ -521,6 +544,7 @@ final class StartupCoordinator {
                 }
                 try Task.checkCancellation()
                 checklist.succeed(stepID)
+                installedAfterPull.append(modelName)
             } catch is CancellationError {
                 checklist.cancel(stepID)
                 phase = .cancelled
@@ -532,6 +556,7 @@ final class StartupCoordinator {
             }
         }
         checklist.succeed(StartupStepID.checkRequiredModels)
+        evaluateModelCoverage(installedModelNames: installedAfterPull)
         phase = .ready
     }
 
@@ -575,7 +600,101 @@ final class StartupCoordinator {
         }
     }
 
+    /// The installed list from the most recent health check, kept so the
+    /// coverage check can include models pulled afterward.
+    private var installedModelNamesAtLastCheck: [String] = []
+
+    /// Raises the "Check model coverage" alert when no installed model fills
+    /// one of code / vision / general / thinking; clears it once covered.
+    private func evaluateModelCoverage(installedModelNames: [String]) {
+        missingModelCategories = ModelCoverage.missingCategories(installedModelNames: installedModelNames, catalog: modelCatalog)
+        recommendedCoverageModelNames = ModelCoverage.recommendedModelNames(
+            for: missingModelCategories,
+            installedModelNames: installedModelNames,
+            manifest: manifest,
+            catalog: modelCatalog
+        )
+        checklist.appendStep(id: StartupStepID.checkModelCoverage, title: String(localized: "Check model coverage"))
+        if missingModelCategories.isEmpty {
+            checklist.succeed(StartupStepID.checkModelCoverage)
+        } else {
+            let names = missingModelCategories.map(\.displayName).joined(separator: ", ")
+            checklist.fail(StartupStepID.checkModelCoverage, message: String(localized: "No \(names) model installed"))
+        }
+    }
+
+    private func pullRecommendedCoverageModels() async {
+        isInstallingCoverageModels = true
+        for modelName in recommendedCoverageModelNames {
+            await performPullOptionalModel(modelName)
+        }
+        // Re-read what Ollama actually has, so a pull that failed doesn't
+        // count as covered.
+        if case .reachable(let installedNames) = await healthChecker.checkHealth() {
+            installedModelNamesAtLastCheck = installedNames
+        }
+        evaluateModelCoverage(installedModelNames: installedModelNamesAtLastCheck)
+        isInstallingCoverageModels = false
+    }
+
+    /// The prompt's Install button: pulls every recommended model.
+    func installRecommendedCoverageModels() {
+        guard !isInstallingCoverageModels, !recommendedCoverageModelNames.isEmpty else { return }
+        runningTask = Task { [weak self] in await self?.pullRecommendedCoverageModels() }
+    }
+
+    /// The prompt's "Other" field: pulls a hand-typed model and records it as
+    /// filling `category`, so it counts toward coverage even though it isn't
+    /// in the bundled catalog. Invalid names are rejected before any process
+    /// starts; `lastCustomInstallError` explains why.
+    func installCustomCoverageModel(named rawName: String, filling category: ModelCategory) {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isInstallingCoverageModels else { return }
+        guard AllowlistedCommandRunner.isValidUserChosenModelName(name) else {
+            lastCustomInstallError = String(localized: "That doesn't look like an Ollama model name (for example llama3.2-vision:11b).")
+            return
+        }
+        lastCustomInstallError = nil
+        runningTask = Task { [weak self] in await self?.pullCustomCoverageModel(name, filling: category) }
+    }
+
+    private(set) var lastCustomInstallError: String?
+
+    private func pullCustomCoverageModel(_ name: String, filling category: ModelCategory) async {
+        isInstallingCoverageModels = true
+        consoleLines = []
+        do {
+            for await line in try commandRunner.run(.pullUserChosenModel(name: name)) {
+                try Task.checkCancellation()
+                consoleLines.append(line.text)
+            }
+        } catch {
+            lastCustomInstallError = String(localized: "Couldn't install \(name): \(String(describing: error))")
+            isInstallingCoverageModels = false
+            return
+        }
+        if case .reachable(let installedNames) = await healthChecker.checkHealth() {
+            installedModelNamesAtLastCheck = installedNames
+            if installedNames.contains(name) {
+                UserModelCategoryStore().assign(modelName: name, strength: category.strength)
+                modelCatalog = modelCatalog.merged(with: [name: [category.strength]])
+            } else {
+                lastCustomInstallError = String(localized: "\(name) didn't install — check the name and try again.")
+            }
+        }
+        evaluateModelCoverage(installedModelNames: installedModelNamesAtLastCheck)
+        isInstallingCoverageModels = false
+    }
+
+    /// The prompt's "Not now": hides the prompt for this launch; the failed
+    /// checklist row stays available to retry from.
+    func declineCoveragePrompt() {
+        hasDeclinedCoveragePrompt = true
+        checklist.cancel(StartupStepID.checkModelCoverage)
+    }
+
     private func checkRequiredModels(installedModelNames: [String]) async {
+        installedModelNamesAtLastCheck = installedModelNames
         checklist.start(StartupStepID.checkRequiredModels)
         await pace()
         // Computed regardless of branch: even when required models are
@@ -588,6 +707,7 @@ final class StartupCoordinator {
         let missing = manifest.missingRequiredModels(installedModelNames: installedModelNames)
         if missing.isEmpty {
             checklist.succeed(StartupStepID.checkRequiredModels)
+            evaluateModelCoverage(installedModelNames: installedModelNames)
             phase = .ready
         } else {
             checklist.fail(StartupStepID.checkRequiredModels, message: String(localized: "Missing: \(missing.joined(separator: ", "))"))

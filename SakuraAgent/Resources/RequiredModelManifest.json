@@ -1,9 +1,28 @@
 {
   "models": [
-    { "name": "qwen3:8b", "required": true },
-    { "name": "deepseek-r1:8b", "required": true },
-    { "name": "qwen3:4b", "required": false },
-    { "name": "qwen2.5-coder:7b", "required": false },
-    { "name": "deepseek-coder:6.7b", "required": false }
+    {
+      "name": "qwen3:8b",
+      "required": true
+    },
+    {
+      "name": "deepseek-r1:8b",
+      "required": true
+    },
+    {
+      "name": "qwen3:4b",
+      "required": false
+    },
+    {
+      "name": "qwen2.5-coder:7b",
+      "required": false
+    },
+    {
+      "name": "deepseek-coder:6.7b",
+      "required": false
+    },
+    {
+      "name": "qwen2.5vl:7b",
+      "required": false
+    }
   ]
 }

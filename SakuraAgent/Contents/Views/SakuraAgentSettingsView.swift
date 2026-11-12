@@ -95,6 +95,7 @@ struct SakuraAgentSettingsView: View {
     @State private var isCheckingModels = false
     @State private var isEnsembleEnabled: Bool
     @State private var isEnsembleThinkingVisible: Bool
+    @State private var ensemblePanelModelCount: Int
     @State private var temperature: Double
     @State private var customSystemPromptAddition: String
     @State private var isReadAloudEnabled: Bool
@@ -143,6 +144,7 @@ struct SakuraAgentSettingsView: View {
         _kanjiSourceURLText = State(initialValue: KyoikuKanjiSourceSettingsStore().primaryURL.absoluteString)
         _isEnsembleEnabled = State(initialValue: EnsembleSettingsStore().isEnabled)
         _isEnsembleThinkingVisible = State(initialValue: EnsembleSettingsStore().isThinkingVisible)
+        _ensemblePanelModelCount = State(initialValue: EnsembleSettingsStore().panelModelCount)
         _temperature = State(initialValue: ChatGenerationSettingsStore().temperature)
         _customSystemPromptAddition = State(initialValue: ChatGenerationSettingsStore().customSystemPromptAddition)
         _isReadAloudEnabled = State(initialValue: ReadAloudSettingsStore().isEnabled)
@@ -218,6 +220,10 @@ struct SakuraAgentSettingsView: View {
         }
         .onChange(of: isEnsembleEnabled) { _, newValue in
             ensembleSettings.setIsEnabled(newValue)
+            onSettingsChanged()
+        }
+        .onChange(of: ensemblePanelModelCount) { _, newValue in
+            ensembleSettings.setPanelModelCount(newValue)
             onSettingsChanged()
         }
         .onChange(of: isEnsembleThinkingVisible) { _, newValue in
@@ -380,6 +386,10 @@ struct SakuraAgentSettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
             Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
+            Stepper(value: $ensemblePanelModelCount, in: EnsembleSettingsStore.panelModelCountRange) {
+                Text(String(localized: "Models on the panel: \(ensemblePanelModelCount)"))
+            }
+            .help(String(localized: "How many other models answer each question before the final reply. More models is slower."))
             MathToolsRow()
         }
         .padding(.horizontal, Self.sectionMargin)

@@ -28,6 +28,27 @@ nonisolated enum EnsembleStatusPhase: Equatable, Sendable {
 @Observable
 final class EnsembleStatusReporter {
     private(set) var phase: EnsembleStatusPhase = .idle
+    /// `true` from `beginPanel()` until `endPanel()` — the span in which
+    /// the panel agents run before the main model answers.
+    private(set) var isPanelRunning = false
+    /// Agent contributions so far this panel run, shown live in the
+    /// thinking view.
+    private(set) var panelNotes: [EnsembleAgentNote] = []
+
+    func beginPanel() {
+        isPanelRunning = true
+        panelNotes = []
+        phase = .thinking
+    }
+
+    func append(note: EnsembleAgentNote) {
+        panelNotes.append(note)
+    }
+
+    func endPanel() {
+        isPanelRunning = false
+        phase = .idle
+    }
 
     func reportThinking() {
         phase = .thinking

@@ -34,6 +34,19 @@ final class ChatRuntimeCoordinator {
     private let webSearchCoordinator: WebSearchCoordinator
     private let searxngWebSearchRuntime: SearxngWebSearchRuntime
     private let replySpeaker = ChatReplySpeaker()
+    private let ensemblePanel = EnsemblePanel(
+        router: LocalModelRouter(catalog: (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: []), modelLister: OllamaInstalledModelLister())
+    )
+    /// The brief the main model reads for the turn being sent; empty
+    /// outside a panel turn.
+    private var pendingEnsembleBrief = ""
+    /// Agent notes for the panel turn in flight, shown until the reply's
+    /// message exists and they're filed under its ID.
+    private(set) var inFlightPanelNotes: [EnsembleAgentNote] = []
+    private var panelNotesByAssistantMessageID: [UUID: [EnsembleAgentNote]] = [:]
+    private(set) var isPanelTurnInFlight = false
+    /// Stays set after the send returns (post-answer tasks can run later) until the next send decides afresh.
+    private var lastTurnUsedPanel = false
 
     private(set) var selectedMode: AssistantMode
     /// Non-nil while a custom mode (see `CustomModeDefinition`) is active
@@ -153,6 +166,7 @@ final class ChatRuntimeCoordinator {
             AnswerVerificationPostGenerationTask(
                 ensembleSettings: ensembleSettings,
                 statusReporter: ensembleStatusReporter,
+                isPanelTurn: { @MainActor [weak self] in self?.lastTurnUsedPanel ?? false },
                 verifier: EnsembleVerifier(),
                 getMessages: { @MainActor in viewModelRef.messages },
                 getCurrentMode: { @MainActor [weak self] in self?.selectedMode ?? initialMode },
@@ -175,6 +189,7 @@ final class ChatRuntimeCoordinator {
             // the round capture that task builds the graph from.
             LookupAugmentationPostGenerationTask(
                 ensembleSettings: ensembleSettings,
+                isPanelTurn: { @MainActor [weak self] in self?.lastTurnUsedPanel ?? false },
                 intentDetector: LookupIntentDetector(),
                 getMessages: { @MainActor in viewModelRef.messages },
                 isWebSearchAllowed: { @MainActor [weak self] in self?.isWebSearchCurrentlyAllowed ?? false },
@@ -322,7 +337,11 @@ final class ChatRuntimeCoordinator {
            let kanjiInstruction = kanjiGradeLevelStore.gradeLevel.systemPromptInstruction() {
             prompt += "\n\n\(kanjiInstruction)"
         }
+        // Filled by `sendWithPanel()` for panel turns; an empty value
+        // makes the token vanish on every other turn.
+        prompt += "\n\n{{ensemble_brief}}"
         viewModel.systemPrompt = prompt
+        viewModel.systemPromptContext["ensemble_brief"] = pendingEnsembleBrief
         viewModel.temperature = Float(chatGenerationSettings.temperature)
     }
 
@@ -343,6 +362,71 @@ final class ChatRuntimeCoordinator {
     /// the bug where nothing ever called `beginNewRound()` on the main
     /// chat path, so every search past the second in a conversation threw
     /// `.roundLimitExceeded`.
+    /// The single send path for the Send button, Return and Cmd+Return.
+    /// With Ensemble on, every panel agent answers the same question first
+    /// and their notes become the main model's brief; otherwise this is a
+    /// plain send.
+    func sendWithPanel() async {
+        let question = viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let attachedImages = viewModel.stagedAttachments.compactMap { part -> Data? in
+            if case .image(let data, _, _) = part { return data }
+            return nil
+        }
+        guard !question.isEmpty || !viewModel.stagedAttachments.isEmpty, viewModel.isModelLoaded, !viewModel.isGenerating, !isPanelTurnInFlight else { return }
+
+        lastTurnUsedPanel = ensembleSettings.isEnabled && selectedCustomModeID == nil && (!question.isEmpty || !attachedImages.isEmpty)
+        if lastTurnUsedPanel {
+            isPanelTurnInFlight = true
+            let result = await ensemblePanel.run(
+                question: question,
+                mode: selectedMode,
+                language: languageController.languageForModelPrompt,
+                answeringModelName: viewModel.selectedEndpoint?.modelName,
+                webSearch: panelWebSearch,
+                reporter: ensembleStatusReporter,
+                imageAttachments: attachedImages,
+                maximumModelMembers: ensembleSettings.panelModelCount
+            )
+            inFlightPanelNotes = result.notes
+            pendingEnsembleBrief = result.brief
+            applyModeAndLanguage()
+        }
+
+        await viewModel.sendMessage()
+
+        if let reply = viewModel.messages.last(where: { $0.role == .assistant }), !inFlightPanelNotes.isEmpty {
+            panelNotesByAssistantMessageID[reply.id] = inFlightPanelNotes
+        }
+        inFlightPanelNotes = []
+        pendingEnsembleBrief = ""
+        applyModeAndLanguage()
+        isPanelTurnInFlight = false
+    }
+
+    /// Agent notes to show above `message`'s answer: filed notes for a
+    /// finished reply, or the in-flight turn's notes for the newest reply.
+    func panelNotes(for message: ChatMessage) -> [EnsembleAgentNote] {
+        if let filed = panelNotesByAssistantMessageID[message.id] { return filed }
+        guard isPanelTurnInFlight, message.id == viewModel.messages.last(where: { $0.role == .assistant })?.id else { return [] }
+        return inFlightPanelNotes
+    }
+
+    /// The web agent's search, scoped like the model's own `search_web`
+    /// calls; `nil` when search isn't available so the panel skips it.
+    private var panelWebSearch: (@Sendable (String) async -> String?)? {
+        guard isWebSearchCurrentlyAllowed else { return nil }
+        return { @MainActor [weak self] question in
+            guard let self else { return nil }
+            let scopedQuery = CategorizedWebSearchToolSource.effectiveQuery(
+                for: String(question.prefix(200)),
+                siteRestriction: self.selectedMode.webSearchSiteRestriction
+            )
+            let results = try? await self.searxngWebSearchRuntime.search(query: scopedQuery)
+            self.searchStatusReporter.reset()
+            return results
+        }
+    }
+
     /// Whether the active mode (never a custom mode, which is always
     /// chat-only) currently allows web search.
     private var isWebSearchCurrentlyAllowed: Bool {
@@ -582,7 +666,7 @@ extension ChatRuntimeCoordinator {
             )
         )
         let catalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])
-        let modelSelector = ModelSelector(router: LocalModelRouter(catalog: catalog), overrideStore: overrideStore)
+        let modelSelector = ModelSelector(router: LocalModelRouter(catalog: catalog, modelLister: OllamaInstalledModelLister()), overrideStore: overrideStore)
         let coordinator = ChatRuntimeCoordinator(
             quickStartResult: result,
             initialMode: initialMode,

@@ -10,6 +10,9 @@ import ManifoldKit
 /// graph button just starts glowing (see `VisualSearchStore.hasUnseenResults`).
 nonisolated struct LookupAugmentationPostGenerationTask: PostGenerationTask {
     let ensembleSettings: EnsembleSettingsStore
+    /// `true` while a panel turn is in flight — the panel's web agent has
+    /// already searched, so there's nothing to augment.
+    let isPanelTurn: @Sendable () async -> Bool
     let intentDetector: LookupIntentDetector
     let getMessages: @Sendable () async -> [ChatMessage]
     /// Whether the active mode currently allows web search at all.
@@ -25,7 +28,7 @@ nonisolated struct LookupAugmentationPostGenerationTask: PostGenerationTask {
     private static let maximumQueryCharacters = 200
 
     func run(message: ChatMessage, session: ChatSession) async throws {
-        guard ensembleSettings.isEnabled else { return }
+        guard ensembleSettings.isEnabled, !(await isPanelTurn()) else { return }
         guard message.role == .assistant, message.hasVisibleContent else { return }
         guard await isWebSearchAllowed(), !(await hasCapturedResultsThisRound()) else { return }
 

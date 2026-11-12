@@ -33,18 +33,24 @@ nonisolated struct OllamaOneShotChatClient: Sendable {
         modelName: String,
         numCtx: Int,
         temperature: Double,
-        responseSchema: [String: Any]?
+        responseSchema: [String: Any]?,
+        userImages: [Data] = []
     ) async throws -> String {
         let url = baseURL.appendingPathComponent("api/chat")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
+        var userMessage: [String: Any] = ["role": "user", "content": userPrompt]
+        if !userImages.isEmpty {
+            // Ollama's multimodal input: base64 image bytes on the message.
+            userMessage["images"] = userImages.map { $0.base64EncodedString() }
+        }
         var body: [String: Any] = [
             "model": modelName,
             "messages": [
                 ["role": "system", "content": systemPrompt],
-                ["role": "user", "content": userPrompt],
+                userMessage,
             ],
             "stream": false,
             "think": false,

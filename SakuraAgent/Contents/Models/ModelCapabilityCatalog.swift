@@ -9,6 +9,8 @@ nonisolated enum ModelStrength: String, Codable, Sendable, CaseIterable {
     case code
     case japanese
     case smallFast
+    /// Can read images — what lets an attached picture be described and searched.
+    case vision
 }
 
 /// One installed model's strengths and whether it's a candidate router model.
@@ -62,7 +64,8 @@ nonisolated enum ModelCapabilityCatalogLoader {
         }
         let data = try Data(contentsOf: url)
         do {
-            return try JSONDecoder().decode(ModelCapabilityCatalog.self, from: data)
+            let bundled = try JSONDecoder().decode(ModelCapabilityCatalog.self, from: data)
+            return bundled.merged(with: UserModelCategoryStore().assignments)
         } catch {
             throw ModelCapabilityCatalogError.decodingFailed
         }

@@ -4,30 +4,24 @@ import Foundation
 
 struct EnsembleSettingsStoreTests {
     private func makeStore() -> EnsembleSettingsStore {
-        let suiteName = "EnsembleSettingsStoreTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        return EnsembleSettingsStore(defaults: defaults)
+        EnsembleSettingsStore(defaults: UserDefaults(suiteName: "EnsembleSettingsStoreTests.\(UUID().uuidString)")!)
     }
 
-    @Test func defaultsToEnabledAndThinkingVisible() {
-        let store = makeStore()
-        #expect(store.isEnabled)
-        #expect(store.isThinkingVisible)
+    @Test func panelModelCountDefaultsToTwo() {
+        #expect(makeStore().panelModelCount == 2)
     }
 
-    @Test func settingIsEnabledPersistsAndIsReadBack() {
+    @Test func panelModelCountPersists() {
         let store = makeStore()
-
-        store.setIsEnabled(false)
-
-        #expect(!store.isEnabled)
+        store.setPanelModelCount(3)
+        #expect(store.panelModelCount == 3)
     }
 
-    @Test func settingIsThinkingVisiblePersistsAndIsReadBack() {
+    @Test func panelModelCountIsClamped() {
         let store = makeStore()
-
-        store.setIsThinkingVisible(false)
-
-        #expect(!store.isThinkingVisible)
+        store.setPanelModelCount(99)
+        #expect(store.panelModelCount == 3)
+        store.setPanelModelCount(0)
+        #expect(store.panelModelCount == 1)
     }
 }

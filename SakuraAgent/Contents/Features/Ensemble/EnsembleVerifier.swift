@@ -41,7 +41,7 @@ nonisolated struct EnsembleVerifier {
         replyReviewer: EnsembleReplyReviewer = EnsembleReplyReviewer(),
         webSearchCoordinator: WebSearchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(transport: UnixSocketHTTPTransport(socketPath: SearxngPaths().socketURL.path), engines: WebSearchSettingsStore().selectedEngines)),
         searchResultSanitizer: SearchResultSanitizer = SearchResultSanitizer(),
-        router: LocalModelRouter = LocalModelRouter(catalog: (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])),
+        router: LocalModelRouter = LocalModelRouter(catalog: (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: []), modelLister: OllamaInstalledModelLister()),
         healthChecker: OllamaServiceHealthChecker = OllamaServiceHealthChecker()
     ) {
         self.mathExtractor = mathExtractor

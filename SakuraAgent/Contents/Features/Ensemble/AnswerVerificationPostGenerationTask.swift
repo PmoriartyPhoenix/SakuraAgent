@@ -11,6 +11,9 @@ import ManifoldKit
 nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
     let ensembleSettings: EnsembleSettingsStore
     let statusReporter: EnsembleStatusReporter
+    /// `true` while a panel turn is in flight — the panel already did this
+    /// turn's checking up front, so the after-the-fact check is skipped.
+    let isPanelTurn: @Sendable () async -> Bool
     let verifier: EnsembleVerifier
     let getMessages: @Sendable () async -> [ChatMessage]
     let getCurrentMode: @Sendable () async -> AssistantMode
@@ -27,7 +30,7 @@ nonisolated struct AnswerVerificationPostGenerationTask: PostGenerationTask {
     let getUserPreferencesContext: @Sendable () async -> String?
 
     func run(message: ChatMessage, session: ChatSession) async throws {
-        guard ensembleSettings.isEnabled else { return }
+        guard ensembleSettings.isEnabled, !(await isPanelTurn()) else { return }
         guard message.role == .assistant, message.hasVisibleContent else { return }
 
         let messages = await getMessages()

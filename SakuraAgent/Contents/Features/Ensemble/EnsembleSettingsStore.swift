@@ -15,6 +15,9 @@ import Foundation
 nonisolated struct EnsembleSettingsStore: @unchecked Sendable {
     private static let isEnabledKey = "SakuraAgent.Ensemble.IsEnabled"
     private static let isThinkingVisibleKey = "SakuraAgent.Ensemble.IsThinkingVisible"
+    private static let panelModelCountKey = "SakuraAgent.Ensemble.PanelModelCount"
+    static let panelModelCountRange = 1...3
+    static let defaultPanelModelCount = 2
 
     private let defaults: UserDefaults
 
@@ -41,5 +44,17 @@ nonisolated struct EnsembleSettingsStore: @unchecked Sendable {
 
     func setIsThinkingVisible(_ value: Bool) {
         defaults.set(value, forKey: Self.isThinkingVisibleKey)
+    }
+
+    /// How many other models join the Ensemble panel for each question
+    /// (the web, math and image agents are separate and don't count).
+    /// Clamped to `panelModelCountRange`; default 2.
+    var panelModelCount: Int {
+        let stored = defaults.object(forKey: Self.panelModelCountKey) as? Int ?? Self.defaultPanelModelCount
+        return min(max(stored, Self.panelModelCountRange.lowerBound), Self.panelModelCountRange.upperBound)
+    }
+
+    func setPanelModelCount(_ value: Int) {
+        defaults.set(min(max(value, Self.panelModelCountRange.lowerBound), Self.panelModelCountRange.upperBound), forKey: Self.panelModelCountKey)
     }
 }

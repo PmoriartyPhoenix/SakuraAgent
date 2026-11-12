@@ -21,7 +21,10 @@ struct StartupCoordinatorTests {
             cache: KyoikuKanjiCache(defaults: UserDefaults(suiteName: "StartupCoordinatorTests.unused.\(UUID().uuidString)")!)
         ),
         sympyAvailable: Bool = true,
-        pythonProcessRunner: FakeProcessRunner = FakeProcessRunner()
+        pythonProcessRunner: FakeProcessRunner = FakeProcessRunner(),
+        modelCatalog: ModelCapabilityCatalog = ModelCapabilityCatalog(entries: [
+            ModelCapabilityEntry(modelName: "qwen3:8b", strengths: [.general, .code, .vision, .reasoning], isRouterCandidate: true),
+        ])
     ) -> StartupCoordinator {
         // Never exercised by these tests (none call `checkSearxngIfNeeded()`
         // or trigger an install/start) — a real `SearxngServiceController`
@@ -53,6 +56,7 @@ struct StartupCoordinatorTests {
             commandRunner: commandRunner,
             manifest: manifest,
             searxngService: searxngService,
+            modelCatalog: modelCatalog,
             kyoikuKanjiFetcher: kyoikuKanjiFetcher,
             sympyAvailabilityChecker: sympyAvailabilityChecker,
             pythonEnvironmentCommandRunner: pythonEnvironmentCommandRunner,
@@ -120,6 +124,17 @@ struct StartupCoordinatorTests {
         await coordinator.start()
 
         #expect(coordinator.phase == .promptPullMissingModels(["qwen3:8b"]))
+    }
+
+    @Test func aMissingModelCategoryRaisesACoverageAlertThatDoesNotBlockReady() async {
+        let coordinator = makeCoordinator(modelCatalog: ModelCapabilityCatalog(entries: [
+            ModelCapabilityEntry(modelName: "qwen3:8b", strengths: [.general], isRouterCandidate: true),
+        ]))
+        await coordinator.start()
+
+        #expect(coordinator.phase == .ready)
+        #expect(coordinator.missingModelCategories == [.code, .vision, .thinking])
+        #expect(coordinator.checklist.hasFailure)
     }
 
     @Test func readyWhenReachableAndAllRequiredModelsPresent() async {

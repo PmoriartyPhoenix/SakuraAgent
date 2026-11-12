@@ -51,7 +51,6 @@ struct MainChatWindowView: View {
     @State private var isShowingVisualSearchInspector = false
     @State private var selectedMode: AssistantMode = .generalHelper
     @State private var isShowingPlanImporter = false
-    @State private var isShowingDocumentAttachmentImporter = false
     @State private var documentAttachmentAlertMessage: String?
     @State private var isShowingSettings = false
     @State private var installedModelNames: [String] = []
@@ -147,7 +146,6 @@ struct MainChatWindowView: View {
                 chatHistoryButton
                 voiceInputButton
                 readAloudButton
-                documentAttachmentButton
                 equationInputButton
                 dictionaryLookupButton
                 userPreferenceMemoryButton
@@ -268,9 +266,6 @@ struct MainChatWindowView: View {
         .fileImporter(isPresented: $isShowingPlanImporter, allowedContentTypes: [markdownContentType]) { result in
             handlePlanImportResult(result)
         }
-        .fileImporter(isPresented: $isShowingDocumentAttachmentImporter, allowedContentTypes: [markdownContentType, .plainText]) { result in
-            handleDocumentAttachmentImport(result)
-        }
         .sheet(isPresented: $isShowingSettings) {
             SakuraAgentSettingsView(
                 webSearchSettings: webSearchSettings,
@@ -358,11 +353,11 @@ struct MainChatWindowView: View {
     /// reserved on either side.
     private var chatArea: some View {
         NavigationStack {
-            ChatView(showModelManagement: $showModelManagement)
-                .chatEmptyState {
-                    emptySessionPlaceholder
-                }
-                .chatMessageRenderer { params in Self.prettifiedMathMessageRenderer(params) }
+            PanelChatView(
+                coordinator: coordinator,
+                onAttachDocument: { result in handleDocumentAttachmentImport(result) },
+                emptyState: { emptySessionPlaceholder }
+            )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
@@ -471,29 +466,6 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Chat history"))
         .help(String(localized: "Chat history"))
-    }
-
-    /// Attaches a text/Markdown document's content to the draft message —
-    /// for Website Helper, that's typically the plan-of-steps `.md` file
-    /// (a *different* document than the structured, checklist-tracking
-    /// one the toolbar's "Upload Plan" button imports; this one just drops
-    /// the file's text into the conversation for the model to read, for
-    /// any mode). The content is always wrapped by
-    /// `DocumentAttachmentSanitizer` before it reaches `inputText`, so it
-    /// can never be mistaken for instructions — see that type's header
-    /// comment and `ChatRuntimeCoordinator.applyModeAndLanguage()`'s
-    /// matching system-prompt addition for the other defense-in-depth layer.
-    private var documentAttachmentButton: some View {
-        Button {
-            isShowingDocumentAttachmentImporter = true
-        } label: {
-            Image(systemName: "paperclip")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Attach a document"))
-        .help(String(localized: "Attach a document (e.g. a plan .md file) to this message"))
     }
 
     /// Toggles `ReadAloudSettingsStore` (default off) — when on, each
@@ -624,34 +596,6 @@ struct MainChatWindowView: View {
         } else {
             coordinator.viewModel.inputText = current + " " + text
         }
-    }
-
-    /// Rewrites a message's text parts to Unicode for display only — the
-    /// stored `ChatMessage` and whatever `ChatRuntimeCoordinator` sends to
-    /// the model are untouched, since this only ever runs inside
-    /// `ChatView`'s rendering path. Non-text parts (images, tool calls, …)
-    /// pass through unchanged; `defaultMessageView()` is used whenever
-    /// prettifying made no difference, so every message not touching math
-    /// renders exactly as ManifoldKit would on its own.
-    ///
-    /// `static`, capturing nothing: a bound instance method would
-    /// implicitly capture `self` — this view's many stored class references
-    /// — to call it, which a plain `View` struct has no business asserting
-    /// is safe to cross actors. This needs none of that state anyway.
-    /// Called from an inline closure at the `.chatMessageRenderer` call
-    /// site rather than passed directly by reference — eta-converting a
-    /// `@MainActor`-isolated static method straight into the `@Sendable
-    /// @MainActor` closure `.chatMessageRenderer` expects doesn't always
-    /// carry the isolation annotation through cleanly.
-    private static func prettifiedMathMessageRenderer(_ params: ChatMessageRenderParameters) -> AnyView {
-        let prettifiedParts = params.message.contentParts.map { part -> MessagePart in
-            guard case .text(let text) = part else { return part }
-            return .text(EquationTextPrettifier.prettify(text, role: params.message.role))
-        }
-        guard prettifiedParts != params.message.contentParts else { return params.defaultMessageView() }
-        var prettifiedMessage = params.message
-        prettifiedMessage.contentParts = prettifiedParts
-        return AnyView(MessageBubbleView(message: prettifiedMessage, isStreaming: params.isStreaming, isPinned: params.isPinned))
     }
 
     /// Shown only when `HomeworkAnswerPatternDetector` flags what's
@@ -960,7 +904,7 @@ struct MainChatWindowView: View {
         guard returnKeySendMonitor == nil else { return }
         returnKeySendMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard shouldSendOnReturnKeyPress(event) else { return event }
-            Task { await coordinator.viewModel.sendMessage() }
+            Task { await coordinator.sendWithPanel() }
             return nil
         }
     }

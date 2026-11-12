@@ -43,13 +43,21 @@ nonisolated struct LocalModelRouter {
     private let catalog: ModelCapabilityCatalog
     private let routerModelName: String
     private let numCtx: Int
+    /// When set, the router model is chosen from what's installed (see
+    /// `RouterModelResolver`) and `routerModelName` is only the fallback.
+    private let modelLister: (any InstalledModelListing)?
+    private let resolver: RouterModelResolver
 
     init(
         client: any RouterInferenceClient = OllamaRouterInferenceClient(),
         catalog: ModelCapabilityCatalog,
         routerModelName: String = "qwen3:8b",
-        numCtx: Int = 4096
+        numCtx: Int = 4096,
+        modelLister: (any InstalledModelListing)? = nil,
+        resolver: RouterModelResolver = RouterModelResolver()
     ) {
+        self.modelLister = modelLister
+        self.resolver = resolver
         self.client = client
         self.catalog = catalog
         self.routerModelName = routerModelName
@@ -68,12 +76,13 @@ nonisolated struct LocalModelRouter {
         fallbackModelName: String
     ) async -> RouterDecision {
         let systemPrompt = Self.buildSystemPrompt(catalog: catalog, mode: mode, language: language)
+        let activeRouterModelName = await resolvedRouterModelName()
         let rawReply: String
         do {
             rawReply = try await client.classify(
                 systemPrompt: systemPrompt,
                 userPrompt: question,
-                modelName: routerModelName,
+                modelName: activeRouterModelName,
                 numCtx: numCtx
             )
         } catch {
@@ -92,6 +101,55 @@ nonisolated struct LocalModelRouter {
         }
 
         return RouterDecision(modelName: reply.model, reason: reply.reason, needsWeb: reply.needsWeb)
+    }
+
+    private func resolvedRouterModelName() async -> String {
+        guard let modelLister else { return routerModelName }
+        let installed = await modelLister.installedModels()
+        return resolver.resolve(installedModels: installed, catalog: catalog) ?? routerModelName
+    }
+
+    /// Picks the Ensemble panel's models: the router's own choice first,
+    /// then additional installed models that each add a strength the panel
+    /// doesn't cover yet (so members bring different perspectives rather
+    /// than being near-duplicates). `installedModelNames` should already
+    /// exclude the model answering the main turn.
+    func routePanel(
+        question: String,
+        mode: String,
+        language: String,
+        installedModelNames: [String],
+        fallbackModelName: String,
+        maxMembers: Int
+    ) async -> [String] {
+        guard !installedModelNames.isEmpty, maxMembers > 0 else { return [] }
+        let decision = await route(
+            question: question,
+            mode: mode,
+            language: language,
+            installedModelNames: installedModelNames,
+            fallbackModelName: fallbackModelName
+        )
+        let firstPick = installedModelNames.contains(decision.modelName) ? decision.modelName : installedModelNames[0]
+        return Self.diversePanel(
+            firstPick: firstPick,
+            installedModelNames: installedModelNames,
+            catalog: catalog,
+            maxMembers: maxMembers
+        )
+    }
+
+    static func diversePanel(firstPick: String, installedModelNames: [String], catalog: ModelCapabilityCatalog, maxMembers: Int) -> [String] {
+        var panel = [firstPick]
+        var coveredStrengths = Set(catalog.strengths(for: firstPick))
+        for candidate in installedModelNames where panel.count < maxMembers && !panel.contains(candidate) {
+            let candidateStrengths = Set(catalog.strengths(for: candidate))
+            if !candidateStrengths.isSubset(of: coveredStrengths) {
+                panel.append(candidate)
+                coveredStrengths.formUnion(candidateStrengths)
+            }
+        }
+        return panel
     }
 
     static func buildSystemPrompt(catalog: ModelCapabilityCatalog, mode: String, language: String) -> String {

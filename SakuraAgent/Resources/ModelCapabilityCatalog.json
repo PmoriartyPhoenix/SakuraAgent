@@ -1,12 +1,74 @@
 {
   "entries": [
-    { "modelName": "qwen3:8b", "strengths": ["general", "japanese"], "isRouterCandidate": true },
-    { "modelName": "qwen3:4b", "strengths": ["general", "japanese", "smallFast"], "isRouterCandidate": true },
-    { "modelName": "deepseek-r1:8b", "strengths": ["reasoning"], "isRouterCandidate": false },
-    { "modelName": "qwen2.5-coder:7b", "strengths": ["code"], "isRouterCandidate": false },
-    { "modelName": "deepseek-coder:6.7b", "strengths": ["code"], "isRouterCandidate": false },
-    { "modelName": "qwen2.5-coder:1.5b", "strengths": ["code", "smallFast"], "isRouterCandidate": false },
-    { "modelName": "llama3.2:1b", "strengths": ["smallFast"], "isRouterCandidate": false },
-    { "modelName": "qwen3.6:27b", "strengths": ["general", "reasoning", "japanese"], "isRouterCandidate": false }
+    {
+      "modelName": "qwen3:8b",
+      "strengths": [
+        "general",
+        "japanese"
+      ],
+      "isRouterCandidate": true
+    },
+    {
+      "modelName": "qwen3:4b",
+      "strengths": [
+        "general",
+        "japanese",
+        "smallFast"
+      ],
+      "isRouterCandidate": true
+    },
+    {
+      "modelName": "deepseek-r1:8b",
+      "strengths": [
+        "reasoning"
+      ],
+      "isRouterCandidate": false
+    },
+    {
+      "modelName": "qwen2.5-coder:7b",
+      "strengths": [
+        "code"
+      ],
+      "isRouterCandidate": false
+    },
+    {
+      "modelName": "deepseek-coder:6.7b",
+      "strengths": [
+        "code"
+      ],
+      "isRouterCandidate": false
+    },
+    {
+      "modelName": "qwen2.5-coder:1.5b",
+      "strengths": [
+        "code",
+        "smallFast"
+      ],
+      "isRouterCandidate": false
+    },
+    {
+      "modelName": "llama3.2:1b",
+      "strengths": [
+        "smallFast"
+      ],
+      "isRouterCandidate": false
+    },
+    {
+      "modelName": "qwen3.6:27b",
+      "strengths": [
+        "general",
+        "reasoning",
+        "japanese"
+      ],
+      "isRouterCandidate": false
+    },
+    {
+      "modelName": "qwen2.5vl:7b",
+      "strengths": [
+        "vision",
+        "general"
+      ],
+      "isRouterCandidate": false
+    }
   ]
 }

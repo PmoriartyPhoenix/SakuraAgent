@@ -67,6 +67,12 @@ struct SplashScreenView: View {
         .task {
             await coordinator.checkSearxngIfNeeded()
         }
+        .sheet(isPresented: Binding(
+            get: { coordinator.isCoveragePromptVisible },
+            set: { if !$0 { coordinator.declineCoveragePrompt() } }
+        )) {
+            MissingModelsPromptView(coordinator: coordinator)
+        }
         .onChange(of: coordinator.phase) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSympyAvailability) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSearxngInstallation) { _, _ in attemptAutoAdvance() }
