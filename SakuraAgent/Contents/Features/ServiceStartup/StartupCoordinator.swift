@@ -29,6 +29,8 @@ private enum StartupStepID {
     static let checkSympyAvailability = "checkSympyAvailability"
     static let checkForOllamaUpdates = "checkForOllamaUpdates"
     static let installSympy = "installSympy"
+    static let checkSearxngInstalled = "checkSearxngInstalled"
+    static let startSearxng = "startSearxng"
     static let maintainUserPreferenceMemory = "maintainUserPreferenceMemory"
     static func pullModel(_ name: String) -> String { "pullModel.\(name)" }
 }
@@ -71,7 +73,17 @@ final class StartupCoordinator {
     /// false`. Needed because this check runs concurrently with `start()`
     /// and isn't guaranteed to finish before `phase` reaches `.ready`.
     private(set) var hasCheckedSympyAvailability = false
+    /// `false` until `checkSearxngIfNeeded()` resolves — same reasoning as
+    /// `hasCheckedSympyAvailability`: that check runs concurrently with
+    /// `start()` and isn't guaranteed to finish before `phase` reaches
+    /// `.ready`, and unlike sympy, an uninstalled search engine *does* fail
+    /// its own checklist row (so `attemptAutoAdvance` blocks on it via the
+    /// generic `hasFailure` check) — but only once this flag confirms the
+    /// row actually exists and was checked, not just that it hasn't failed
+    /// yet because it hasn't run.
+    private(set) var hasCheckedSearxngInstallation = false
 
+    private let searxngService: SearxngServiceController
     private let healthChecker: OllamaServiceHealthChecker
     private let homebrewLauncher: HomebrewServiceLauncher
     private let commandRunner: AllowlistedCommandRunner
@@ -107,6 +119,7 @@ final class StartupCoordinator {
         homebrewLauncher: HomebrewServiceLauncher,
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
+        searxngService: SearxngServiceController,
         kyoikuKanjiFetcher: KyoikuKanjiFetcher = KyoikuKanjiFetcher(),
         dictionaryUpdateCoordinator: DictionaryUpdateCoordinator = DictionaryUpdateCoordinator(),
         sympyAvailabilityChecker: SympyAvailabilityChecker = SympyAvailabilityChecker(),
@@ -124,6 +137,7 @@ final class StartupCoordinator {
         self.homebrewLauncher = homebrewLauncher
         self.commandRunner = commandRunner
         self.manifest = manifest
+        self.searxngService = searxngService
         self.kyoikuKanjiFetcher = kyoikuKanjiFetcher
         self.dictionaryUpdateCoordinator = dictionaryUpdateCoordinator
         self.sympyAvailabilityChecker = sympyAvailabilityChecker
@@ -269,6 +283,67 @@ final class StartupCoordinator {
         runningTask = Task { [weak self] in await self?.performInstallSympy() }
     }
 
+    /// Checks whether the app's private SearXNG instance is installed and,
+    /// if so, starts it — same dynamic-append pattern as
+    /// `fetchKanjiGradeDataIfNeeded()`, except an uninstalled instance
+    /// genuinely fails its own row (rather than just setting an "offered"
+    /// flag), so the existing `InstallStepChecklistView` Retry/Dismiss
+    /// affordance doubles as the install prompt: Retry installs it, Dismiss
+    /// skips it for this session and lets the rest of startup proceed with
+    /// search unavailable.
+    func checkSearxngIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.checkSearxngInstalled, title: String(localized: "Check search engine is installed"))
+        checklist.appendStep(id: StartupStepID.startSearxng, title: String(localized: "Start search engine"))
+        checklist.start(StartupStepID.checkSearxngInstalled)
+        if await searxngService.isInstalled() {
+            checklist.succeed(StartupStepID.checkSearxngInstalled)
+            await startSearxngAndUpdateChecklist()
+        } else {
+            checklist.fail(StartupStepID.checkSearxngInstalled, message: String(localized: "Not installed yet"))
+        }
+        hasCheckedSearxngInstallation = true
+    }
+
+    private func startSearxngAndUpdateChecklist() async {
+        checklist.start(StartupStepID.startSearxng)
+        await searxngService.start()
+        switch searxngService.status {
+        case .running:
+            checklist.succeed(StartupStepID.startSearxng)
+        case .failed(let message):
+            checklist.fail(StartupStepID.startSearxng, message: message)
+        case .notInstalled, .installing, .starting:
+            checklist.fail(StartupStepID.startSearxng, message: String(localized: "Didn't finish starting"))
+        }
+    }
+
+    private func performInstallSearxng() async {
+        checklist.start(StartupStepID.checkSearxngInstalled)
+        await searxngService.install()
+        switch searxngService.status {
+        case .running:
+            checklist.succeed(StartupStepID.checkSearxngInstalled)
+            checklist.succeed(StartupStepID.startSearxng)
+        case .failed(let message):
+            checklist.fail(StartupStepID.checkSearxngInstalled, message: message)
+        case .notInstalled, .installing, .starting:
+            checklist.fail(StartupStepID.checkSearxngInstalled, message: String(localized: "Didn't finish installing"))
+        }
+    }
+
+    /// Settings' "Run checks again" button: resets and re-runs every
+    /// blocking and non-blocking check, including the dynamically-appended
+    /// rows that `reset()` alone would leave stuck at `.pending`.
+    func rerunAllChecks() async {
+        await retry()
+        await fetchKanjiGradeDataIfNeeded()
+        await fetchDictionaryDataIfNeeded()
+        await checkSympyAvailabilityIfNeeded()
+        await checkForOllamaUpdatesIfNeeded()
+        await maintainUserPreferenceMemoryIfNeeded()
+        await checkSearxngIfNeeded()
+    }
+
     private func performInstallSympy() async {
         isSympyInstallInProgress = true
         consoleLines = []
@@ -338,6 +413,10 @@ final class StartupCoordinator {
             runningTask = Task { [weak self] in await self?.fetchKanjiGradeDataIfNeeded() }
         case StartupStepID.checkForOllamaUpdates:
             runningTask = Task { [weak self] in await self?.checkForOllamaUpdatesIfNeeded() }
+        case StartupStepID.checkSearxngInstalled:
+            runningTask = Task { [weak self] in await self?.performInstallSearxng() }
+        case StartupStepID.startSearxng:
+            runningTask = Task { [weak self] in await self?.startSearxngAndUpdateChecklist() }
         default:
             break
         }

@@ -14,6 +14,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
     case generation
     case chatTriggers
     case dictionaries
+    case startupStatus
     case about
 
     var id: Self { self }
@@ -28,6 +29,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .generation: return String(localized: "Generation")
         case .chatTriggers: return String(localized: "Chat Triggers")
         case .dictionaries: return String(localized: "Dictionaries")
+        case .startupStatus: return String(localized: "Startup Status")
         case .about: return String(localized: "About")
         }
     }
@@ -47,6 +49,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .generation: return "slider.horizontal.3"
         case .chatTriggers: return "bolt.badge.a"
         case .dictionaries: return "books.vertical"
+        case .startupStatus: return "checklist"
         case .about: return "info.circle"
         }
     }
@@ -69,12 +72,21 @@ struct SakuraAgentSettingsView: View {
     /// this view's own global "System prompt addition" gate, so every
     /// safety check in Settings reads the same content context.
     let declaredAgeRangeProvider: DeclaredAgeRangeProvider
+    /// Threaded down to the new "Startup Status" section, which shows the
+    /// same checklist the splash screen does and can restart the private
+    /// search engine.
+    let startupCoordinator: StartupCoordinator
+    let searxngService: SearxngServiceController
     var onSettingsChanged: () -> Void = {}
 
     @State private var isWebsiteHelperSearchEnabled: Bool
     @State private var isGeneralHelperSearchEnabled: Bool
     @State private var isHomeworkHelperSearchEnabled: Bool
-    @State private var searxngBaseURLText: String
+    @State private var selectedEngines: Set<String>
+    @State private var hintedCategories: Set<String>
+    @State private var blockedCategories: Set<String>
+    @State private var isJapanSearchEnabled: Bool
+    @State private var isShowingSearchEnginesPopover = false
     @State private var safeBrowsingAPIKeyText: String
     @State private var kanjiGradeLevel: KanjiGradeLevel
     @State private var ollamaBaseURLText: String
@@ -106,6 +118,8 @@ struct SakuraAgentSettingsView: View {
         kanjiGradeLevelStore: KanjiGradeLevelStore,
         systemPromptPreview: String = "",
         declaredAgeRangeProvider: DeclaredAgeRangeProvider,
+        startupCoordinator: StartupCoordinator,
+        searxngService: SearxngServiceController,
         onSettingsChanged: @escaping () -> Void = {}
     ) {
         self.webSearchSettings = webSearchSettings
@@ -113,11 +127,16 @@ struct SakuraAgentSettingsView: View {
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
         self.systemPromptPreview = systemPromptPreview
         self.declaredAgeRangeProvider = declaredAgeRangeProvider
+        self.startupCoordinator = startupCoordinator
+        self.searxngService = searxngService
         self.onSettingsChanged = onSettingsChanged
         _isWebsiteHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .websiteHelper))
         _isGeneralHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .generalHelper))
         _isHomeworkHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .homeworkHelper))
-        _searxngBaseURLText = State(initialValue: webSearchSettings.searxngBaseURL.absoluteString)
+        _selectedEngines = State(initialValue: webSearchSettings.selectedEngines)
+        _hintedCategories = State(initialValue: webSearchSettings.hintedCategories)
+        _blockedCategories = State(initialValue: webSearchSettings.blockedCategories)
+        _isJapanSearchEnabled = State(initialValue: webSearchSettings.isJapanSearchEnabled)
         _safeBrowsingAPIKeyText = State(initialValue: SafeBrowsingAPIKeyStore().apiKey ?? "")
         _kanjiGradeLevel = State(initialValue: kanjiGradeLevelStore.gradeLevel)
         _ollamaBaseURLText = State(initialValue: OllamaServerSettingsStore().baseURL.absoluteString)
@@ -226,6 +245,7 @@ struct SakuraAgentSettingsView: View {
         case .generation: generationForm
         case .chatTriggers: ChatTriggerSettingsSectionView()
         case .dictionaries: DictionarySettingsSectionView()
+        case .startupStatus: StartupStatusSectionView(startupCoordinator: startupCoordinator, searxngService: searxngService)
         case .about: AboutSectionView()
         }
     }
@@ -235,6 +255,24 @@ struct SakuraAgentSettingsView: View {
     /// block when given more width than it needs, which left the toggles
     /// looking centered even inside a leading-aligned parent.
     private static let sectionMargin: CGFloat = 24
+
+    private func categoryChecklist(selection: Binding<Set<String>>, onChange: @escaping (Set<String>) -> Void) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], alignment: .leading, spacing: 4) {
+            ForEach(SearchCategoryCatalog.categories) { category in
+                Toggle(category.displayName, isOn: Binding(
+                    get: { selection.wrappedValue.contains(category.id) },
+                    set: { isOn in
+                        if isOn {
+                            selection.wrappedValue.insert(category.id)
+                        } else {
+                            selection.wrappedValue.remove(category.id)
+                        }
+                        onChange(selection.wrappedValue)
+                    }
+                ))
+            }
+        }
+    }
 
     private var webSearchForm: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -248,14 +286,61 @@ struct SakuraAgentSettingsView: View {
             Toggle(AssistantMode.homeworkHelper.displayName, isOn: $isHomeworkHelperSearchEnabled)
                 .help(String(localized: "When checked, Homework Helper can search the web for things it doesn't already know and show its sources. It never uses search to find or check an answer."))
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Search engine address"))
-                Text(String(localized: "The address of the SearXNG instance used to perform web searches for the modes above. Only change this if you're running your own SearXNG server."))
+                Text(String(localized: "Search engine"))
+                Text(String(localized: "Searches run through a private SearXNG instance this app runs for itself — nothing else on this Mac can reach it. See Startup Status for whether it's running."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                TextField(String(localized: "SearXNG address"), text: $searxngBaseURLText)
-                    .labelsHidden()
-                    .onSubmit(saveSearxngBaseURL)
-                    .textFieldStyle(.roundedBorder)
+                Button {
+                    selectedSection = .startupStatus
+                } label: {
+                    Label(String(localized: "Open Startup Status"), systemImage: "checklist")
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Search engines to combine"))
+                Text(String(localized: "Choose which of your SearXNG instance's engines to combine results from. Leave none checked to use the instance's own defaults, or whichever category applies. Takes effect the next time a chat window starts."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button {
+                    isShowingSearchEnginesPopover = true
+                } label: {
+                    Label(String(localized: "Search Engines List"), systemImage: "list.bullet")
+                }
+                .popover(isPresented: $isShowingSearchEnginesPopover) {
+                    SearchEnginesPopoverView(webSearchSettings: webSearchSettings, selectedEngines: $selectedEngines)
+                }
+                if !selectedEngines.isEmpty {
+                    Text(selectedEngines.sorted().joined(separator: ", "))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Preferred categories (hint)"))
+                Text(String(localized: "The default category used when the assistant's search doesn't specify one itself. Not a hard restriction — the assistant may still choose a different, unblocked category when it fits the question better."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                categoryChecklist(selection: $hintedCategories, onChange: webSearchSettings.setHintedCategories)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Blocked categories"))
+                Text(String(localized: "Never searched, even if the assistant asks for one of these or it's also checked above as preferred."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                categoryChecklist(selection: $blockedCategories, onChange: webSearchSettings.setBlockedCategories)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(String(localized: "Allow Japan Search (jpsearch.go.jp)"), isOn: $isJapanSearchEnabled)
+                    .onChange(of: isJapanSearchEnabled) { _, newValue in
+                        webSearchSettings.setJapanSearchEnabled(newValue)
+                    }
+                Text(String(localized: "A national digital database of Japan's historical and cultural assets (library, museum, and archive records). Not a general web engine, so it only runs for the categories above that best match its own content — Images, Videos, Music, Files, or Map — whether checked as preferred or chosen by the assistant itself."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
@@ -428,11 +513,6 @@ struct SakuraAgentSettingsView: View {
 
     private func saveSafeBrowsingAPIKey() {
         safeBrowsingAPIKeyStore.setAPIKey(safeBrowsingAPIKeyText)
-    }
-
-    private func saveSearxngBaseURL() {
-        guard let url = URL(string: searxngBaseURLText) else { return }
-        webSearchSettings.setSearxngBaseURL(url)
     }
 
     private func saveOllamaBaseURL() {

@@ -10,7 +10,10 @@ nonisolated enum WebSearchCoordinatorError: Error, Equatable {
 /// Narrow seam for "run a raw web search" so `WebSearchCoordinator` is
 /// testable without a real SearXNG instance.
 nonisolated protocol RawWebSearchClient: Sendable {
-    func search(query: String, maxResults: Int) async throws -> [SearchResult]
+    /// `categories` is per-call (the model's choice varies search to
+    /// search), unlike `engines` which is fixed per client instance from
+    /// `WebSearchSettingsStore`. Empty means no category restriction.
+    func search(query: String, maxResults: Int, categories: Set<String>) async throws -> [SearchResult]
 }
 
 /// Sits in front of a `RawWebSearchClient`: a short-lived cache of recent
@@ -46,10 +49,14 @@ actor WebSearchCoordinator {
         searchCountInCurrentRound = 0
     }
 
-    func search(query: String, maxResults: Int) async throws -> [SearchResult] {
-        let key = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    func search(query: String, maxResults: Int, categories: Set<String> = []) async throws -> [SearchResult] {
+        // Categories are part of the cache key — the same text searched
+        // under a different category is a different request, not a hit.
+        let key = [query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]
+            + categories.sorted()
+        let cacheKey = key.joined(separator: "\u{1}")
 
-        if let cached = cache[key], now() - cached.cachedAt < cacheTTLSeconds {
+        if let cached = cache[cacheKey], now() - cached.cachedAt < cacheTTLSeconds {
             return cached.results
         }
 
@@ -58,8 +65,8 @@ actor WebSearchCoordinator {
         }
         searchCountInCurrentRound += 1
 
-        let results = try await client.search(query: query, maxResults: maxResults)
-        cache[key] = (results, now())
+        let results = try await client.search(query: query, maxResults: maxResults, categories: categories)
+        cache[cacheKey] = (results, now())
         return results
     }
 }

@@ -65,10 +65,10 @@ struct WebPointerOverlayControllerTests {
         #expect(driver.shownTargets != nil)
     }
 
-    @Test func deactivateHidesOverlayAndClearsPendingNavigation() {
+    @Test func deactivateHidesOverlayAndClearsPendingNavigation() async {
         let (controller, driver) = makeController(isTrusted: true)
         controller.activate()
-        controller.requestNavigation(to: URL(string: "https://example.com")!, reason: "test")
+        _ = await controller.requestNavigation(to: URL(string: "https://example.com")!, reason: "test")
         controller.deactivate()
         #expect(controller.state == .inactive)
         #expect(controller.pendingNavigation == nil)
@@ -116,48 +116,48 @@ struct WebPointerOverlayControllerTests {
         #expect(controller.targets == targets)
     }
 
-    @Test func navigatingToSameHostAsCurrentSafariPageProceedsImmediately() {
+    @Test func navigatingToSameHostAsCurrentSafariPageProceedsImmediately() async {
         let (controller, driver) = makeController(isTrusted: true, currentSafariHost: "example.com")
-        let navigated = controller.requestNavigation(to: URL(string: "https://example.com/page2")!, reason: "continue the task")
+        let navigated = await controller.requestNavigation(to: URL(string: "https://example.com/page2")!, reason: "continue the task")
         #expect(navigated)
         #expect(controller.pendingNavigation == nil)
         #expect(driver.openedURLs == [URL(string: "https://example.com/page2")!])
     }
 
-    @Test func navigatingToSameHostIsCaseInsensitive() {
+    @Test func navigatingToSameHostIsCaseInsensitive() async {
         let (controller, driver) = makeController(isTrusted: true, currentSafariHost: "Example.com")
-        let navigated = controller.requestNavigation(to: URL(string: "https://EXAMPLE.COM/page2")!, reason: "continue")
+        let navigated = await controller.requestNavigation(to: URL(string: "https://EXAMPLE.COM/page2")!, reason: "continue")
         #expect(navigated)
         #expect(driver.openedURLs.count == 1)
     }
 
-    @Test func navigatingToADifferentHostWaitsForConfirmation() {
+    @Test func navigatingToADifferentHostWaitsForConfirmation() async {
         let (controller, driver) = makeController(isTrusted: true, currentSafariHost: "example.com")
-        let navigated = controller.requestNavigation(to: URL(string: "https://other-site.com")!, reason: "let's check this instead")
+        let navigated = await controller.requestNavigation(to: URL(string: "https://other-site.com")!, reason: "let's check this instead")
         #expect(!navigated)
         #expect(controller.pendingNavigation?.url == URL(string: "https://other-site.com")!)
         #expect(driver.openedURLs.isEmpty)
     }
 
-    @Test func navigatingWhenSafariHasNoCurrentHostWaitsForConfirmation() {
+    @Test func navigatingWhenSafariHasNoCurrentHostWaitsForConfirmation() async {
         let (controller, driver) = makeController(isTrusted: true, currentSafariHost: nil)
-        let navigated = controller.requestNavigation(to: URL(string: "https://example.com")!, reason: "open this")
+        let navigated = await controller.requestNavigation(to: URL(string: "https://example.com")!, reason: "open this")
         #expect(!navigated)
         #expect(controller.pendingNavigation != nil)
         #expect(driver.openedURLs.isEmpty)
     }
 
-    @Test func confirmingPendingNavigationOpensItAndClearsIt() {
+    @Test func confirmingPendingNavigationOpensItAndClearsIt() async {
         let (controller, driver) = makeController(isTrusted: true, currentSafariHost: "example.com")
-        controller.requestNavigation(to: URL(string: "https://other-site.com")!, reason: "test")
-        controller.confirmPendingNavigation()
+        _ = await controller.requestNavigation(to: URL(string: "https://other-site.com")!, reason: "test")
+        await controller.confirmPendingNavigation()
         #expect(controller.pendingNavigation == nil)
         #expect(driver.openedURLs == [URL(string: "https://other-site.com")!])
     }
 
-    @Test func denyingPendingNavigationNeverOpensIt() {
+    @Test func denyingPendingNavigationNeverOpensIt() async {
         let (controller, driver) = makeController(isTrusted: true, currentSafariHost: "example.com")
-        controller.requestNavigation(to: URL(string: "https://other-site.com")!, reason: "test")
+        _ = await controller.requestNavigation(to: URL(string: "https://other-site.com")!, reason: "test")
         controller.denyPendingNavigation()
         #expect(controller.pendingNavigation == nil)
         #expect(driver.openedURLs.isEmpty)

@@ -1,5 +1,5 @@
 {
-  "originHash" : "d7c366c87ccbb0cc1e358b233273685f393a0a1c84a6331bd60c7402c9db3abc",
+  "originHash" : "4f6bfac8defce3960d4d3623bab12af009dcdc5a8757859b9dca91d3a8d7f49b",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "86b5096ac59ab46e66bd1f6377c604bc1dab0bc2",
         "version" : "1.5.1"
+      }
+    },
+    {
+      "identity" : "forcegraph",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ianleon/ForceGraph.git",
+      "state" : {
+        "revision" : "55354c76d179a3ebbe58199544442d5f5f10765c",
+        "version" : "0.3.0"
       }
     },
     {

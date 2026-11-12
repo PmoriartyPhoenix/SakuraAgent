@@ -7,6 +7,35 @@ struct WebSearchCoordinatorTests {
         SearchResult(title: title, url: URL(string: "https://example.com")!, snippet: "snippet")
     }
 
+    @Test func differentCategoriesForTheSameQueryAreNotTreatedAsACacheHit() async throws {
+        let client = FakeRawWebSearchClient(behavior: .reply([makeResult("A")]))
+        let coordinator = WebSearchCoordinator(client: client)
+
+        _ = try await coordinator.search(query: "test", maxResults: 5, categories: ["news"])
+        _ = try await coordinator.search(query: "test", maxResults: 5, categories: ["science"])
+
+        #expect(client.callCount == 2)
+    }
+
+    @Test func sameQueryAndCategoriesIsACacheHit() async throws {
+        let client = FakeRawWebSearchClient(behavior: .reply([makeResult("A")]))
+        let coordinator = WebSearchCoordinator(client: client)
+
+        _ = try await coordinator.search(query: "test", maxResults: 5, categories: ["news"])
+        _ = try await coordinator.search(query: "test", maxResults: 5, categories: ["news"])
+
+        #expect(client.callCount == 1)
+    }
+
+    @Test func categoriesAreForwardedToTheClient() async throws {
+        let client = FakeRawWebSearchClient(behavior: .reply([makeResult("A")]))
+        let coordinator = WebSearchCoordinator(client: client)
+
+        _ = try await coordinator.search(query: "test", maxResults: 5, categories: ["news", "science"])
+
+        #expect(client.lastCategories == ["news", "science"])
+    }
+
     @Test func returnsResultsFromTheClient() async throws {
         let client = FakeRawWebSearchClient(behavior: .reply([makeResult("A")]))
         let coordinator = WebSearchCoordinator(client: client)

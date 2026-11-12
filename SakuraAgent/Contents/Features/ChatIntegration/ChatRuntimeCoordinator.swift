@@ -15,6 +15,11 @@ import ManifoldKit
 @MainActor
 @Observable
 final class ChatRuntimeCoordinator {
+    /// Scopes `VisualSearchStore` ownership to this window — the store only
+    /// shows/reacts to a graph published by whichever coordinator's `id`
+    /// matches its own `ownerID`, so a second chat window never reacts to
+    /// the first one's search.
+    let id = UUID()
     let viewModel: ChatViewModel
     let bootstrap: ManifoldBootstrap
     let sessionManager: SessionManagerViewModel
@@ -22,6 +27,12 @@ final class ChatRuntimeCoordinator {
     let ensembleStatusReporter = EnsembleStatusReporter()
     let webPointerOverlayController = WebPointerOverlayController(driver: SafariAccessibilityOverlayDriver())
     let attachedPlanCandidateStore = AttachedPlanCandidateStore()
+    let visualSearchStore: VisualSearchStore
+    /// Per-window, never persisted (plan: "the selection only for the
+    /// session window").
+    let documentSearchScope = DocumentSearchScope()
+    private let webSearchCoordinator: WebSearchCoordinator
+    private let searxngWebSearchRuntime: SearxngWebSearchRuntime
     private let replySpeaker = ChatReplySpeaker()
 
     private(set) var selectedMode: AssistantMode
@@ -57,6 +68,7 @@ final class ChatRuntimeCoordinator {
     private let modeDetector: AssistantModeDetector
     private let overrideStore: ManualModelOverrideStore
     private let webSearchSettings: WebSearchSettingsStore
+    private let searxngService: SearxngServiceController
     private let kanjiGradeLevelStore: KanjiGradeLevelStore
     private let ollamaServerSettings: OllamaServerSettingsStore
     private let ensembleSettings: EnsembleSettingsStore
@@ -85,7 +97,9 @@ final class ChatRuntimeCoordinator {
         modeDetector: AssistantModeDetector = AssistantModeDetector(),
         overrideStore: ManualModelOverrideStore,
         webSearchSettings: WebSearchSettingsStore,
+        searxngService: SearxngServiceController,
         richContentViewerController: RichContentViewerController,
+        visualSearchStore: VisualSearchStore,
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore(),
         ollamaServerSettings: OllamaServerSettingsStore = OllamaServerSettingsStore(),
         ensembleSettings: EnsembleSettingsStore = EnsembleSettingsStore(),
@@ -106,6 +120,7 @@ final class ChatRuntimeCoordinator {
         self.modeDetector = modeDetector
         self.overrideStore = overrideStore
         self.webSearchSettings = webSearchSettings
+        self.searxngService = searxngService
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
         self.ollamaServerSettings = ollamaServerSettings
         self.ensembleSettings = ensembleSettings
@@ -117,13 +132,20 @@ final class ChatRuntimeCoordinator {
         self.responseToneSettings = responseToneSettings
         self.modeAdditionalRulesStore = modeAdditionalRulesStore
         self.customModeStore = customModeStore
+        self.visualSearchStore = visualSearchStore
 
-        let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: webSearchSettings.searxngBaseURL))
+        let searchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(transport: searxngService.transport, engines: webSearchSettings.selectedEngines))
+        self.webSearchCoordinator = searchCoordinator
+        let coordinatorID = id
         let webSearchRuntime = SearxngWebSearchRuntime(
             coordinator: searchCoordinator,
             statusReporter: searchStatusReporter,
-            language: { [languageController] in languageController.languageForModelPrompt }
+            language: { [languageController] in languageController.languageForModelPrompt },
+            onResults: { [weak visualSearchStore] results, query in
+                visualSearchStore?.capture(webResults: results, query: query, ownerID: coordinatorID)
+            }
         )
+        self.searxngWebSearchRuntime = webSearchRuntime
         viewModel.configure(webSearchRuntime: webSearchRuntime)
 
         let viewModelRef = viewModel
@@ -149,10 +171,42 @@ final class ChatRuntimeCoordinator {
                 getMessages: { @MainActor in viewModelRef.messages },
                 onPreferencesChanged: { @MainActor [weak self] in await self?.refreshPreferencesPromptBlock() }
             ),
+            // Must stay ahead of `KeywordGraphPostGenerationTask`: it feeds
+            // the round capture that task builds the graph from.
+            LookupAugmentationPostGenerationTask(
+                ensembleSettings: ensembleSettings,
+                intentDetector: LookupIntentDetector(),
+                getMessages: { @MainActor in viewModelRef.messages },
+                isWebSearchAllowed: { @MainActor [weak self] in self?.isWebSearchCurrentlyAllowed ?? false },
+                getSiteRestriction: { @MainActor [weak self] in self?.selectedMode.webSearchSiteRestriction },
+                hasCapturedResultsThisRound: { @MainActor [weak self] in
+                    guard let self else { return true }
+                    let snapshot = self.visualSearchStore.pendingRoundSnapshot()
+                    return snapshot.ownerID == self.id && !snapshot.items.isEmpty
+                },
+                performWebSearch: { @MainActor [weak self] query in
+                    guard let self else { return }
+                    _ = try? await self.searxngWebSearchRuntime.search(query: query)
+                    self.searchStatusReporter.reset()
+                }
+            ),
+            KeywordGraphPostGenerationTask(
+                ownerID: coordinatorID,
+                visualSearchStore: visualSearchStore,
+                builder: KeywordGraphBuilder(),
+                getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
+                getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName },
+                resetRound: { @MainActor [weak self] in await self?.resetVisualSearchRound() }
+            ),
         ]
 
         applyModeAndLanguage()
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? initialMode.defaultModelName)
+        // Primes `pendingOwnerID` so the very first search of this window's
+        // life (before any reply has completed to reset it) is captured
+        // instead of silently dropped — see `VisualSearchStore.capture`'s
+        // owner guard.
+        visualSearchStore.beginRound(ownerID: id)
         Task { [weak self] in await self?.refreshPreferencesPromptBlock() }
     }
 
@@ -255,6 +309,7 @@ final class ChatRuntimeCoordinator {
         // shape as the web-search guidance above, just not gated on a
         // per-mode setting.
         prompt += "\n\n\(DocumentAttachmentSanitizer.systemPromptInstruction(language: .english))"
+        prompt += "\n\n\(DocumentSearchFormatter.systemPromptInstruction(language: .english))"
         let customAddition = chatGenerationSettings.customSystemPromptAddition
         if !customAddition.isEmpty {
             prompt += "\n\n\(customAddition)"
@@ -280,6 +335,25 @@ final class ChatRuntimeCoordinator {
     private func refreshPreferencesPromptBlock() async {
         cachedPreferencesPromptBlock = await userPreferenceMemoryStore.formattedForSystemPrompt()
         applyModeAndLanguage()
+    }
+
+    /// Resets `WebSearchCoordinator`'s per-round search cap and
+    /// `VisualSearchStore`'s pending capture for the round about to start —
+    /// called by `KeywordGraphPostGenerationTask` after every reply, fixing
+    /// the bug where nothing ever called `beginNewRound()` on the main
+    /// chat path, so every search past the second in a conversation threw
+    /// `.roundLimitExceeded`.
+    /// Whether the active mode (never a custom mode, which is always
+    /// chat-only) currently allows web search.
+    private var isWebSearchCurrentlyAllowed: Bool {
+        selectedCustomModeID == nil && WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
+    }
+
+    private func resetVisualSearchRound() async {
+        await webSearchCoordinator.beginNewRound()
+        visualSearchStore.beginRound(ownerID: id)
+        // The reply is finished, so "Web search: writing the answer" is stale.
+        searchStatusReporter.reset()
     }
 
     private func replyLanguageInstruction(for language: SupportedLanguage) -> String {
@@ -357,9 +431,13 @@ final class ChatRuntimeCoordinator {
         }
         let searchAllowed = WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
         var sources: [any SessionToolSource] = searchAllowed ? [
-            WebSearchToolSource(viewModel: viewModel),
+            CategorizedWebSearchToolSource(
+                runtime: searxngWebSearchRuntime,
+                webSearchSettings: webSearchSettings,
+                siteRestriction: selectedMode.webSearchSiteRestriction
+            ),
             ImageSearchToolSource(
-                client: SearxngRawImageSearchClient(baseURL: webSearchSettings.searxngBaseURL),
+                client: SearxngRawImageSearchClient(transport: searxngService.transport),
                 richContentViewerController: richContentViewerController
             )
         ] : []
@@ -368,6 +446,14 @@ final class ChatRuntimeCoordinator {
         }
         if selectedMode.allowedTools.contains(.importPlanDocument) {
             sources.append(PlanDocumentToolSource(candidateStore: attachedPlanCandidateStore))
+        }
+        if selectedMode.allowedTools.contains(.searchDocuments), !documentSearchScope.folders.isEmpty {
+            sources.append(DocumentSearchToolSource(
+                scope: documentSearchScope,
+                visualSearchStore: visualSearchStore,
+                ownerID: id,
+                language: { [languageController] in languageController.languageForModelPrompt }
+            ))
         }
         await bootstrap.conversationRuntime.updateSessionToolSources(sources)
     }
@@ -480,8 +566,10 @@ extension ChatRuntimeCoordinator {
         initialIsAutoModeEnabled: Bool = false,
         languageController: LanguagePreferenceController,
         richContentViewerController: RichContentViewerController,
+        visualSearchStore: VisualSearchStore,
         overrideStore: ManualModelOverrideStore = ManualModelOverrideStore(),
         webSearchSettings: WebSearchSettingsStore = WebSearchSettingsStore(),
+        searxngService: SearxngServiceController,
         kanjiGradeLevelStore: KanjiGradeLevelStore = KanjiGradeLevelStore()
     ) async throws -> ChatRuntimeCoordinator {
         let result = try await ManifoldKit.quickStart(
@@ -503,7 +591,9 @@ extension ChatRuntimeCoordinator {
             modelSelector: modelSelector,
             overrideStore: overrideStore,
             webSearchSettings: webSearchSettings,
+            searxngService: searxngService,
             richContentViewerController: richContentViewerController,
+            visualSearchStore: visualSearchStore,
             kanjiGradeLevelStore: kanjiGradeLevelStore
         )
 

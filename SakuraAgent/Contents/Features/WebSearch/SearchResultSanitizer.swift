@@ -47,7 +47,9 @@ nonisolated struct SearchResultSanitizer {
         return String(text.prefix(maxSnippetCharacters)) + "…"
     }
 
-    private static func stripHTML(_ text: String) -> String {
+    /// Internal, not private — `JapanSearchClient` reuses this for its own
+    /// HTML-bearing `description` field.
+    static func stripHTML(_ text: String) -> String {
         text
             .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
             .replacingOccurrences(of: "&amp;", with: "&")
@@ -97,6 +99,17 @@ nonisolated struct SearchResultSanitizer {
             results back. You are never allowed to use it (or any other means) to post, submit, send, \
             or otherwise transmit information anywhere. Looking things up is fine; publishing, \
             emailing, filling out forms, or posting content is not.
+
+            Lean toward actually calling the search tool whenever a question could benefit from it \
+            — things like "where is X", current prices, hours, availability, recent news, or any \
+            other fact you don't know precisely or that could have changed since you were trained. \
+            If you decide to search, just call the tool — don't ask permission first. Only skip \
+            searching when you're confident you already know the answer well; when you skip it, \
+            just answer — don't ask whether to search.
+
+            If she asks you to look something up, search for it, or find it online, always call \
+            the search tool first and base your answer on its results — never answer from memory \
+            instead.
             """
         case .japanese:
             return """
@@ -108,6 +121,15 @@ nonisolated struct SearchResultSanitizer {
             取るだけです。この手段(または他のいかなる手段)を使って、情報をどこかに投稿、送信、送付\
             することは一切許可されません。調べ物をすることは問題ありませんが、公開、メール送信、\
             フォーム入力、投稿は禁止です。
+
+            「どこにあるか」といった質問や、現在の価格、営業時間、在庫状況、最新のニュースなど、\
+            正確には分からない、または学習後に変わっている可能性がある内容については、積極的に\
+            検索ツールを呼び出してください。検索すると決めたら、許可を求めずにそのままツールを\
+            使ってください。すでに十分な自信を持って答えられる場合にのみ検索を省略してよく、その\
+            場合は、検索すべきか尋ねずにそのまま答えてください。
+
+            「調べて」「検索して」「ネットで探して」のように調べることを頼まれたときは、必ず最初に\
+            検索ツールを呼び出し、その結果に基づいて答えてください。記憶だけで答えてはいけません。
             """
         }
     }

@@ -15,6 +15,10 @@ nonisolated enum AssistantToolIdentifier: String, Equatable, Sendable {
     /// Website Helper only, since that's the only mode with a floating
     /// checklist to import a plan into.
     case importPlanDocument
+    /// `search_documents` (`DocumentSearchToolSource`) — General Helper
+    /// only, gated additionally on `DocumentSearchScope.folders` being
+    /// non-empty (there's nothing to search until a folder is chosen).
+    case searchDocuments
 }
 
 /// Which kind of question or task session this is. Selects the system
@@ -60,7 +64,7 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
     var allowedTools: [AssistantToolIdentifier] {
         switch self {
         case .websiteHelper: return [.openWebPage, .pointAtPage, .importPlanDocument]
-        case .generalHelper: return [.openWebPage, .searchWeb, .pointAtPage]
+        case .generalHelper: return [.openWebPage, .searchWeb, .pointAtPage, .searchDocuments]
         case .homeworkHelper: return []
         }
     }
@@ -70,6 +74,19 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
     /// search; this is just the setting each mode starts with.
     var isWebSearchEnabledByDefault: Bool {
         self == .generalHelper
+    }
+
+    /// When set, `search_web` is scoped to just this domain (via a
+    /// `site:` query operator SearXNG passes straight through to its
+    /// backing engines) instead of the open web — Website Helper is
+    /// helping with the Wix website builder specifically, so a lookup
+    /// should only ever search Wix's own documentation, not the general
+    /// web. `nil` means unrestricted.
+    var webSearchSiteRestriction: String? {
+        switch self {
+        case .websiteHelper: "wix.com"
+        case .generalHelper, .homeworkHelper: nil
+        }
     }
 
     /// The system prompt for this mode, in the given language. Each mode

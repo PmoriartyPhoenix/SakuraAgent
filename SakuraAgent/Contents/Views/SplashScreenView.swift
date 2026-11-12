@@ -64,8 +64,12 @@ struct SplashScreenView: View {
         .task {
             await coordinator.maintainUserPreferenceMemoryIfNeeded()
         }
+        .task {
+            await coordinator.checkSearxngIfNeeded()
+        }
         .onChange(of: coordinator.phase) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSympyAvailability) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.hasCheckedSearxngInstallation) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.optionalModelNamesAvailable) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.checklist.steps) { _, _ in attemptAutoAdvance() }
     }
@@ -87,6 +91,7 @@ struct SplashScreenView: View {
             coordinator.optionalModelNamesAvailable.isEmpty,
             coordinator.hasCheckedSympyAvailability,
             !coordinator.isSympyInstallOffered,
+            coordinator.hasCheckedSearxngInstallation,
             !coordinator.checklist.hasFailure
         else { return }
         let remainingDelay = dismissalPolicy.remainingDelay(launchDate: launchDate, now: Date())

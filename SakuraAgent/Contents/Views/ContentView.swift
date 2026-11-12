@@ -23,15 +23,21 @@ struct ContentView: View {
     let voiceInputCoordinator: VoiceInputCoordinator
     let richContentViewerController: RichContentViewerController
     let equationInputCoordinator: EquationInputCoordinator
+    let visualSearchStore: VisualSearchStore
+    let searxngService: SearxngServiceController
 
     init(
         voiceInputCoordinator: VoiceInputCoordinator,
         richContentViewerController: RichContentViewerController,
-        equationInputCoordinator: EquationInputCoordinator
+        equationInputCoordinator: EquationInputCoordinator,
+        visualSearchStore: VisualSearchStore,
+        searxngService: SearxngServiceController
     ) {
         self.voiceInputCoordinator = voiceInputCoordinator
         self.richContentViewerController = richContentViewerController
         self.equationInputCoordinator = equationInputCoordinator
+        self.visualSearchStore = visualSearchStore
+        self.searxngService = searxngService
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
         let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
@@ -40,7 +46,8 @@ struct ContentView: View {
             healthChecker: OllamaServiceHealthChecker(),
             homebrewLauncher: homebrewLauncher,
             commandRunner: commandRunner,
-            manifest: manifest
+            manifest: manifest,
+            searxngService: searxngService
         )
         languageController = LanguagePreferenceController()
         connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
@@ -66,7 +73,10 @@ struct ContentView: View {
                     voiceInputCoordinator: voiceInputCoordinator,
                     richContentViewerController: richContentViewerController,
                     equationInputCoordinator: equationInputCoordinator,
-                    declaredAgeRangeProvider: declaredAgeRangeProvider
+                    declaredAgeRangeProvider: declaredAgeRangeProvider,
+                    visualSearchStore: visualSearchStore,
+                    startupCoordinator: coordinator,
+                    searxngService: searxngService
                 )
             } else if let startupError {
                 VStack(spacing: 8) {
@@ -125,7 +135,9 @@ struct ContentView: View {
                 initialIsAutoModeEnabled: initialIsAutoModeEnabled,
                 languageController: languageController,
                 richContentViewerController: richContentViewerController,
+                visualSearchStore: visualSearchStore,
                 webSearchSettings: webSearchSettings,
+                searxngService: searxngService,
                 kanjiGradeLevelStore: kanjiGradeLevelStore
             )
         } catch {

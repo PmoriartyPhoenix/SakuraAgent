@@ -5,35 +5,26 @@ nonisolated protocol RawImageSearchClient: Sendable {
     func searchImages(query: String, maxResults: Int) async throws -> [ImageSearchResult]
 }
 
-/// Calls the same self-hosted SearXNG instance as `SearxngRawWebSearchClient`,
+/// Calls the same private SearXNG instance as `SearxngRawWebSearchClient`,
 /// but with `categories=images` so results carry an `img_src` rather than a
 /// text snippet. Reuses `SearxngWebSearchError` — same client, same failure
-/// modes (bad query URL, non-2xx response).
+/// modes (non-2xx response).
 nonisolated struct SearxngRawImageSearchClient: RawImageSearchClient {
-    private let baseURL: URL
-    private let urlSession: URLSession
+    private let transport: any SearxngTransport
 
-    init(baseURL: URL, timeout: TimeInterval = 10) {
-        self.baseURL = baseURL
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = timeout
-        configuration.timeoutIntervalForResource = timeout
-        self.urlSession = URLSession(configuration: configuration)
+    init(transport: any SearxngTransport) {
+        self.transport = transport
     }
 
     func searchImages(query: String, maxResults: Int) async throws -> [ImageSearchResult] {
-        var components = URLComponents(url: baseURL.appendingPathComponent("search"), resolvingAgainstBaseURL: false)
-        components?.queryItems = [
+        let queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "format", value: "json"),
             URLQueryItem(name: "categories", value: "images"),
         ]
-        guard let url = components?.url else {
-            throw SearxngWebSearchError.invalidQuery
-        }
 
-        let (data, response) = try await urlSession.data(from: url)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+        let (data, statusCode) = try await transport.get(path: "/search", queryItems: queryItems)
+        guard (200...299).contains(statusCode) else {
             throw SearxngWebSearchError.requestFailed
         }
 

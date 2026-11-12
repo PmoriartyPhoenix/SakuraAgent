@@ -23,6 +23,15 @@ struct StartupCoordinatorTests {
         sympyAvailable: Bool = true,
         pythonProcessRunner: FakeProcessRunner = FakeProcessRunner()
     ) -> StartupCoordinator {
+        // Never exercised by these tests (none call `checkSearxngIfNeeded()`
+        // or trigger an install/start) — a real `SearxngServiceController`
+        // pointed at a throwaway temp directory, with a `FakeProcessRunner`
+        // underneath, is enough to satisfy the dependency without touching
+        // the real filesystem location or spawning anything.
+        let searxngService = SearxngServiceController(
+            paths: SearxngPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("StartupCoordinatorTests.unused.\(UUID().uuidString)", isDirectory: true)),
+            processRunner: FakeProcessRunner()
+        )
         let commandRunner = AllowlistedCommandRunner(
             processRunner: processRunner,
             manifest: manifest,
@@ -43,6 +52,7 @@ struct StartupCoordinatorTests {
             homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner, isHomebrewInstalled: { homebrewInstalled }),
             commandRunner: commandRunner,
             manifest: manifest,
+            searxngService: searxngService,
             kyoikuKanjiFetcher: kyoikuKanjiFetcher,
             sympyAvailabilityChecker: sympyAvailabilityChecker,
             pythonEnvironmentCommandRunner: pythonEnvironmentCommandRunner,

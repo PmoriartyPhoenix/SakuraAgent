@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		F90474013097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing in Frameworks */ = {isa = PBXBuildFile; productRef = F90474003097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing */; };
+		F904D0A3309B2681007F2072 /* ForceGraph in Frameworks */ = {isa = PBXBuildFile; productRef = F904D0A2309B2681007F2072 /* ForceGraph */; };
 		F90EAF363072B82800F98275 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF353072B82800F98275 /* MarkdownUI */; };
 		F90EAF393072B84300F98275 /* Markdown in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF383072B84300F98275 /* Markdown */; };
 		F90EAF3C3072B85900F98275 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = F90EAF3B3072B85900F98275 /* KeyboardShortcuts */; };
@@ -116,6 +117,7 @@
 				F90EAFDC3073585B00F98275 /* ManifoldUI in Frameworks */,
 				F90EAFCE3073585B00F98275 /* ManifoldRuntime in Frameworks */,
 				F90EAFD83073585B00F98275 /* ManifoldTestSupport in Frameworks */,
+				F904D0A3309B2681007F2072 /* ForceGraph in Frameworks */,
 				F90EAFCC3073585B00F98275 /* ManifoldPersistenceTestSupport in Frameworks */,
 				F90EAFA83073585B00F98275 /* ManifoldAppEval in Frameworks */,
 				F90EAFA23073585B00F98275 /* fuzz-chat in Frameworks */,
@@ -222,6 +224,7 @@
 				F90EAFDF3073585B00F98275 /* ManifoldVoice */,
 				F9E62D5D308CFF84002C46EB /* SwiftMath */,
 				F90474003097E28C00036FE5 /* GoogleAPIClientForREST_Safebrowsing */,
+				F904D0A2309B2681007F2072 /* ForceGraph */,
 			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* SakuraAgent.app */;
@@ -286,6 +289,7 @@
 				F90EAF403072B8CA00F98275 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
 				F9E62D45308CF7DA002C46EB /* XCRemoteSwiftPackageReference "SwiftMath" */,
 				F90473FF3097E26F00036FE5 /* XCRemoteSwiftPackageReference "google-api-objectivec-client-for-rest" */,
+				F904D0A1309B2681007F2072 /* XCRemoteSwiftPackageReference "ForceGraph" */,
 			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
@@ -641,6 +645,14 @@
 				minimumVersion = 5.5.0;
 			};
 		};
+		F904D0A1309B2681007F2072 /* XCRemoteSwiftPackageReference "ForceGraph" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/ianleon/ForceGraph.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.3.0;
+			};
+		};
 		F90EAF333072B7B100F98275 /* XCRemoteSwiftPackageReference "ManifoldKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/ManifoldKit/ManifoldKit.git";
@@ -704,6 +716,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F90473FF3097E26F00036FE5 /* XCRemoteSwiftPackageReference "google-api-objectivec-client-for-rest" */;
 			productName = GoogleAPIClientForREST_Safebrowsing;
+		};
+		F904D0A2309B2681007F2072 /* ForceGraph */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F904D0A1309B2681007F2072 /* XCRemoteSwiftPackageReference "ForceGraph" */;
+			productName = ForceGraph;
 		};
 		F90EAF353072B82800F98275 /* MarkdownUI */ = {
 			isa = XCSwiftPackageProductDependency;

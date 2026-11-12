@@ -12,6 +12,11 @@ extension Notification.Name {
 
 @main
 struct SakuraAgentApp: App {
+    // Created by the adaptor before this struct's own state, and owns
+    // `SearxngServiceController` for the whole app lifetime — see
+    // `AppDelegate`'s doc comment for why it lives there instead of here.
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     // Lives here, not inside `MainChatWindowView`, so the dictation window
     // (a sibling `Window` scene below) can observe the same live
     // recognition session the mic button starts — scenes can't reach into
@@ -24,13 +29,19 @@ struct SakuraAgentApp: App {
     // Shared with the "equation-pad" window below the same way
     // `voiceInputCoordinator` is shared with "dictation".
     @State private var equationInputCoordinator = EquationInputCoordinator()
+    // Shared with the "search-results" window below, same reasoning as
+    // `richContentViewerController` — the keyword graph lives in the main
+    // window's inspector, but the detailed result list is a sibling scene.
+    @State private var visualSearchStore = VisualSearchStore()
 
     var body: some Scene {
         WindowGroup {
             ContentView(
                 voiceInputCoordinator: voiceInputCoordinator,
                 richContentViewerController: richContentViewerController,
-                equationInputCoordinator: equationInputCoordinator
+                equationInputCoordinator: equationInputCoordinator,
+                visualSearchStore: visualSearchStore,
+                searxngService: appDelegate.searxngService
             )
         }
         .commands {
@@ -55,10 +66,19 @@ struct SakuraAgentApp: App {
         // Deliberately no `.windowResizability(.contentSize)` here (unlike
         // "dictation" above) — image grids benefit from being resized larger
         // by the user, so this keeps the default `.automatic` resizability.
-        Window(String(localized: "Search Results"), id: "search-media") {
+        Window(String(localized: "Image Results"), id: "search-media") {
             RichContentViewerWindowView(controller: richContentViewerController)
         }
         .defaultSize(width: 560, height: 440)
+
+        // Web/document search results and the keyword graph's "Open
+        // Results Window" button both target this id. Shares
+        // `visualSearchStore` with the main window the same way
+        // `richContentViewerController` is shared with "search-media".
+        Window(String(localized: "Search Results"), id: "search-results") {
+            SearchResultsWindowView(store: visualSearchStore)
+        }
+        .defaultSize(width: 620, height: 520)
 
         // No shared state to thread through here — `DictionaryLookupWindowView`
         // is self-contained (its own `DictionaryLookupStore()`), unlike the

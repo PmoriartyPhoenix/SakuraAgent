@@ -16,8 +16,14 @@ struct AssistantModeTests {
 
     @Test func allowedToolsMatchEachModesNeeds() {
         #expect(AssistantMode.websiteHelper.allowedTools == [.openWebPage, .pointAtPage, .importPlanDocument])
-        #expect(AssistantMode.generalHelper.allowedTools == [.openWebPage, .searchWeb, .pointAtPage])
+        #expect(AssistantMode.generalHelper.allowedTools == [.openWebPage, .searchWeb, .pointAtPage, .searchDocuments])
         #expect(AssistantMode.homeworkHelper.allowedTools == [])
+    }
+
+    @Test func onlyWebsiteHelperHasAWebSearchSiteRestriction() {
+        #expect(AssistantMode.websiteHelper.webSearchSiteRestriction == "wix.com")
+        #expect(AssistantMode.generalHelper.webSearchSiteRestriction == nil)
+        #expect(AssistantMode.homeworkHelper.webSearchSiteRestriction == nil)
     }
 
     @Test func websiteHelperSystemPromptMentionsWix() {

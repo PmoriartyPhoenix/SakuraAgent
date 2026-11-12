@@ -1,42 +1,48 @@
 import Foundation
 
 nonisolated enum SearxngWebSearchError: Error, Equatable {
-    case invalidQuery
     case requestFailed
 }
 
-/// Calls a self-hosted SearXNG instance's JSON search API directly
-/// (`<baseURL>/search?q=<query>&format=json`). The response shape was
-/// confirmed against SearXNG's own documentation, not assumed — see
+/// Calls the app's private SearXNG instance's JSON search API directly
+/// (`/search?q=<query>&format=json`), over whatever `SearxngTransport` the
+/// caller provides — in production, `UnixSocketHTTPTransport` talking to the
+/// app's own child-process instance. The response shape was confirmed
+/// against SearXNG's own documentation, not assumed — see
 /// `Docs/Decisions/Package-Choices.md`. Kept in its own file, separate from
 /// `WebSearchCoordinator`'s testable logic, for the same reason as Phase
 /// 5's Ollama network clients: a real network call isn't something a unit
 /// test can exercise, and splitting it out keeps that fact from dragging
 /// down the coordinator's own coverage number.
 nonisolated struct SearxngRawWebSearchClient: RawWebSearchClient {
-    private let baseURL: URL
-    private let urlSession: URLSession
+    private let transport: any SearxngTransport
+    /// The `WebSearchSettingsStore.selectedEngines` checkbox list, sent as
+    /// SearXNG's `engines` parameter. Empty means no override — the
+    /// instance's own default engine set applies.
+    private let engines: Set<String>
 
-    init(baseURL: URL, timeout: TimeInterval = 10) {
-        self.baseURL = baseURL
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = timeout
-        configuration.timeoutIntervalForResource = timeout
-        self.urlSession = URLSession(configuration: configuration)
+    init(transport: any SearxngTransport, engines: Set<String> = []) {
+        self.transport = transport
+        self.engines = engines
     }
 
-    func search(query: String, maxResults: Int) async throws -> [SearchResult] {
-        var components = URLComponents(url: baseURL.appendingPathComponent("search"), resolvingAgainstBaseURL: false)
-        components?.queryItems = [
+    func search(query: String, maxResults: Int, categories: Set<String> = []) async throws -> [SearchResult] {
+        var queryItems = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "format", value: "json"),
         ]
-        guard let url = components?.url else {
-            throw SearxngWebSearchError.invalidQuery
+        // An explicit engine list is the finer-grained override: SearXNG
+        // ANDs `engines=`/`categories=` together, and an engine chosen
+        // outside the requested category would silently zero out the
+        // results, so `engines` wins outright rather than combining.
+        if !engines.isEmpty {
+            queryItems.append(URLQueryItem(name: "engines", value: engines.sorted().joined(separator: ",")))
+        } else if !categories.isEmpty {
+            queryItems.append(URLQueryItem(name: "categories", value: categories.sorted().joined(separator: ",")))
         }
 
-        let (data, response) = try await urlSession.data(from: url)
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
+        let (data, statusCode) = try await transport.get(path: "/search", queryItems: queryItems)
+        guard (200...299).contains(statusCode) else {
             throw SearxngWebSearchError.requestFailed
         }
 

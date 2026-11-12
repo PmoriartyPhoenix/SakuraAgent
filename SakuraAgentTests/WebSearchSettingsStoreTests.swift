@@ -28,15 +28,4 @@ struct WebSearchSettingsStoreTests {
         store.setEnabled(false, for: .generalHelper)
         #expect(!store.isEnabled(for: .generalHelper))
     }
-
-    @Test func defaultsToLocalhost8080WhenNothingIsStored() {
-        let store = makeStore()
-        #expect(store.searxngBaseURL == URL(string: "http://localhost:8080")!)
-    }
-
-    @Test func settingTheBaseURLPersistsIt() {
-        let store = makeStore()
-        store.setSearxngBaseURL(URL(string: "http://192.168.1.50:8080")!)
-        #expect(store.searxngBaseURL == URL(string: "http://192.168.1.50:8080")!)
-    }
 }

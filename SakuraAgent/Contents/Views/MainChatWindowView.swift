@@ -35,8 +35,20 @@ struct MainChatWindowView: View {
     /// sheet and by the chat-input advisory check, neither of which
     /// needs to own the system permission request itself.
     let declaredAgeRangeProvider: DeclaredAgeRangeProvider
+    /// Owned by `SakuraAgentApp`, same arm's-length relationship as
+    /// `richContentViewerController` — the separate "Search Results"
+    /// window is a sibling `Window` scene, not a child view.
+    let visualSearchStore: VisualSearchStore
+    /// Owned by `ContentView`, threaded through just so Settings' "Startup
+    /// Status" section can show the same checklist the splash screen does.
+    let startupCoordinator: StartupCoordinator
+    /// Owned by `AppDelegate`/`ContentView`, same reasoning as
+    /// `startupCoordinator` — Settings' "Startup Status" section also shows
+    /// and can restart the private search engine.
+    let searxngService: SearxngServiceController
 
     @State private var showModelManagement = false
+    @State private var isShowingVisualSearchInspector = false
     @State private var selectedMode: AssistantMode = .generalHelper
     @State private var isShowingPlanImporter = false
     @State private var isShowingDocumentAttachmentImporter = false
@@ -82,12 +94,28 @@ struct MainChatWindowView: View {
             chatTriggerBanner
             promptSafetyBanner
             chatArea
+            LookupActivityStatusView(
+                searchStatusReporter: coordinator.searchStatusReporter,
+                ensembleStatusReporter: coordinator.ensembleStatusReporter,
+                isDictionaryLookupRunning: isRunningChatTrigger
+            )
             autoModeResolvedModeRow
         }
         .environment(coordinator.viewModel)
         .modelContainer(coordinator.bootstrap.modelContainer)
+        .modifier(VisualSearchChatModifier(
+            store: visualSearchStore,
+            coordinator: coordinator,
+            languageController: languageController,
+            isShowingInspector: $isShowingVisualSearchInspector
+        ))
         .toolbar {
             ToolbarItemGroup {
+                SearchGraphToolbarButton(
+                    hasUnseenResults: visualSearchStore.hasUnseenResults && visualSearchStore.ownerID == coordinator.id
+                ) {
+                    isShowingVisualSearchInspector.toggle()
+                }
                 AssistantModeSelector(
                     selectedMode: $selectedMode,
                     isAutoModeEnabled: isAutoModeEnabledBinding,
@@ -249,7 +277,9 @@ struct MainChatWindowView: View {
                 updateCheckCoordinator: updateCheckCoordinator,
                 kanjiGradeLevelStore: kanjiGradeLevelStore,
                 systemPromptPreview: coordinator.localizedBaseSystemPrompt(for: selectedMode),
-                declaredAgeRangeProvider: declaredAgeRangeProvider
+                declaredAgeRangeProvider: declaredAgeRangeProvider,
+                startupCoordinator: startupCoordinator,
+                searxngService: searxngService
             ) {
                 Task {
                     coordinator.applyModeAndLanguage()

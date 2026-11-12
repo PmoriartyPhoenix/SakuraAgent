@@ -39,7 +39,7 @@ nonisolated struct EnsembleVerifier {
         mathSolver: PythonMathSolver = PythonMathSolver(commandRunner: PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner())),
         statedAnswerExtractor: StatedAnswerExtractor = StatedAnswerExtractor(),
         replyReviewer: EnsembleReplyReviewer = EnsembleReplyReviewer(),
-        webSearchCoordinator: WebSearchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(baseURL: WebSearchSettingsStore().searxngBaseURL)),
+        webSearchCoordinator: WebSearchCoordinator = WebSearchCoordinator(client: SearxngRawWebSearchClient(transport: UnixSocketHTTPTransport(socketPath: SearxngPaths().socketURL.path), engines: WebSearchSettingsStore().selectedEngines)),
         searchResultSanitizer: SearchResultSanitizer = SearchResultSanitizer(),
         router: LocalModelRouter = LocalModelRouter(catalog: (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])),
         healthChecker: OllamaServiceHealthChecker = OllamaServiceHealthChecker()
