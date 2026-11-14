@@ -166,6 +166,23 @@ struct StartupCoordinatorTests {
         #expect(coordinator.missingModelCategories == [.vision])
     }
 
+    @Test func blankOtherFieldFallsBackToTheCategorySuggestion() async {
+        let coordinator = makeCoordinator(
+            health: .succeed(modelNames: ["qwen3:8b"]),
+            modelCatalog: ModelCapabilityCatalog(entries: [
+                ModelCapabilityEntry(modelName: "qwen3:8b", strengths: [.general], isRouterCandidate: true),
+                ModelCapabilityEntry(modelName: "qwen3:4b", strengths: [.code], isRouterCandidate: false),
+            ])
+        )
+        await coordinator.start()
+
+        #expect(coordinator.suggestedModelName(for: .code) == "qwen3:4b")
+        #expect(coordinator.suggestedModelName(for: .vision) == nil)
+        #expect(coordinator.modelNameToInstall(typed: "  ", filling: .code) == "qwen3:4b")
+        #expect(coordinator.modelNameToInstall(typed: " my-model:7b ", filling: .code) == "my-model:7b")
+        #expect(coordinator.modelNameToInstall(typed: "", filling: .vision).isEmpty)
+    }
+
     @Test func readyWhenReachableAndAllRequiredModelsPresent() async {
         let coordinator = makeCoordinator(health: .succeed(modelNames: ["qwen3:8b", "qwen3:4b"]))
 

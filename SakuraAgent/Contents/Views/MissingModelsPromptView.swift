@@ -43,7 +43,9 @@ struct MissingModelsPromptView: View {
                 Text(String(localized: "Other"))
                     .font(.caption.bold())
                 HStack {
-                    TextField(String(localized: "Model name, e.g. llama3.2-vision:11b"), text: $otherModelName)
+                    // The greyed placeholder is the suggestion for the chosen category;
+                    // leaving the field empty installs exactly that.
+                    TextField(coordinator.suggestedModelName(for: otherModelCategory) ?? String(localized: "Model name, e.g. llama3.2-vision:11b"), text: $otherModelName)
                         .textFieldStyle(.roundedBorder)
                     Picker(String(localized: "Fills"), selection: $otherModelCategory) {
                         ForEach(coordinator.missingModelCategories, id: \.self) { category in
@@ -52,10 +54,10 @@ struct MissingModelsPromptView: View {
                     }
                     .labelsHidden()
                     .frame(width: 90)
-                    Button(String(localized: "Install other")) {
+                    Button(otherModelName.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Install suggested") : String(localized: "Install other")) {
                         coordinator.installCustomCoverageModel(named: otherModelName, filling: otherModelCategory)
                     }
-                    .disabled(otherModelName.trimmingCharacters(in: .whitespaces).isEmpty || coordinator.isInstallingCoverageModels)
+                    .disabled(coordinator.modelNameToInstall(typed: otherModelName, filling: otherModelCategory).isEmpty || coordinator.isInstallingCoverageModels)
                 }
                 if let error = coordinator.lastCustomInstallError {
                     Text(error).font(.caption).foregroundStyle(.red)

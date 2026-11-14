@@ -662,7 +662,7 @@ final class StartupCoordinator {
     /// in the bundled catalog. Invalid names are rejected before any process
     /// starts; `lastCustomInstallError` explains why.
     func installCustomCoverageModel(named rawName: String, filling category: ModelCategory) {
-        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = modelNameToInstall(typed: rawName, filling: category)
         guard !isInstallingCoverageModels else { return }
         guard AllowlistedCommandRunner.isValidUserChosenModelName(name) else {
             lastCustomInstallError = String(localized: "That doesn't look like an Ollama model name (for example llama3.2-vision:11b).")
@@ -673,6 +673,20 @@ final class StartupCoordinator {
     }
 
     private(set) var lastCustomInstallError: String?
+
+    /// The bundled model suggested for `category` (the first manifest model
+    /// with that strength that isn't installed), shown greyed out in the
+    /// "Other" field and installed when the field is left empty.
+    func suggestedModelName(for category: ModelCategory) -> String? {
+        ModelCoverage.recommendedModelNames(for: [category], installedModelNames: installedModelNamesAtLastCheck, manifest: manifest, catalog: modelCatalog).first
+    }
+
+    /// What to pull: whatever was typed, or — when the field is blank — the
+    /// suggestion for the category.
+    func modelNameToInstall(typed rawName: String, filling category: ModelCategory) -> String {
+        let typed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? (suggestedModelName(for: category) ?? "") : typed
+    }
 
     private func pullCustomCoverageModel(_ name: String, filling category: ModelCategory) async {
         isInstallingCoverageModels = true

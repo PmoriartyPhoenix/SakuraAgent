@@ -176,10 +176,13 @@ nonisolated struct EnsemblePanel: Sendable {
             reporter.append(note: imageNote)
         }
 
-        async let webNote = webAgentNote(question: searchQuestion, webSearch: webSearch)
+        // Immutable copies: `async let` runs concurrently, so it must not capture the mutable vars above.
+        let finalSearchQuestion = searchQuestion
+        let finalMemberQuestion = memberQuestion
+        async let webNote = webAgentNote(question: finalSearchQuestion, webSearch: webSearch)
         async let mathNote = mathAgentNote(question: question, language: language)
         // Cloud members use no local memory, so they run alongside the local batches.
-        async let cloudNotes = runCloudMembers(cloudMembers, question: memberQuestion, language: language)
+        async let cloudNotes = runCloudMembers(cloudMembers, question: finalMemberQuestion, language: language)
 
         let installedModels = allInstalledModels.filter { $0.name != answeringModelName && $0.name != visionModelNameInUse }
         let panelNames = await router.routePanel(
