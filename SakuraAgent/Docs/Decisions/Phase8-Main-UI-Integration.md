@@ -134,3 +134,8 @@ are nearly or fully 0% — each only renders under a UI state this dev Mac's tes
 (Ollama down, Settings sheet opened, a plan actively loaded in Website Helper mode) — the same
 documented pattern every prior phase's unhosted/conditionally-hosted views followed. 251 tests
 passing total.
+
+## Extended for opt-in cloud connectors (Plans/Cloud-Connectors.md)
+
+The main chat runtime is still Ollama-only (`quickStart(backends: [OllamaBackends.self], ...)`). Cloud providers (Anthropic, OpenAI, Gemini, Kimi) were added only as **opt-in Ensemble panel members and an image reader**, through the app's own one-shot clients — not through ManifoldKit's cloud backends. They are off by default, need a stored key, a confirmed privacy warning and a per-mode "Allow cloud" switch, and are always marked in the UI when used. API keys live in the Keychain and are held in memory only as `SecureString`. A cloud model can also be picked explicitly as the *main chat model* (Claude, OpenAI, Kimi via ManifoldKit's backends, registered lazily on first pick). Local stays the default, the pick is never persisted, and a persistent badge shows while it is active. ManifoldKit reads its key from its own keychain, so a copy is stored there only while a cloud model is active and removed on return to local.
+

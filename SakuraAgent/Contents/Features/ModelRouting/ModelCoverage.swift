@@ -33,9 +33,23 @@ nonisolated enum ModelCategory: CaseIterable, Equatable, Sendable {
 /// models could fill them. Classification comes from
 /// `ModelCapabilityCatalog`'s configured strengths, not from model names.
 nonisolated enum ModelCoverage {
-    static func missingCategories(installedModelNames: [String], catalog: ModelCapabilityCatalog) -> [ModelCategory] {
+    /// `connectorServices` are enabled, ready cloud connectors; one that
+    /// covers a category's strength fills it even with no local model.
+    static func missingCategories(installedModelNames: [String], catalog: ModelCapabilityCatalog, connectorServices: [ConnectorService] = []) -> [ModelCategory] {
         ModelCategory.allCases.filter { category in
             !installedModelNames.contains { catalog.strengths(for: $0).contains(category.strength) }
+                && !connectorServices.contains { $0.coveredStrengths.contains(category.strength) }
+        }
+    }
+
+    /// Categories with no local model that an enabled connector fills, with
+    /// the first connector that does — so the UI can say "covered by X (cloud)".
+    static func categoriesCoveredByConnectors(installedModelNames: [String], catalog: ModelCapabilityCatalog, connectorServices: [ConnectorService]) -> [(category: ModelCategory, service: ConnectorService)] {
+        ModelCategory.allCases.compactMap { category in
+            guard !installedModelNames.contains(where: { catalog.strengths(for: $0).contains(category.strength) }),
+                  let service = connectorServices.first(where: { $0.coveredStrengths.contains(category.strength) })
+            else { return nil }
+            return (category, service)
         }
     }
 

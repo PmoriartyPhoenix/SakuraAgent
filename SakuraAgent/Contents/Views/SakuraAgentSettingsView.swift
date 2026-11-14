@@ -10,6 +10,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
     case webSearch
     case japaneseOutput
     case ensemble
+    case connectors
     case ollamaServer
     case generation
     case chatTriggers
@@ -25,6 +26,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .webSearch: return String(localized: "Web Search")
         case .japaneseOutput: return String(localized: "Japanese Output")
         case .ensemble: return String(localized: "Ensemble")
+        case .connectors: return String(localized: "Connectors")
         case .ollamaServer: return String(localized: "Ollama Server")
         case .generation: return String(localized: "Generation")
         case .chatTriggers: return String(localized: "Chat Triggers")
@@ -45,6 +47,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .webSearch: return "magnifyingglass"
         case .japaneseOutput: return "character.book.closed"
         case .ensemble: return "checkmark.seal"
+        case .connectors: return "cloud"
         case .ollamaServer: return "server.rack"
         case .generation: return "slider.horizontal.3"
         case .chatTriggers: return "bolt.badge.a"
@@ -247,6 +250,7 @@ struct SakuraAgentSettingsView: View {
         case .webSearch: webSearchForm
         case .japaneseOutput: japaneseOutputForm
         case .ensemble: ensembleForm
+        case .connectors: CloudConnectorsSettingsSectionView()
         case .ollamaServer: ollamaServerForm
         case .generation: generationForm
         case .chatTriggers: ChatTriggerSettingsSectionView()

@@ -15,11 +15,14 @@ struct EnsembleThinkingView: View {
                     .italic()
                     .foregroundStyle(.secondary)
                 ForEach(reporter.panelNotes) { note in
-                    Text("\(note.title): \(Self.preview(note.text))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    HStack(spacing: 4) {
+                        if note.isCloud { CloudServiceBadge(service: note.service) }
+                        Text("\(note.title): \(Self.preview(note.text))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

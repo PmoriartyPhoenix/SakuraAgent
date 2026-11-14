@@ -91,6 +91,8 @@ final class StartupCoordinator {
     /// install prompt and pulled by `installRecommendedCoverageModels()`.
     private(set) var recommendedCoverageModelNames: [String] = []
     private(set) var isInstallingCoverageModels = false
+    /// Categories with no local model that an enabled cloud connector covers.
+    private(set) var categoriesCoveredByCloud: [(category: ModelCategory, service: ConnectorService)] = []
     private var hasDeclinedCoveragePrompt = false
 
     /// `true` while the "missing model" prompt should be on screen: a
@@ -112,6 +114,7 @@ final class StartupCoordinator {
     private let pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner
     private let updateChecker: UpdateChecker
     private let userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer
+    private let enabledConnectorServices: @Sendable () -> [ConnectorService]
     private let isHomebrewInstalled: @Sendable () -> Bool
     private let isOllamaInstalled: @Sendable () -> Bool
     private let hasSufficientDiskSpace: @Sendable () -> Bool
@@ -148,6 +151,7 @@ final class StartupCoordinator {
         isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
         isOllamaInstalled: @escaping @Sendable () -> Bool = { AllowlistedCommandRunner.defaultLocateExecutable("ollama") != nil },
         hasSufficientDiskSpace: @escaping @Sendable () -> Bool = { DiskSpaceChecker.hasSufficientSpaceForModelPull() },
+        enabledConnectorServices: @escaping @Sendable () -> [ConnectorService] = { ConnectorAvailability().enabledReadyCloudServices() },
         pollInterval: Duration = .seconds(1),
         maxPollAttempts: Int = 15,
         stepPacingDelay: Duration = .milliseconds(350)
@@ -167,6 +171,7 @@ final class StartupCoordinator {
         self.isHomebrewInstalled = isHomebrewInstalled
         self.isOllamaInstalled = isOllamaInstalled
         self.hasSufficientDiskSpace = hasSufficientDiskSpace
+        self.enabledConnectorServices = enabledConnectorServices
         self.pollInterval = pollInterval
         self.maxPollAttempts = maxPollAttempts
         self.stepPacingDelay = stepPacingDelay
@@ -607,16 +612,25 @@ final class StartupCoordinator {
     /// Raises the "Check model coverage" alert when no installed model fills
     /// one of code / vision / general / thinking; clears it once covered.
     private func evaluateModelCoverage(installedModelNames: [String]) {
-        missingModelCategories = ModelCoverage.missingCategories(installedModelNames: installedModelNames, catalog: modelCatalog)
+        let connectorServices = enabledConnectorServices()
+        missingModelCategories = ModelCoverage.missingCategories(installedModelNames: installedModelNames, catalog: modelCatalog, connectorServices: connectorServices)
+        categoriesCoveredByCloud = ModelCoverage.categoriesCoveredByConnectors(installedModelNames: installedModelNames, catalog: modelCatalog, connectorServices: connectorServices)
         recommendedCoverageModelNames = ModelCoverage.recommendedModelNames(
             for: missingModelCategories,
             installedModelNames: installedModelNames,
             manifest: manifest,
             catalog: modelCatalog
         )
-        checklist.appendStep(id: StartupStepID.checkModelCoverage, title: String(localized: "Check model coverage"))
+        // Local models are preferred; say plainly when cloud is what covers a category.
+        var coverageTitle = String(localized: "Check model coverage")
+        if !categoriesCoveredByCloud.isEmpty {
+            let covered = categoriesCoveredByCloud.map { "\($0.category.displayName): \($0.service.shortName)" }.joined(separator: ", ")
+            coverageTitle += String(localized: " — covered by cloud (\(covered))")
+        }
+        checklist.appendStep(id: StartupStepID.checkModelCoverage, title: coverageTitle)
         if missingModelCategories.isEmpty {
             checklist.succeed(StartupStepID.checkModelCoverage)
+
         } else {
             let names = missingModelCategories.map(\.displayName).joined(separator: ", ")
             checklist.fail(StartupStepID.checkModelCoverage, message: String(localized: "No \(names) model installed"))

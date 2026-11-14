@@ -34,6 +34,14 @@ final class ChatRuntimeCoordinator {
     private let webSearchCoordinator: WebSearchCoordinator
     private let searxngWebSearchRuntime: SearxngWebSearchRuntime
     private let replySpeaker = ChatReplySpeaker()
+    private let cloudPanelMemberFactory = CloudPanelMemberFactory()
+    private let mainChatKeyHandoff: any MainChatKeyHandoff = ManifoldKeychainKeyHandoff()
+    private var hasRegisteredCloudBackends = false
+    /// The cloud service chosen as the main chat model, or `nil` — the normal
+    /// state: local models answer. Never persisted, so every launch starts
+    /// local, and never set by routing or mode defaults, only by an explicit
+    /// pick in the model menu.
+    private(set) var activeCloudMainService: ConnectorService?
     private let ensemblePanel = EnsemblePanel(
         router: LocalModelRouter(catalog: (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: []), modelLister: OllamaInstalledModelLister())
     )
@@ -245,6 +253,8 @@ final class ChatRuntimeCoordinator {
         }
         applyModeAndLanguage()
         await installToolSources()
+        // A mode that doesn't allow cloud must not keep sending to it.
+        enforceCloudMainStillAllowed()
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? mode.defaultModelName)
     }
 
@@ -262,6 +272,7 @@ final class ChatRuntimeCoordinator {
         attachedPlanCandidateStore.clearLatestAttachment()
         applyModeAndLanguage()
         await installToolSources()
+        enforceCloudMainStillAllowed()
         selectEndpoint(modelName: overrideStore.pinnedModelName ?? Self.customModeDefaultModelName)
     }
 
@@ -373,6 +384,9 @@ final class ChatRuntimeCoordinator {
             return nil
         }
         guard !question.isEmpty || !viewModel.stagedAttachments.isEmpty, viewModel.isModelLoaded, !viewModel.isGenerating, !isPanelTurnInFlight else { return }
+        // If the user turned the connector off, removed its key, or moved to a
+        // mode that doesn't allow cloud, go back to local before anything is sent.
+        enforceCloudMainStillAllowed()
 
         lastTurnUsedPanel = ensembleSettings.isEnabled && selectedCustomModeID == nil && (!question.isEmpty || !attachedImages.isEmpty)
         if lastTurnUsedPanel {
@@ -385,7 +399,10 @@ final class ChatRuntimeCoordinator {
                 webSearch: panelWebSearch,
                 reporter: ensembleStatusReporter,
                 imageAttachments: attachedImages,
-                maximumModelMembers: ensembleSettings.panelModelCount
+                maximumModelMembers: ensembleSettings.panelModelCount,
+                // Empty unless the user enabled a connector AND this mode allows cloud.
+                cloudMembers: cloudPanelMemberFactory.members(for: selectedMode),
+                cloudVision: cloudPanelMemberFactory.visionMember(for: selectedMode)
             )
             inFlightPanelNotes = result.notes
             pendingEnsembleBrief = result.brief
@@ -401,6 +418,19 @@ final class ChatRuntimeCoordinator {
         pendingEnsembleBrief = ""
         applyModeAndLanguage()
         isPanelTurnInFlight = false
+    }
+
+    /// Cloud services that could receive the next send: a connector is enabled
+    /// and the current mode allows cloud, and a panel would actually run.
+    /// Empty (so the warning banner stays hidden) in every all-local case.
+    var eligibleCloudServices: [ConnectorService] {
+        var services = activeCloudMainService.map { [$0] } ?? []
+        if ensembleSettings.isEnabled, selectedCustomModeID == nil {
+            for service in cloudPanelMemberFactory.availability.activeCloudServices(in: selectedMode) where !services.contains(service) {
+                services.append(service)
+            }
+        }
+        return services
     }
 
     /// Agent notes to show above `message`'s answer: filed notes for a
@@ -616,6 +646,7 @@ final class ChatRuntimeCoordinator {
     /// Pins `modelName` and routes to it immediately — the toolbar model
     /// picker's "pinned" path.
     func pinModel(_ modelName: String?) {
+        returnToLocalModel()
         overrideStore.setPinnedModel(modelName)
         selectEndpoint(modelName: modelName ?? selectedMode.defaultModelName)
     }
@@ -631,6 +662,9 @@ final class ChatRuntimeCoordinator {
     /// `APIEndpointRecord`) since its `id` is a fresh `UUID` every
     /// construction and would never compare equal.
     private func selectEndpoint(modelName: String) {
+        // While a cloud model is explicitly chosen, routing and mode
+        // defaults must not swap it back to a local one behind the user's back.
+        guard activeCloudMainService == nil else { return }
         let baseURL = ollamaServerSettings.baseURL.absoluteString
         if let current = viewModel.selectedEndpoint, current.modelName == modelName, current.baseURL == baseURL {
             return
@@ -642,6 +676,55 @@ final class ChatRuntimeCoordinator {
 }
 
 extension ChatRuntimeCoordinator {
+    /// Cloud services the model menu may offer as the main model right now:
+    /// set up, allowed in this mode, and able to be a main model.
+    var cloudMainModelChoices: [ConnectorService] {
+        guard selectedCustomModeID == nil else { return [] }
+        return cloudPanelMemberFactory.availability.activeCloudServices(in: selectedMode).filter(\.supportsMainChatModel)
+    }
+
+    /// Makes `service` the main chat model after an explicit user pick.
+    /// Returns `false` (leaving the local model in place) if it isn't allowed
+    /// or couldn't be set up.
+    @discardableResult
+    func selectCloudMainModel(_ service: ConnectorService) -> Bool {
+        guard cloudMainModelChoices.contains(service),
+              let key = cloudPanelMemberFactory.keys.apiKey(for: service),
+              let endpoint = CloudMainChatEndpointFactory.endpoint(for: service, modelName: cloudPanelMemberFactory.settings.modelName(for: service))
+        else { return false }
+        if !hasRegisteredCloudBackends {
+            CloudSaaSBackends.register(with: bootstrap.inferenceService)
+            hasRegisteredCloudBackends = true
+        }
+        // Drop any copy for a previously chosen service before adding this one.
+        returnToLocalModel()
+        do {
+            try mainChatKeyHandoff.handOff(key, account: endpoint.keychainAccount)
+        } catch {
+            return false
+        }
+        activeCloudMainService = service
+        viewModel.selectedEndpoint = endpoint
+        viewModel.dispatchSelectedLoad()
+        return true
+    }
+
+    /// Back to the local model, and removes ManifoldKit's keychain copy of
+    /// the key. A no-op when no cloud model is active.
+    func returnToLocalModel() {
+        guard let service = activeCloudMainService else { return }
+        mainChatKeyHandoff.remove(account: CloudMainChatEndpointFactory.keychainAccount(for: service))
+        activeCloudMainService = nil
+        selectEndpoint(modelName: overrideStore.pinnedModelName ?? selectedMode.defaultModelName)
+    }
+
+    /// Reverts to local if the active cloud service stopped being allowed.
+    func enforceCloudMainStillAllowed() {
+        if let service = activeCloudMainService, !cloudMainModelChoices.contains(service) {
+            returnToLocalModel()
+        }
+    }
+
     /// Bootstraps the Ollama-only runtime and assembles the coordinator.
     /// Separated from `init` so it can be `async` and `throws` without
     /// making the coordinator itself conditionally-initialized.

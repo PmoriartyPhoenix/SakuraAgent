@@ -16,8 +16,35 @@ nonisolated struct EnsembleAgentNote: Equatable, Sendable, Identifiable {
     /// Short label, e.g. a model name, "Web search", or "Python".
     let title: String
     let text: String
+    /// Where this agent ran. Anything other than `.local` means the question
+    /// (and possibly an image) left this Mac, and the UI marks it so.
+    var service: ConnectorService = .local
 
-    var id: String { "\(kind)-\(title)" }
+    var id: String { "\(kind)-\(service.rawValue)-\(title)" }
+    var isCloud: Bool { service.isCloud }
+}
+
+/// A cloud model joining the panel next to the local ones. Built by the
+/// caller only for services the user enabled **and** the mode allows.
+nonisolated struct CloudPanelMember: Sendable {
+    let service: ConnectorService
+    let modelName: String
+    let client: any PanelMemberClient
+}
+
+/// A cloud model that may read an attached image when no local vision model
+/// is installed. Same gating as `CloudPanelMember`.
+nonisolated struct CloudVisionMember: Sendable {
+    let service: ConnectorService
+    let modelName: String
+    let describer: any ImageDescribing
+}
+
+/// One line of "what went where" for a turn, shown with the reply.
+nonisolated struct CloudTransmission: Equatable, Sendable {
+    let service: ConnectorService
+    /// True when an image (or scanned page) was sent, not just text.
+    let includedImage: Bool
 }
 
 nonisolated struct EnsemblePanelResult: Equatable, Sendable {
@@ -25,6 +52,8 @@ nonisolated struct EnsemblePanelResult: Equatable, Sendable {
     /// Text for the `{{ensemble_brief}}` system-prompt token; empty when no
     /// agent contributed anything.
     let brief: String
+    /// Every cloud service this turn used; empty when everything was local.
+    var cloudTransmissions: [CloudTransmission] = []
 }
 
 /// One panel model answering the user's question on its own.
@@ -104,7 +133,9 @@ nonisolated struct EnsemblePanel: Sendable {
         webSearch: (@Sendable (String) async -> String?)?,
         reporter: EnsembleStatusReporter,
         imageAttachments: [Data] = [],
-        maximumModelMembers memberLimit: Int? = nil
+        maximumModelMembers memberLimit: Int? = nil,
+        cloudMembers: [CloudPanelMember] = [],
+        cloudVision: CloudVisionMember? = nil
     ) async -> EnsemblePanelResult {
         reporter.beginPanel()
         var notes: [EnsembleAgentNote] = []
@@ -115,6 +146,7 @@ nonisolated struct EnsemblePanel: Sendable {
         var searchQuestion = question
         var memberQuestion = question
         var visionModelNameInUse: String?
+        var cloudTransmissions: [CloudTransmission] = []
         if !imageAttachments.isEmpty {
             visionModelNameInUse = Self.visionModelName(installedModels: allInstalledModels, catalog: catalog)
             let imageNote: EnsembleAgentNote
@@ -122,6 +154,16 @@ nonisolated struct EnsemblePanel: Sendable {
                let description = await imageDescriber.describe(images: imageAttachments, question: question, modelName: visionModelNameInUse, language: language),
                !description.isEmpty {
                 imageNote = EnsembleAgentNote(kind: .vision, title: visionModelNameInUse, text: description)
+                let firstSentence = description.split(whereSeparator: { ".\n。".contains($0) }).first.map(String.init) ?? description
+                searchQuestion = "\(question) \(firstSentence)".trimmingCharacters(in: .whitespaces)
+                memberQuestion = "\(question)\n\n[Attached image: \(description)]"
+            } else if visionModelNameInUse == nil, let cloudVision,
+                      let description = await cloudVision.describer.describe(images: imageAttachments, question: question, modelName: cloudVision.modelName, language: language),
+                      !description.isEmpty {
+                // No local vision model: only now, and only because the mode
+                // allows cloud, does the image leave this Mac.
+                imageNote = EnsembleAgentNote(kind: .vision, title: cloudVision.modelName, text: description, service: cloudVision.service)
+                cloudTransmissions.append(CloudTransmission(service: cloudVision.service, includedImage: true))
                 let firstSentence = description.split(whereSeparator: { ".\n。".contains($0) }).first.map(String.init) ?? description
                 searchQuestion = "\(question) \(firstSentence)".trimmingCharacters(in: .whitespaces)
                 memberQuestion = "\(question)\n\n[Attached image: \(description)]"
@@ -136,6 +178,8 @@ nonisolated struct EnsemblePanel: Sendable {
 
         async let webNote = webAgentNote(question: searchQuestion, webSearch: webSearch)
         async let mathNote = mathAgentNote(question: question, language: language)
+        // Cloud members use no local memory, so they run alongside the local batches.
+        async let cloudNotes = runCloudMembers(cloudMembers, question: memberQuestion, language: language)
 
         let installedModels = allInstalledModels.filter { $0.name != answeringModelName && $0.name != visionModelNameInUse }
         let panelNames = await router.routePanel(
@@ -155,6 +199,13 @@ nonisolated struct EnsemblePanel: Sendable {
                 reporter.append(note: note)
             }
         }
+        for cloudNote in await cloudNotes {
+            notes.append(cloudNote)
+            reporter.append(note: cloudNote)
+            if !cloudTransmissions.contains(where: { $0.service == cloudNote.service && !$0.includedImage }) {
+                cloudTransmissions.append(CloudTransmission(service: cloudNote.service, includedImage: false))
+            }
+        }
         for optionalNote in [await webNote, await mathNote] {
             if let optionalNote {
                 notes.append(optionalNote)
@@ -163,7 +214,7 @@ nonisolated struct EnsemblePanel: Sendable {
         }
 
         reporter.endPanel()
-        return EnsemblePanelResult(notes: notes, brief: EnsembleBriefBuilder.build(notes: notes))
+        return EnsemblePanelResult(notes: notes, brief: EnsembleBriefBuilder.build(notes: notes), cloudTransmissions: cloudTransmissions)
     }
 
     /// The smallest installed model the catalog marks as able to read images.
@@ -191,6 +242,23 @@ nonisolated struct EnsemblePanel: Sendable {
                 if let note { collected.append(note) }
             }
             return collected.sorted { $0.title < $1.title }
+        }
+    }
+
+    /// Every cloud member answers at once; failures just contribute nothing.
+    private func runCloudMembers(_ members: [CloudPanelMember], question: String, language: SupportedLanguage) async -> [EnsembleAgentNote] {
+        await withTaskGroup(of: EnsembleAgentNote?.self) { group in
+            for member in members {
+                group.addTask {
+                    guard let text = await member.client.answer(question: question, modelName: member.modelName, language: language), !text.isEmpty else { return nil }
+                    return EnsembleAgentNote(kind: .model, title: member.modelName, text: text, service: member.service)
+                }
+            }
+            var collected: [EnsembleAgentNote] = []
+            for await note in group {
+                if let note { collected.append(note) }
+            }
+            return collected.sorted { $0.service.rawValue < $1.service.rawValue }
         }
     }
 

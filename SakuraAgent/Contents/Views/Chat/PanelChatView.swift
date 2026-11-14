@@ -18,6 +18,7 @@ struct PanelChatView<EmptyState: View>: View {
 
     @Environment(ChatViewModel.self) private var viewModel
     @State private var isShowingAttachmentImporter = false
+    @State private var isCloudBannerDismissed = false
 
     private static var bottomAnchorID: String { "panel-chat-bottom" }
 
@@ -25,6 +26,25 @@ struct PanelChatView<EmptyState: View>: View {
         VStack(spacing: 0) {
             transcript
             EnsembleThinkingView(reporter: coordinator.ensembleStatusReporter)
+            // Not dismissable: while a cloud model is the main model, every message goes to it.
+            if let mainService = coordinator.activeCloudMainService {
+                HStack(spacing: 6) {
+                    CloudServiceBadge(service: mainService)
+                    Text(String(localized: "is answering — your messages and attachments are sent to \(mainService.displayName)."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(String(localized: "Use Local Model")) { coordinator.returnToLocalModel() }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 4)
+                .background(Color.orange.opacity(0.12))
+            }
+            if !isCloudBannerDismissed, coordinator.activeCloudMainService == nil {
+                CloudEligibilityBanner(services: coordinator.eligibleCloudServices, onDismiss: { isCloudBannerDismissed = true })
+            }
             composer
         }
     }
@@ -64,7 +84,12 @@ struct PanelChatView<EmptyState: View>: View {
             isStreaming: isStreaming,
             panelNotes: coordinator.panelNotes(for: message)
         )
-        return MessageBubbleView(message: displayed, isStreaming: isStreaming, isPinned: false)
+        let cloudTransmissions = CloudTransmission.derive(from: coordinator.panelNotes(for: message))
+        return VStack(alignment: .leading, spacing: 2) {
+            MessageBubbleView(message: displayed, isStreaming: isStreaming, isPinned: false)
+            // Hidden entirely when everything ran locally.
+            CloudTransmissionSummaryView(transmissions: cloudTransmissions)
+        }
             .contextMenu {
                 Button(String(localized: "Copy")) {
                     NSPasteboard.general.clearContents()
@@ -92,7 +117,10 @@ struct PanelChatView<EmptyState: View>: View {
             if isStreaming {
                 parts = parts.filter { if case .text = $0 { return false } else { return true } }
             }
-            let notesText = panelNotes.map { "\($0.title): \($0.text)" }.joined(separator: "\n\n")
+            // Cloud notes name their service so the Thinking block shows where each ran.
+            let notesText = panelNotes.map { note in
+                note.isCloud ? "[\(note.service.shortName)] \(note.title): \(note.text)" : "\(note.title): \(note.text)"
+            }.joined(separator: "\n\n")
             parts.insert(.thinking(notesText), at: 0)
         }
         displayed.contentParts = parts

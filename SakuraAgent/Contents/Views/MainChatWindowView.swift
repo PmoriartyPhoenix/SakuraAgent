@@ -871,16 +871,32 @@ struct MainChatWindowView: View {
     @ViewBuilder
     private var modelPickerMenu: some View {
         Menu {
-            modelPickerRow(title: String(localized: "Auto"), isSelected: coordinator.pinnedModelName == nil) {
+            modelPickerRow(title: String(localized: "Auto"), isSelected: coordinator.pinnedModelName == nil && coordinator.activeCloudMainService == nil) {
                 coordinator.pinModel(nil)
             }
             ForEach(installedModelNames, id: \.self) { name in
-                modelPickerRow(title: name, isSelected: coordinator.pinnedModelName == name) {
+                modelPickerRow(title: name, isSelected: coordinator.pinnedModelName == name && coordinator.activeCloudMainService == nil) {
                     coordinator.pinModel(name)
                 }
             }
+            // Cloud models are only offered when a connector is enabled AND this
+            // mode allows cloud; picking one is always an explicit choice.
+            if !coordinator.cloudMainModelChoices.isEmpty {
+                Divider()
+                Section(String(localized: "Cloud — sends your chat off this Mac")) {
+                    ForEach(coordinator.cloudMainModelChoices) { service in
+                        modelPickerRow(title: service.displayName, isSelected: coordinator.activeCloudMainService == service) {
+                            coordinator.selectCloudMainModel(service)
+                        }
+                    }
+                }
+            }
         } label: {
-            Label(coordinator.pinnedModelName ?? String(localized: "Auto"), systemImage: "cpu")
+            if let cloudService = coordinator.activeCloudMainService {
+                Label(cloudService.shortName, systemImage: cloudService.symbolName).foregroundStyle(.orange)
+            } else {
+                Label(coordinator.pinnedModelName ?? String(localized: "Auto"), systemImage: "cpu")
+            }
         }
         .accessibilityLabel(String(localized: "Model"))
     }

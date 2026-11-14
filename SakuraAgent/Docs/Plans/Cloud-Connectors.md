@@ -1,6 +1,6 @@
 # Cloud Connectors (Anthropic, OpenAI, Gemini, Kimi)
 
-**Status:** Proposed — not started. Independent of `Homework-Page-Scan.md`.
+**Status:** Implemented, awaiting manual verification — connector model, Keychain + in-memory `SecureString` key handling, one-shot clients, Settings pane, panel/vision integration, startup coverage and indicators are built and unit-tested; and the ManifoldKit main-chat wiring (explicit pick only) are built and unit-tested. Only manual verification with a real key remains. Independent of `Homework-Page-Scan.md`.
 
 `AGENTS.md` says the app is **Ollama first**; cloud members are *discouraged* — through visual warnings and dismiss buttons, not by being blocked — but may sit on a panel alongside the local models. They must carry warnings and visual indicators, the user must be told what they are sending, and it must always be visible that a cloud provider is in the mix. This plan is built to those rules, and is the planning-doc entry for extending Phase 8's Ollama decision; `Docs/Decisions/Phase8-Main-UI-Integration.md` gets an "extended for opt-in connectors" note when it is implemented.
 
@@ -19,18 +19,19 @@
 | Build, tests, packages in the plan | Build + full suite in Verification; packages section below |
 
 ## Checklist
-- [ ] Search for a community Gemini Swift package before hand-writing the Gemini client
-- [ ] Connector model: `ConnectorService`, settings store, Keychain key store
-- [ ] ManifoldKit wiring for Claude / OpenAI / Kimi as main chat models
-- [ ] One-shot clients: Anthropic, OpenAI-compatible (OpenAI + Kimi), Gemini
-- [ ] Settings → Connectors pane (key, Test, enable, models)
-- [ ] Privacy warning sheet on enable (lists exactly what is sent); per-mode "Allow cloud" switches
-- [ ] Ollama-first defaults enforced (default/router/fallback local; cloud never auto-selected as main model)
-- [ ] Pre-send cloud indicator/warning with Dismiss button + per-turn "what was sent" disclosure
-- [ ] Panel + image-describer use of cloud models
-- [ ] Startup coverage counts enabled connectors
-- [ ] Cloud-service badge (hidden when all local)
-- [ ] Phase 8 decision note
+- [x] Search for a community Gemini Swift package before hand-writing the Gemini client — found atacan/GoogleGenerativeLanguage, GeminiKit, Sophon, Firebase AI Logic; each adds a large dependency tree (OpenAPI runtime or all of Firebase) for one endpoint, so the client is hand-written (`GeminiOneShotChatClient`)
+- [x] Connector model: `ConnectorService`, settings store, Keychain key store
+- [x] ManifoldKit wiring for Claude / OpenAI / Kimi as main chat models — explicit pick in the model menu only (local stays default, never persisted); key copied into ManifoldKit's keychain only while a cloud model is active and removed on return to local; no endpoint row is stored so ManifoldKit's launch sweep deletes any leftover; Kimi uses system TLS validation (no pins shipped for api.moonshot.ai); not exercised against a real provider
+- [x] One-shot clients: Anthropic, OpenAI-compatible (OpenAI + Kimi), Gemini
+- [x] Settings → Connectors pane (key, Test, enable, models)
+- [x] Privacy warning sheet on enable (lists exactly what is sent); per-mode "Allow cloud" switches
+- [x] API keys never held as plain strings: `SecureString` (XOR-masked, mlock'd, zeroed on free; revealed only inside a closure); keys reach the network only as a header set when the request is built
+- [x] Ollama-first defaults enforced (default/router/fallback local; cloud never auto-selected as main model)
+- [x] Pre-send cloud indicator/warning with Dismiss button + per-turn "what was sent" disclosure
+- [x] Panel + image-describer use of cloud models
+- [x] Startup coverage counts enabled connectors
+- [x] Cloud-service badge (hidden when all local)
+- [x] Phase 8 decision note
 - [ ] Tests, build, manual verification with a real key
 
 ## Summary

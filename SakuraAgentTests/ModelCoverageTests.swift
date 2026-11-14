@@ -39,4 +39,18 @@ struct ModelCoverageTests {
         )
         #expect(recommended == ["eyes"])
     }
+
+    @Test func connectorsFillCategoriesTheirStrengthsCover() {
+        // Anthropic covers general/code/reasoning/vision; Kimi has no vision.
+        #expect(ModelCoverage.missingCategories(installedModelNames: [], catalog: catalog, connectorServices: [.anthropic]).isEmpty)
+        #expect(ModelCoverage.missingCategories(installedModelNames: [], catalog: catalog, connectorServices: [.kimi]) == [.vision])
+        #expect(ModelCoverage.missingCategories(installedModelNames: [], catalog: catalog, connectorServices: [.local]) == ModelCategory.allCases)
+    }
+
+    @Test func coveredByConnectorsReportsOnlyCategoriesWithNoLocalModel() {
+        let covered = ModelCoverage.categoriesCoveredByConnectors(installedModelNames: ["gen"], catalog: catalog, connectorServices: [.openAI])
+        #expect(covered.map(\.category) == [.code, .vision, .thinking])
+        #expect(covered.allSatisfy { $0.service == .openAI })
+        #expect(ModelCoverage.categoriesCoveredByConnectors(installedModelNames: ["gen", "think", "coder", "eyes"], catalog: catalog, connectorServices: [.openAI]).isEmpty)
+    }
 }

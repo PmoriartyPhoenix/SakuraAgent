@@ -24,7 +24,8 @@ struct StartupCoordinatorTests {
         pythonProcessRunner: FakeProcessRunner = FakeProcessRunner(),
         modelCatalog: ModelCapabilityCatalog = ModelCapabilityCatalog(entries: [
             ModelCapabilityEntry(modelName: "qwen3:8b", strengths: [.general, .code, .vision, .reasoning], isRouterCandidate: true),
-        ])
+        ]),
+        enabledConnectors: [ConnectorService] = []
     ) -> StartupCoordinator {
         // Never exercised by these tests (none call `checkSearxngIfNeeded()`
         // or trigger an install/start) — a real `SearxngServiceController`
@@ -64,6 +65,7 @@ struct StartupCoordinatorTests {
             isHomebrewInstalled: { homebrewInstalled },
             isOllamaInstalled: { ollamaInstalled },
             hasSufficientDiskSpace: { hasSufficientDiskSpace },
+            enabledConnectorServices: { enabledConnectors },
             pollInterval: .milliseconds(1),
             maxPollAttempts: 3,
             stepPacingDelay: stepPacingDelay
@@ -135,6 +137,33 @@ struct StartupCoordinatorTests {
         #expect(coordinator.phase == .ready)
         #expect(coordinator.missingModelCategories == [.code, .vision, .thinking])
         #expect(coordinator.checklist.hasFailure)
+    }
+
+    @Test func anEnabledCloudConnectorCoversMissingCategoriesAndSaysSo() async {
+        let coordinator = makeCoordinator(
+            modelCatalog: ModelCapabilityCatalog(entries: [
+                ModelCapabilityEntry(modelName: "qwen3:8b", strengths: [.general], isRouterCandidate: true),
+            ]),
+            enabledConnectors: [.anthropic]
+        )
+        await coordinator.start()
+
+        #expect(coordinator.missingModelCategories.isEmpty)
+        #expect(!coordinator.isCoveragePromptVisible)
+        #expect(coordinator.categoriesCoveredByCloud.map(\.service) == [.anthropic, .anthropic, .anthropic])
+        #expect(coordinator.checklist.steps.contains { $0.title.contains("covered by cloud") })
+    }
+
+    @Test func aConnectorWithoutVisionLeavesVisionMissing() async {
+        let coordinator = makeCoordinator(
+            modelCatalog: ModelCapabilityCatalog(entries: [
+                ModelCapabilityEntry(modelName: "qwen3:8b", strengths: [.general], isRouterCandidate: true),
+            ]),
+            enabledConnectors: [.kimi]
+        )
+        await coordinator.start()
+
+        #expect(coordinator.missingModelCategories == [.vision])
     }
 
     @Test func readyWhenReachableAndAllRequiredModelsPresent() async {

@@ -30,9 +30,7 @@ final class FakeSearxngTransport: SearxngTransport, @unchecked Sendable {
     }
 
     func get(path: String, queryItems: [URLQueryItem]) async throws -> (data: Data, statusCode: Int) {
-        lock.lock()
-        _invocations.append(Invocation(path: path, queryItems: queryItems))
-        lock.unlock()
+        lock.withLock { _invocations.append(Invocation(path: path, queryItems: queryItems)) }
         switch behavior {
         case .reply(let data, let statusCode):
             return (data, statusCode)
