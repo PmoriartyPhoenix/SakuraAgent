@@ -488,6 +488,7 @@
 				INFOPLIST_FILE = SakuraAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SakuraAgent;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
+				INFOPLIST_KEY_NSCameraUsageDescription = "SakuraAgent uses the camera to photograph a homework page so it can read the math problems on it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SakuraAgent uses the microphone for voice input, so you can speak your question instead of typing it.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "SakuraAgent uses speech recognition to turn your spoken English or Japanese into text for the chat.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -537,6 +538,7 @@
 				INFOPLIST_FILE = SakuraAgent/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SakuraAgent;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
+				INFOPLIST_KEY_NSCameraUsageDescription = "SakuraAgent uses the camera to photograph a homework page so it can read the math problems on it.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SakuraAgent uses the microphone for voice input, so you can speak your question instead of typing it.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "SakuraAgent uses speech recognition to turn your spoken English or Japanese into text for the chat.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

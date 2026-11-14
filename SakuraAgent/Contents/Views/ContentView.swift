@@ -24,6 +24,7 @@ struct ContentView: View {
     let richContentViewerController: RichContentViewerController
     let equationInputCoordinator: EquationInputCoordinator
     let visualSearchStore: VisualSearchStore
+    let homeworkScanCoordinator: HomeworkScanCoordinator
     let searxngService: SearxngServiceController
 
     init(
@@ -31,12 +32,14 @@ struct ContentView: View {
         richContentViewerController: RichContentViewerController,
         equationInputCoordinator: EquationInputCoordinator,
         visualSearchStore: VisualSearchStore,
+        homeworkScanCoordinator: HomeworkScanCoordinator,
         searxngService: SearxngServiceController
     ) {
         self.voiceInputCoordinator = voiceInputCoordinator
         self.richContentViewerController = richContentViewerController
         self.equationInputCoordinator = equationInputCoordinator
         self.visualSearchStore = visualSearchStore
+        self.homeworkScanCoordinator = homeworkScanCoordinator
         self.searxngService = searxngService
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
@@ -75,6 +78,7 @@ struct ContentView: View {
                     equationInputCoordinator: equationInputCoordinator,
                     declaredAgeRangeProvider: declaredAgeRangeProvider,
                     visualSearchStore: visualSearchStore,
+                    homeworkScanCoordinator: homeworkScanCoordinator,
                     startupCoordinator: coordinator,
                     searxngService: searxngService
                 )

@@ -39,6 +39,10 @@ struct MainChatWindowView: View {
     /// `richContentViewerController` — the separate "Search Results"
     /// window is a sibling `Window` scene, not a child view.
     let visualSearchStore: VisualSearchStore
+    /// Owned by `SakuraAgentApp`, same arm's-length relationship as
+    /// `equationInputCoordinator` — the Scan Homework window is a sibling
+    /// `Window` scene and hands equations back through `onInsertText`.
+    let homeworkScanCoordinator: HomeworkScanCoordinator
     /// Owned by `ContentView`, threaded through just so Settings' "Startup
     /// Status" section can show the same checklist the splash screen does.
     let startupCoordinator: StartupCoordinator
@@ -146,6 +150,7 @@ struct MainChatWindowView: View {
                 chatHistoryButton
                 voiceInputButton
                 readAloudButton
+                homeworkScanButton
                 equationInputButton
                 dictionaryLookupButton
                 userPreferenceMemoryButton
@@ -165,6 +170,13 @@ struct MainChatWindowView: View {
             }
             installReturnKeySendMonitor()
             equationInputCoordinator.onInsertText = { text in
+                appendToInputText(text)
+            }
+            homeworkScanCoordinator.language = languageController.languageForModelPrompt
+            homeworkScanCoordinator.onInsertText = { text in
+                // Scanned problems are teaching material: make sure Homework
+                // Helper is the active mode before they land in the input.
+                selectedMode = .homeworkHelper
                 appendToInputText(text)
             }
         }
@@ -510,6 +522,20 @@ struct MainChatWindowView: View {
     /// `MathNotationConverter`'s plain-text phrasing can't express. Sits
     /// next to the other composer-adjacent buttons; highlighted while the
     /// pad window is open, same toggle convention as `voiceInputButton`.
+    /// Opens the Scan Homework window (Homework Helper's page scanner).
+    private var homeworkScanButton: some View {
+        Button {
+            openWindow(id: "homework-scan")
+        } label: {
+            Image(systemName: "doc.viewfinder")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "Scan homework page"))
+        .help(String(localized: "Scan a homework page with the camera or an iPhone and read its equations"))
+    }
+
     private var equationInputButton: some View {
         Button {
             equationInputCoordinator.isPadOpen.toggle()
@@ -661,6 +687,11 @@ struct MainChatWindowView: View {
         // offering to "Convert" it again would just be offering to turn it
         // into `x²`, undoing that choice right after Insert made it.
         if let lastInserted = equationInputCoordinator.lastInsertedText, !lastInserted.isEmpty, text.contains(lastInserted) {
+            detectedMathNotation = nil
+            return
+        }
+        // Same for equations inserted from a scanned page.
+        if !homeworkScanCoordinator.lastInsertedText.isEmpty, text.contains(homeworkScanCoordinator.lastInsertedText) {
             detectedMathNotation = nil
             return
         }

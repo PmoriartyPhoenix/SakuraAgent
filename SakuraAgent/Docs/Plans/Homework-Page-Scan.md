@@ -1,17 +1,20 @@
 # Homework Page Scan (OCR)
 
-**Status:** Proposed — not started. Independent of `Cloud-Connectors.md`; works with local models only.
+**Status:** Implemented and unit-tested (737 of 738 tests pass, 1 pre-existing skip); not yet run end to end with a real page, camera, or iPhone — see the unchecked items. Independent of `Cloud-Connectors.md`; works with local models only.
 
 ## Checklist
-- [ ] Capture: Import from iPhone (Continuity Camera photo / Scan Documents)
-- [ ] Capture: live camera (AVCapture, Continuity Camera + Desk View) and image-file open/drop
-- [ ] Camera permission string in build settings
-- [ ] Vision OCR (`HomeworkPageTextRecognizer`)
-- [ ] Vision-model equation reader (`OllamaHomeworkPageEquationReader`)
-- [ ] Candidate merger (`HomeworkScanCandidateMerger`)
-- [ ] Scan window + correction UI + coordinator
-- [ ] Hand-off to Homework Helper
-- [ ] Tests, build, manual run-through
+- [x] Capture: Import from iPhone (Continuity Camera photo / Scan Documents)
+- [x] Capture: live camera (AVCapture, Continuity Camera + Desk View) and image-file open/drop
+- [x] Camera permission string in build settings
+- [x] Vision OCR (`HomeworkPageTextRecognizer`)
+- [x] Vision-model equation reader (`OllamaHomeworkPageEquationReader`)
+- [x] Candidate merger (`HomeworkScanCandidateMerger`)
+- [x] Scan window + correction UI + coordinator
+- [x] Hand-off to Homework Helper
+- [x] Unit tests and build (merger, formatter, reader decoding, coordinator)
+- [ ] Manual run-through: iPhone import, live camera, printed and handwritten pages, camera permission prompt
+- [ ] Page cropping/straightening with `DetectDocumentSegmentationRequest` (planned, not built)
+- [ ] Test for `VisionPageTextRecognizer` against a real sample image (it wraps Vision directly and has no unit test)
 
 ## Summary
 Scan a math homework page with the Mac camera or a nearby iPhone, read the equations, let the user fix them, and hand them to Homework Helper's teaching mode.

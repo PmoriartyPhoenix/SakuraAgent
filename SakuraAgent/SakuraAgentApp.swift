@@ -33,6 +33,9 @@ struct SakuraAgentApp: App {
     // `richContentViewerController` — the keyword graph lives in the main
     // window's inspector, but the detailed result list is a sibling scene.
     @State private var visualSearchStore = VisualSearchStore()
+    // Shared with the "homework-scan" window below the same way
+    // `equationInputCoordinator` is shared with "equation-pad".
+    @State private var homeworkScanCoordinator = HomeworkScanCoordinator()
 
     var body: some Scene {
         WindowGroup {
@@ -41,6 +44,7 @@ struct SakuraAgentApp: App {
                 richContentViewerController: richContentViewerController,
                 equationInputCoordinator: equationInputCoordinator,
                 visualSearchStore: visualSearchStore,
+                homeworkScanCoordinator: homeworkScanCoordinator,
                 searxngService: appDelegate.searxngService
             )
         }
@@ -62,6 +66,11 @@ struct SakuraAgentApp: App {
             EquationPadWindowView(coordinator: equationInputCoordinator)
         }
         .windowResizability(.contentSize)
+
+        Window(String(localized: "Scan Homework"), id: "homework-scan") {
+            HomeworkScanWindowView(coordinator: homeworkScanCoordinator)
+        }
+        .defaultSize(width: 860, height: 560)
 
         // Deliberately no `.windowResizability(.contentSize)` here (unlike
         // "dictation" above) — image grids benefit from being resized larger
