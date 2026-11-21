@@ -16,8 +16,12 @@ nonisolated struct EnsembleSettingsStore: @unchecked Sendable {
     private static let isEnabledKey = "SakuraAgent.Ensemble.IsEnabled"
     private static let isThinkingVisibleKey = "SakuraAgent.Ensemble.IsThinkingVisible"
     private static let panelModelCountKey = "SakuraAgent.Ensemble.PanelModelCount"
-    static let panelModelCountRange = 1...3
-    static let defaultPanelModelCount = 2
+    /// The panel always fields at least this many agents (when that many
+    /// exist). There's no fixed upper bound: the practical maximum is every
+    /// configured model (local and cloud) plus the web agent, which the
+    /// settings UI computes from what's available.
+    static let minimumPanelAgentCount = 3
+    static let defaultPanelModelCount = 3
 
     private let defaults: UserDefaults
 
@@ -46,15 +50,16 @@ nonisolated struct EnsembleSettingsStore: @unchecked Sendable {
         defaults.set(value, forKey: Self.isThinkingVisibleKey)
     }
 
-    /// How many other models join the Ensemble panel for each question
-    /// (the web, math and image agents are separate and don't count).
-    /// Clamped to `panelModelCountRange`; default 2.
+    /// How many agents answer each question on the Ensemble panel: local
+    /// models, cloud models and the web agent all count (the math and image
+    /// agents are separate and don't). At least `minimumPanelAgentCount`;
+    /// default 3.
     var panelModelCount: Int {
         let stored = defaults.object(forKey: Self.panelModelCountKey) as? Int ?? Self.defaultPanelModelCount
-        return min(max(stored, Self.panelModelCountRange.lowerBound), Self.panelModelCountRange.upperBound)
+        return max(stored, Self.minimumPanelAgentCount)
     }
 
     func setPanelModelCount(_ value: Int) {
-        defaults.set(min(max(value, Self.panelModelCountRange.lowerBound), Self.panelModelCountRange.upperBound), forKey: Self.panelModelCountKey)
+        defaults.set(max(value, Self.minimumPanelAgentCount), forKey: Self.panelModelCountKey)
     }
 }

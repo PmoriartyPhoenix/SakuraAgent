@@ -28,6 +28,10 @@ struct UpdateCheckConsoleView: View {
                 if ollamaUpdateAvailable {
                     Text(String(localized: "An Ollama update is available."))
                 }
+                ForEach(coordinator.runtimeUpdates) { update in
+                    Text("\(update.title): \(update.detail)")
+                        .font(.callout)
+                }
                 if !modelNamesToRecheck.isEmpty {
                     Text(String(localized: "Models to re-check: \(modelNamesToRecheck.joined(separator: ", "))"))
                 }

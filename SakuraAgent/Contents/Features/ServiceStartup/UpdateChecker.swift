@@ -14,6 +14,11 @@ nonisolated struct UpdateCheckResult: Equatable, Sendable {
     /// depends on changed is to re-run `ollama pull`, which only downloads
     /// layers that actually changed.
     let modelNamesToRecheck: [String]
+    /// Set only when model versions were actually compared with the registry:
+    /// exactly the installed models that have a newer version. `nil` when no
+    /// version check ran, in which case `modelNamesToRecheck` is the
+    /// everything-might-have-changed fallback.
+    var outdatedModelNames: [String]? = nil
 }
 
 nonisolated enum UpdateCheckerError: Error, Equatable {
@@ -29,15 +34,18 @@ nonisolated struct UpdateChecker {
     private let commandRunner: AllowlistedCommandRunner
     private let manifest: RequiredModelManifest
     private let isHomebrewInstalled: @Sendable () -> Bool
+    private let modelVersionChecker: ModelVersionChecker?
 
     init(
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
-        isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled
+        isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
+        modelVersionChecker: ModelVersionChecker? = nil
     ) {
         self.commandRunner = commandRunner
         self.manifest = manifest
         self.isHomebrewInstalled = isHomebrewInstalled
+        self.modelVersionChecker = modelVersionChecker
     }
 
     /// Runs `brew update` (refreshes Homebrew's own metadata and every
@@ -53,9 +61,14 @@ nonisolated struct UpdateChecker {
         }
         let ollamaUpdateAvailable = outdatedOutputLines.contains { $0.localizedCaseInsensitiveContains("ollama") }
 
+        let allModelNames = manifest.requiredModelNames + manifest.optionalModelNames
+        // With a version checker, only models whose registry digest differs
+        // are offered; without one, everything is (the old behavior).
+        let outdatedModelNames = await modelVersionChecker?.outdatedModelNames(among: allModelNames)
         return UpdateCheckResult(
             ollamaUpdateAvailable: ollamaUpdateAvailable,
-            modelNamesToRecheck: manifest.requiredModelNames + manifest.optionalModelNames
+            modelNamesToRecheck: outdatedModelNames ?? allModelNames,
+            outdatedModelNames: outdatedModelNames
         )
     }
 }

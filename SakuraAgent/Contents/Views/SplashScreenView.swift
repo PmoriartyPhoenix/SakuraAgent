@@ -23,7 +23,47 @@ struct SplashScreenView: View {
     private let dismissalPolicy = SplashDismissalPolicy()
     private let launchDate = Date()
 
+    /// Whether the console panel is slid out on the right. Remembered across launches.
+    @AppStorage("SakuraAgent.splashConsoleVisible") private var isConsoleVisible = false
+
     var body: some View {
+        ZStack(alignment: .topTrailing) {
+            HStack(spacing: 0) {
+                mainColumn
+                // The panel sliding in squeezes the main column to the left.
+                if isConsoleVisible {
+                    SplashConsolePanelView(lines: consoleOutputLines)
+                        .frame(width: 320)
+                        .transition(.move(edge: .trailing))
+                }
+            }
+            consoleToggleButton
+        }
+        .animation(.easeInOut(duration: 0.25), value: isConsoleVisible)
+    }
+
+    private var consoleToggleButton: some View {
+        Button {
+            isConsoleVisible.toggle()
+        } label: {
+            Image(systemName: isConsoleVisible ? "sidebar.trailing" : "terminal")
+                .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .padding(10)
+        .help(isConsoleVisible ? String(localized: "Hide console") : String(localized: "Show console"))
+        .accessibilityLabel(isConsoleVisible ? String(localized: "Hide console") : String(localized: "Show console"))
+    }
+
+    /// Output from every long-running startup task, labelled by source.
+    private var consoleOutputLines: [String] {
+        SplashConsoleLines.combine(
+            startup: coordinator.consoleLines,
+            searchEngine: coordinator.searchInstallConsoleLines
+        )
+    }
+
+    private var mainColumn: some View {
         ScrollView {
             VStack(spacing: 24) {
                 SplashLogoView()
@@ -33,12 +73,27 @@ struct SplashScreenView: View {
                     resolvedLanguage: languageController.preference.resolvedLanguage
                 )
 
-                InstallStepChecklistView(
-                    checklist: coordinator.checklist,
-                    onRetry: { coordinator.retryFailedStep($0) },
-                    onDismiss: { coordinator.dismissFailedStep($0) }
-                )
+                // The checklist and the search-engine stage circles read as one list, so
+                // they sit close together instead of 24pt apart.
+                VStack(alignment: .leading, spacing: 8) {
+                    InstallStepChecklistView(
+                        checklist: coordinator.checklist,
+                        onRetry: { coordinator.retryFailedStep($0) },
+                        onDismiss: { coordinator.dismissFailedStep($0) },
+                        runningProgress: { coordinator.runningProgress(forStep: $0) }
+                    )
+                    if coordinator.isSearchSetupInProgress {
+                        SearxngStageProgressView(stages: coordinator.searchSetupStages, statuses: coordinator.searchSetupStageStatuses)
+                    }
+                }
                 .frame(maxWidth: 320)
+
+                // Conditional here, not inside the view: a child that draws nothing
+                // would still take a 24pt VStack spacing slot, leaving a blank gap.
+                if coordinator.isSearchInstallOffered {
+                    SearchEngineSetupPromptView(coordinator: coordinator)
+                        .frame(maxWidth: 360)
+                }
 
                 actionArea
             }
@@ -59,6 +114,9 @@ struct SplashScreenView: View {
             await coordinator.checkSympyAvailabilityIfNeeded()
         }
         .task {
+            await coordinator.checkMathStepsAvailabilityIfNeeded()
+        }
+        .task {
             await coordinator.checkForOllamaUpdatesIfNeeded()
         }
         .task {
@@ -75,6 +133,9 @@ struct SplashScreenView: View {
         }
         .onChange(of: coordinator.phase) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSympyAvailability) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.hasCheckedMathStepsAvailability) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.hasFinishedUpdateCheck) { _, _ in attemptAutoAdvance() }
+        .onChange(of: coordinator.isUpgradeOffered) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.hasCheckedSearxngInstallation) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.optionalModelNamesAvailable) { _, _ in attemptAutoAdvance() }
         .onChange(of: coordinator.checklist.steps) { _, _ in attemptAutoAdvance() }
@@ -97,6 +158,10 @@ struct SplashScreenView: View {
             coordinator.optionalModelNamesAvailable.isEmpty,
             coordinator.hasCheckedSympyAvailability,
             !coordinator.isSympyInstallOffered,
+            coordinator.hasCheckedMathStepsAvailability,
+            !coordinator.isMathStepsInstallOffered,
+            coordinator.hasFinishedUpdateCheck,
+            !coordinator.isUpgradeOffered,
             coordinator.hasCheckedSearxngInstallation,
             !coordinator.checklist.hasFailure
         else { return }
@@ -208,7 +273,7 @@ struct SplashScreenView: View {
     /// view's Continue button (manual override) can get the user past it.
     @ViewBuilder
     private var readyView: some View {
-        if coordinator.optionalModelNamesAvailable.isEmpty && !coordinator.isSympyInstallOffered && !coordinator.checklist.hasFailure {
+        if coordinator.optionalModelNamesAvailable.isEmpty && !coordinator.isSympyInstallOffered && !coordinator.isMathStepsInstallOffered && !coordinator.isUpgradeOffered && coordinator.hasFinishedUpdateCheck && !coordinator.checklist.hasFailure {
             EmptyView()
         } else {
             VStack(spacing: 8) {
@@ -243,10 +308,50 @@ struct SplashScreenView: View {
                         }
                     }
                 }
+                if coordinator.isMathStepsInstallOffered {
+                    mathStepsOffer
+                }
+                if coordinator.isUpgradeOffered {
+                    HStack {
+                        Text(String(localized: "Updates available: \(coordinator.upgradeOfferSummary.joined(separator: ", "))"))
+                        Spacer()
+                        if coordinator.isUpgradeInProgress {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button(String(localized: "Upgrade")) { coordinator.userConfirmedUpgrade() }
+                        }
+                    }
+                } else if !coordinator.hasFinishedUpdateCheck {
+                    // The update check talks to Homebrew and can take a while; never trap the user on it.
+                    Text(String(localized: "Checking for updates…")).font(.caption).foregroundStyle(.secondary)
+                }
                 Button(String(localized: "Continue")) { onReady() }
                     .padding(.top, 4)
             }
             .frame(maxWidth: 320)
+        }
+    }
+
+    /// The optional step-by-step algebra tools: a plain Install button when
+    /// Node is present, otherwise the Homebrew / "how to get Node" help.
+    @ViewBuilder
+    private var mathStepsOffer: some View {
+        if coordinator.mathStepsNeedsNode {
+            NodeSetupHelpView(
+                isHomebrewAvailable: coordinator.isHomebrewAvailableForNode,
+                isInstalling: coordinator.isMathStepsInstallInProgress,
+                onInstallWithHomebrew: { coordinator.userConfirmedInstallNodeWithHomebrew() }
+            )
+        } else {
+            HStack {
+                Text(String(localized: "Step-by-step algebra not installed"))
+                Spacer()
+                if coordinator.isMathStepsInstallInProgress {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button(String(localized: "Install")) { coordinator.userConfirmedInstallMathSteps() }
+                }
+            }
         }
     }
 }

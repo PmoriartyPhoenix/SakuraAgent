@@ -48,6 +48,10 @@ nonisolated struct SearxngCommandRunner: Sendable {
         self.locateBrew = locateBrew
     }
 
+    /// Whether Homebrew is present, so the UI can offer (or not offer) the
+    /// "install Python with Homebrew" button.
+    var isHomebrewAvailable: Bool { locateBrew() != nil }
+
     func run(_ command: SearxngCommand) throws -> AsyncStream<ProcessOutputLine> {
         switch command {
         case .checkPythonVersion:

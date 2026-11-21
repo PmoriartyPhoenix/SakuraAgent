@@ -53,6 +53,10 @@ nonisolated struct UnixSocketHTTPTransport: SearxngTransport {
             }
             group.addTask {
                 try await Task.sleep(for: .seconds(timeout))
+                // Cancelling the connection is what unblocks `performRequest`: its
+                // continuation ignores task cancellation, and a task group waits for
+                // every child, so without this a stalled connection hung forever.
+                connection.cancel()
                 throw SearxngTransportError.timedOut
             }
             guard let result = try await group.next() else {
@@ -83,6 +87,11 @@ nonisolated struct UnixSocketHTTPTransport: SearxngTransport {
                         receiveUntilClosed(connection: connection, buffer: Data(), resume: resume)
                     })
                 case .failed(let error):
+                    resume(.failure(SearxngTransportError.connectionFailed("\(error)")))
+                case .waiting(let error):
+                    // The socket file doesn't exist yet (or refuses): `NWConnection`
+                    // parks in `.waiting` and keeps retrying silently. Fail now so the
+                    // caller's own retry loop (e.g. the start-up health poll) can run.
                     resume(.failure(SearxngTransportError.connectionFailed("\(error)")))
                 case .cancelled:
                     resume(.failure(SearxngTransportError.connectionFailed("connection cancelled")))

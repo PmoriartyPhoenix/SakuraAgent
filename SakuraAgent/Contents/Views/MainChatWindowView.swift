@@ -115,10 +115,22 @@ struct MainChatWindowView: View {
         .toolbar {
             ToolbarItemGroup {
                 SearchGraphToolbarButton(
+                    isAvailable: visualSearchStore.hasGraph && visualSearchStore.ownerID == coordinator.id,
                     hasUnseenResults: visualSearchStore.hasUnseenResults && visualSearchStore.ownerID == coordinator.id
                 ) {
-                    isShowingVisualSearchInspector.toggle()
+                    visualSearchStore.markResultsSeen()
+                    openWindow(id: "keyword-graph")
                 }
+                Button {
+                    isShowingVisualSearchInspector.toggle()
+                } label: {
+                    Label(String(localized: "Supporting Documentation"), systemImage: "sidebar.trailing")
+                        .foregroundStyle(hasSupportingInformation ? Color.accentColor : Color.secondary)
+                }
+                // Lit when there is something to show; greyed out otherwise.
+                // An already-open panel stays closable.
+                .disabled(!hasSupportingInformation && !isShowingVisualSearchInspector)
+                .accessibilityLabel(String(localized: "Toggle supporting documentation panel"))
                 AssistantModeSelector(
                     selectedMode: $selectedMode,
                     isAutoModeEnabled: isAutoModeEnabledBinding,
@@ -585,6 +597,11 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "View learned preferences"))
         .help(String(localized: "View learned preferences"))
+    }
+
+    /// Whether the supporting-documentation button has anything to show.
+    private var hasSupportingInformation: Bool {
+        visualSearchStore.hasSupportingInformation && (visualSearchStore.ownerID == coordinator.id || visualSearchStore.ownerID == nil)
     }
 
     /// A thin, bottom-right status line showing which mode Auto actually

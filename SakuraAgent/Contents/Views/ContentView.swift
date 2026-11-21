@@ -45,19 +45,25 @@ struct ContentView: View {
         let processRunner = FoundationProcessRunner()
         let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
         let homebrewLauncher = HomebrewServiceLauncher(commandRunner: commandRunner)
+        let runtimeUpdater = RuntimeDependencyUpdater()
+        // Compares installed models with the registry by digest, so only changed models are offered.
+        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, modelVersionChecker: ModelVersionChecker())
         coordinator = StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(),
             homebrewLauncher: homebrewLauncher,
             commandRunner: commandRunner,
             manifest: manifest,
-            searxngService: searxngService
+            searxngService: searxngService,
+            runtimeUpdater: runtimeUpdater,
+            updateChecker: updateChecker
         )
         languageController = LanguagePreferenceController()
         connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
         updateCheckCoordinator = UpdateCheckCoordinator(
-            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest),
+            updateChecker: updateChecker,
             commandRunner: commandRunner,
-            manifest: manifest
+            manifest: manifest,
+            runtimeUpdater: runtimeUpdater
         )
     }
 

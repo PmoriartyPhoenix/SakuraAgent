@@ -4,6 +4,12 @@ nonisolated struct KeywordNode: Identifiable, Equatable, Sendable {
     let id: String
     let label: String
     let relevance: Double
+    /// How widely the term appears across the round's results and agent
+    /// answers (0...1, 1 = the most-mentioned term). Drives node size.
+    var prevalence: Double = 0
+
+    /// 0...1 blend of the model's centrality score and prevalence.
+    var sizeScore: Double { 0.5 * relevance + 0.5 * prevalence }
 }
 
 nonisolated struct KeywordEdge: Equatable, Sendable {
@@ -20,6 +26,8 @@ nonisolated struct KeywordGraph: Equatable, Sendable {
 nonisolated enum SearchResultKind: Equatable, Sendable {
     case web(URL)
     case document(URL)
+    /// An Ensemble panel agent's answer (model name, math solver, image reader).
+    case agent(String)
 }
 
 /// One row in the Search Results window. `relevance` starts as a rank- or
@@ -43,6 +51,18 @@ nonisolated struct PendingResultSummary: Equatable, Sendable {
     let index: Int
     let title: String
     let snippet: String
+}
+
+/// One source (a website, a document, or an Ensemble agent) in the
+/// References panel, ranked by how prevalent the terms it supplied are.
+nonisolated struct ReferenceSummary: Identifiable, Equatable, Sendable {
+    let source: String
+    let kind: SearchResultKind
+    let resultCount: Int
+    /// Sum of the prevalence of every keyword this source's results mention.
+    let prevalence: Double
+
+    var id: String { source }
 }
 
 nonisolated enum ResultsSortOrder: Equatable, Sendable {

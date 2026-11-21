@@ -51,24 +51,20 @@ nonisolated struct DictionaryUpdateCoordinator {
     /// Fetches, parses, and indexes one dataset right away — used when the
     /// user enables a previously-off dataset in Settings, or taps "Check Now".
     @discardableResult
-    func refresh(_ source: DictionarySource) async -> Bool {
+    func refresh(_ source: DictionarySource) async -> DictionaryRefreshOutcome {
         await fetchParseAndIndex(DictionaryCatalog.dataset(for: source))
     }
 
     @discardableResult
-    private func fetchParseAndIndex(_ dataset: DictionaryDataset) async -> Bool {
-        guard
-            let gzData = try? await pageFetcher.fetchData(url: dataset.gzURL),
-            let xmlData = try? await extractor.decompress(gzData)
-        else {
-            return false
-        }
+    private func fetchParseAndIndex(_ dataset: DictionaryDataset) async -> DictionaryRefreshOutcome {
+        guard let gzData = try? await pageFetcher.fetchData(url: dataset.gzURL) else { return .downloadFailed }
+        guard let xmlData = try? await extractor.decompress(gzData) else { return .decompressionFailed }
         let entries = Self.parse(xmlData, source: dataset.id)
-        guard !entries.isEmpty else { return false }
+        guard !entries.isEmpty else { return .noEntriesFound }
         index.replaceEntries(entries, for: dataset.id)
         persistToDiskCache(entries, for: dataset.id)
         fetchCache.setLastFetchedDate(Date(), for: dataset.id)
-        return true
+        return .updated(entryCount: entries.count)
     }
 
     private static func parse(_ xmlData: Data, source: DictionarySource) -> [DictionaryEntry] {

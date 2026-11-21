@@ -23,22 +23,34 @@ final class UpdateCheckCoordinator {
     let checklist = InstallStepChecklist(steps: [])
     private(set) var consoleLines: [String] = []
 
+    /// Node, Python, SymPy, mathsteps and the search packages with a newer
+    /// version, found by the last `checkForUpdates()`.
+    private(set) var runtimeUpdates: [RuntimeComponentUpdate] = []
+
     private let updateChecker: UpdateChecker
     private let commandRunner: AllowlistedCommandRunner
+    private let runtimeUpdater: (any RuntimeDependencyUpdating)?
     let manifest: RequiredModelManifest
     private var runningTask: Task<Void, Never>?
 
-    init(updateChecker: UpdateChecker, commandRunner: AllowlistedCommandRunner, manifest: RequiredModelManifest = RequiredModelManifest(models: [])) {
+    init(
+        updateChecker: UpdateChecker,
+        commandRunner: AllowlistedCommandRunner,
+        manifest: RequiredModelManifest = RequiredModelManifest(models: []),
+        runtimeUpdater: (any RuntimeDependencyUpdating)? = nil
+    ) {
         self.updateChecker = updateChecker
         self.commandRunner = commandRunner
         self.manifest = manifest
+        self.runtimeUpdater = runtimeUpdater
     }
 
     func checkForUpdates() async {
         phase = .checking
         do {
             let result = try await updateChecker.checkForUpdates()
-            if result.ollamaUpdateAvailable || !result.modelNamesToRecheck.isEmpty {
+            runtimeUpdates = await runtimeUpdater?.checkForUpdates() ?? []
+            if result.ollamaUpdateAvailable || !result.modelNamesToRecheck.isEmpty || !runtimeUpdates.isEmpty {
                 phase = .updatesAvailable(ollamaUpdateAvailable: result.ollamaUpdateAvailable, modelNamesToRecheck: result.modelNamesToRecheck)
             } else {
                 phase = .upToDate
@@ -69,6 +81,14 @@ final class UpdateCheckCoordinator {
         if ollamaUpdateAvailable {
             guard await runStep(id: "upgradeOllama", title: String(localized: "Upgrade Ollama"), command: .upgradeOllama) else { return }
         }
+        // Runtime dependencies (Node, Python, SymPy, mathsteps) the user was shown.
+        if let runtimeUpdater {
+            for update in runtimeUpdates {
+                guard let command = update.upgrade else { continue }
+                guard await runStep(id: update.id, title: String(localized: "Upgrade \(update.title)"), stream: { try runtimeUpdater.run(command) }) else { return }
+            }
+            runtimeUpdates = []
+        }
         for modelName in modelNames {
             guard await runStep(id: "pull.\(modelName)", title: String(localized: "Pull \(modelName)"), command: .pullModel(name: modelName)) else { return }
         }
@@ -97,10 +117,14 @@ final class UpdateCheckCoordinator {
     /// Returns `true` if the step succeeded and the caller should continue;
     /// `false` if it was cancelled or failed, having already set `phase`.
     private func runStep(id: String, title: String, command: AllowlistedCommand) async -> Bool {
+        await runStep(id: id, title: title, stream: { [commandRunner] in try commandRunner.run(command) })
+    }
+
+    private func runStep(id: String, title: String, stream: () throws -> AsyncStream<ProcessOutputLine>) async -> Bool {
         checklist.appendStep(id: id, title: title)
         checklist.start(id)
         do {
-            for await line in try commandRunner.run(command) {
+            for await line in try stream() {
                 try Task.checkCancellation()
                 consoleLines.append(line.text)
             }

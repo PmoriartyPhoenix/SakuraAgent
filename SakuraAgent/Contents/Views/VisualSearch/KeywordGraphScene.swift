@@ -13,12 +13,12 @@ final class KeywordNodeSprite: SKNode {
         self.keywordID = node.id
 
         circle = SKShapeNode(circleOfRadius: radius)
-        circle.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.35 + 0.5 * CGFloat(node.relevance))
+        circle.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.35 + 0.5 * CGFloat(node.sizeScore))
         circle.strokeColor = NSColor.labelColor.withAlphaComponent(0.3)
         circle.lineWidth = 1
         circle.zPosition = 2
 
-        let fontSize = 12 + (15 - 12) * CGFloat(node.relevance)
+        let fontSize = 12 + (15 - 12) * CGFloat(node.sizeScore)
         let label = SKLabelNode(text: node.label)
         label.fontSize = fontSize
         label.fontName = NSFont.systemFont(ofSize: fontSize, weight: .semibold).fontName
@@ -103,7 +103,7 @@ final class KeywordGraphScene: SKScene {
         var newSimulation = ForceSimulation(nodes: nodeIDs, edges: simulationEdges, configuration: configuration)
 
         for node in graph.nodes {
-            let radius = 18 + (46 - 18) * CGFloat(node.relevance)
+            let radius = 18 + (46 - 18) * CGFloat(node.sizeScore)
             newSimulation.setRadius(Double(radius), for: node.id)
             let sprite = KeywordNodeSprite(node: node, radius: radius)
             if let position = newSimulation.position(of: node.id) {

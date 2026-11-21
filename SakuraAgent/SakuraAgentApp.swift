@@ -89,6 +89,24 @@ struct SakuraAgentApp: App {
         }
         .defaultSize(width: 620, height: 520)
 
+        // Detached versions of the chat window's slide-out documentation
+        // panel and the keyword graph; both share `visualSearchStore`.
+        Window(String(localized: "Supporting Documentation"), id: "supporting-docs") {
+            SupportingDocumentationWindowView(store: visualSearchStore)
+        }
+        .defaultSize(width: 420, height: 520)
+
+        Window(String(localized: "Search Graph"), id: "keyword-graph") {
+            KeywordGraphWindowView(store: visualSearchStore)
+        }
+        .defaultSize(width: 520, height: 480)
+
+        // The maps agent's places, shared through `visualSearchStore`.
+        Window(String(localized: "Map"), id: "map-results") {
+            MapResultsWindowView(store: visualSearchStore)
+        }
+        .defaultSize(width: 640, height: 520)
+
         // No shared state to thread through here — `DictionaryLookupWindowView`
         // is self-contained (its own `DictionaryLookupStore()`), unlike the
         // dictation/equation-pad windows above.

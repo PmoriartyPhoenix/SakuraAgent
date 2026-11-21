@@ -129,7 +129,15 @@ nonisolated struct KeywordGraphBuilder {
             resultScores[zeroBasedIndex] = (remappedIDs, link.relevance.map(Self.clamp))
         }
 
-        return BuildResult(graph: KeywordGraph(nodes: nodes, edges: edges), resultScores: resultScores)
+        // Prevalence ranks how many of the results (web pages, documents and
+        // every panel agent's answer) mention each term; it sizes the node.
+        let mentionCounts = nodes.map { node in resultScores.values.filter { $0.keywordIDs.contains(node.id) }.count }
+        let maxMentions = max(mentionCounts.max() ?? 0, 1)
+        let sizedNodes = zip(nodes, mentionCounts).map { node, mentions in
+            KeywordNode(id: node.id, label: node.label, relevance: node.relevance, prevalence: Double(mentions) / Double(maxMentions))
+        }
+
+        return BuildResult(graph: KeywordGraph(nodes: sizedNodes, edges: edges), resultScores: resultScores)
     }
 
     private static func clamp(_ value: Double) -> Double {

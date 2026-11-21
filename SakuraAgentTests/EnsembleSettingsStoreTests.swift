@@ -7,21 +7,21 @@ struct EnsembleSettingsStoreTests {
         EnsembleSettingsStore(defaults: UserDefaults(suiteName: "EnsembleSettingsStoreTests.\(UUID().uuidString)")!)
     }
 
-    @Test func panelModelCountDefaultsToTwo() {
-        #expect(makeStore().panelModelCount == 2)
+    @Test func panelModelCountDefaultsToThree() {
+        #expect(makeStore().panelModelCount == 3)
     }
 
     @Test func panelModelCountPersists() {
         let store = makeStore()
-        store.setPanelModelCount(3)
-        #expect(store.panelModelCount == 3)
+        store.setPanelModelCount(5)
+        #expect(store.panelModelCount == 5)
     }
 
     @Test func panelModelCountIsClamped() {
         let store = makeStore()
-        store.setPanelModelCount(99)
-        #expect(store.panelModelCount == 3)
+        store.setPanelModelCount(9)
+        #expect(store.panelModelCount == 9)
         store.setPanelModelCount(0)
-        #expect(store.panelModelCount == 1)
+        #expect(store.panelModelCount == 3)
     }
 }

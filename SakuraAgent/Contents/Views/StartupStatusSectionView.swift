@@ -15,7 +15,8 @@ struct StartupStatusSectionView: View {
             InstallStepChecklistView(
                 checklist: startupCoordinator.checklist,
                 onRetry: { startupCoordinator.retryFailedStep($0) },
-                onDismiss: { startupCoordinator.dismissFailedStep($0) }
+                onDismiss: { startupCoordinator.dismissFailedStep($0) },
+                runningProgress: { startupCoordinator.runningProgress(forStep: $0) }
             )
 
             Divider()
@@ -23,9 +24,17 @@ struct StartupStatusSectionView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(localized: "Private search engine"))
                 searxngStatusRow
+                if startupCoordinator.searchNeedsPython {
+                    SearxngPythonHelpView(
+                        isHomebrewAvailable: startupCoordinator.isHomebrewAvailableForSearch,
+                        onInstallWithHomebrew: { startupCoordinator.installSearchPythonWithHomebrew() }
+                    )
+                }
                 if case .installing = searxngService.status {
+                    SearxngStageProgressView(stages: searxngService.activeStages, statuses: searxngService.stageStatuses)
                     consoleView
                 } else if case .starting = searxngService.status {
+                    SearxngStageProgressView(stages: searxngService.activeStages, statuses: searxngService.stageStatuses)
                     consoleView
                 }
             }

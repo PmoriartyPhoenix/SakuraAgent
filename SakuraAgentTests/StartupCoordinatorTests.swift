@@ -183,6 +183,29 @@ struct StartupCoordinatorTests {
         #expect(coordinator.modelNameToInstall(typed: "", filling: .vision).isEmpty)
     }
 
+    @Test func uninstalledSearchEngineIsOfferedWithInstallAndNotNow() async {
+        let coordinator = makeCoordinator()
+
+        await coordinator.checkSearxngIfNeeded()
+
+        #expect(coordinator.isSearchInstallOffered)
+        #expect(coordinator.checklist.steps.first { $0.id == "checkSearxngInstalled" }?.state != .succeeded)
+
+        coordinator.declineSearchInstall()
+
+        #expect(!coordinator.isSearchInstallOffered)
+        #expect(coordinator.checklist.steps.first { $0.id == "checkSearxngInstalled" }?.state == .cancelled)
+    }
+
+    @Test func dismissingTheSearchRowAlsoHidesThePrompt() async {
+        let coordinator = makeCoordinator()
+        await coordinator.checkSearxngIfNeeded()
+
+        coordinator.dismissFailedStep("checkSearxngInstalled")
+
+        #expect(!coordinator.isSearchInstallOffered)
+    }
+
     @Test func readyWhenReachableAndAllRequiredModelsPresent() async {
         let coordinator = makeCoordinator(health: .succeed(modelNames: ["qwen3:8b", "qwen3:4b"]))
 

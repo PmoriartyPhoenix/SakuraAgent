@@ -21,6 +21,16 @@ phase (what was tried, what broke, what the evidence actually showed).
 - The required and optional models are listed in `Resources/RequiredModelManifest.json` — edit
   that file to change them without a rebuild.
 
+- Python 3 with [SymPy](https://www.sympy.org) for the deterministic math check (the app checks
+  for it at launch).
+- Node.js 18 or newer (optional — Homebrew installs the current release, Node 26 at the time of
+  writing) for the step-by-step algebra display (distribute, FOIL, collect like terms, via the
+  [mathsteps](https://github.com/google/mathsteps) library). On first launch the app offers to
+  install it: "Install Node with Homebrew" when Homebrew exists, otherwise instructions for
+  nodejs.org. The mathsteps package is then installed into the app's own folder
+  (`~/Library/Application Support/SakuraAgent/MathSteps`), never globally. Without it, math is
+  still solved — just without the intermediate steps.
+
 The app is **not sandboxed** (it needs to run `brew`/`ollama` commands directly), which is a
 deliberate trade-off for personal/family use — see `Docs/Decisions/Sandbox-And-Entitlements.md`.
 This rules out Mac App Store distribution but isn't a concern for direct installation.

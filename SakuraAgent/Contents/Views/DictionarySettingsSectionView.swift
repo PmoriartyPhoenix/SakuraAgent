@@ -10,6 +10,10 @@ struct DictionarySettingsSectionView: View {
     @State private var isKanjidicEnabled: Bool
     @State private var isRefreshingKyoiku = false
     @State private var refreshingSource: DictionarySource?
+    /// The last Download / Check Now result per row, so a failure is visible
+    /// instead of the button seeming to do nothing.
+    @State private var lastOutcomeMessage: [String: (text: String, isSuccess: Bool)] = [:]
+    @State private var isKyoikuDownloaded: Bool
 
     private let fetchCache = DictionaryFetchCache()
     private let coordinator = DictionaryUpdateCoordinator()
@@ -20,6 +24,7 @@ struct DictionarySettingsSectionView: View {
         let cache = DictionaryFetchCache()
         _isJMnedictEnabled = State(initialValue: cache.isEnabled(.jmnedict))
         _isKanjidicEnabled = State(initialValue: cache.isEnabled(.kanjidic))
+        _isKyoikuDownloaded = State(initialValue: KyoikuKanjiCache().kanjiByGrade != nil)
     }
 
     var body: some View {
@@ -30,7 +35,9 @@ struct DictionarySettingsSectionView: View {
 
             defaultRow(
                 title: DictionaryCatalog.jmdict.displayName,
+                rowID: DictionarySource.jmdict.rawValue,
                 lastUpdated: fetchCache.lastFetchedDate(for: .jmdict),
+                isDownloaded: fetchCache.lastFetchedDate(for: .jmdict) != nil,
                 isRefreshing: refreshingSource == .jmdict
             ) {
                 Task { await refresh(.jmdict) }
@@ -38,15 +45,12 @@ struct DictionarySettingsSectionView: View {
 
             defaultRow(
                 title: String(localized: "Kyōiku Kanji Grade List"),
+                rowID: "kyoiku",
                 lastUpdated: nil,
+                isDownloaded: isKyoikuDownloaded,
                 isRefreshing: isRefreshingKyoiku
             ) {
-                Task {
-                    isRefreshingKyoiku = true
-                    kyoikuCache.clear()
-                    _ = await kyoikuFetcher.fetchAndCacheIfNeeded()
-                    isRefreshingKyoiku = false
-                }
+                Task { await refreshKyoiku() }
             }
 
             Divider()
@@ -63,29 +67,61 @@ struct DictionarySettingsSectionView: View {
         .onChange(of: isKanjidicEnabled) { _, newValue in setEnabled(newValue, source: .kanjidic) }
     }
 
-    private func defaultRow(title: String, lastUpdated: Date?, isRefreshing: Bool, action: @escaping () -> Void) -> some View {
+    private func defaultRow(title: String, rowID: String, lastUpdated: Date?, isDownloaded: Bool, isRefreshing: Bool, action: @escaping () -> Void) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(lastUpdated.map { String(localized: "Updated \($0.formatted(.relative(presentation: .named)))") } ?? String(localized: "Not yet downloaded"))
+                Text(statusText(lastUpdated: lastUpdated, isDownloaded: isDownloaded))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let outcome = lastOutcomeMessage[rowID] {
+                    Text(outcome.text)
+                        .font(.caption)
+                        .foregroundStyle(outcome.isSuccess ? Color.green : Color.red)
+                }
             }
             Spacer()
             if isRefreshing {
                 ProgressView().controlSize(.small)
             } else {
-                Button(String(localized: "Check Now"), action: action)
+                // "Download" until it has been fetched once, then "Check Now".
+                Button(isDownloaded ? String(localized: "Check Now") : String(localized: "Download"), action: action)
             }
         }
     }
 
+    private func statusText(lastUpdated: Date?, isDownloaded: Bool) -> String {
+        if let lastUpdated {
+            return String(localized: "Updated \(lastUpdated.formatted(.relative(presentation: .named)))")
+        }
+        return isDownloaded ? String(localized: "Downloaded") : String(localized: "Not yet downloaded")
+    }
+
     private func toggleRow(title: String, isOn: Binding<Bool>, source: DictionarySource) -> some View {
-        HStack {
-            Toggle(title, isOn: isOn)
-            Spacer()
-            if refreshingSource == source {
-                ProgressView().controlSize(.small)
+        let lastUpdated = fetchCache.lastFetchedDate(for: source)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Toggle(title, isOn: isOn)
+                Spacer()
+                if refreshingSource == source {
+                    ProgressView().controlSize(.small)
+                } else if isOn.wrappedValue {
+                    // Turning it on starts a download; if that failed, this retries
+                    // it without having to switch the toggle off and on again.
+                    Button(lastUpdated == nil ? String(localized: "Download") : String(localized: "Check Now")) {
+                        Task { await refresh(source) }
+                    }
+                }
+            }
+            if isOn.wrappedValue {
+                Text(statusText(lastUpdated: lastUpdated, isDownloaded: lastUpdated != nil))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if let outcome = lastOutcomeMessage[source.rawValue] {
+                Text(outcome.text)
+                    .font(.caption)
+                    .foregroundStyle(outcome.isSuccess ? Color.green : Color.red)
             }
         }
     }
@@ -98,7 +134,19 @@ struct DictionarySettingsSectionView: View {
 
     private func refresh(_ source: DictionarySource) async {
         refreshingSource = source
-        await coordinator.refresh(source)
+        let outcome = await coordinator.refresh(source)
+        lastOutcomeMessage[source.rawValue] = (outcome.message, outcome.isSuccess)
         refreshingSource = nil
+    }
+
+    private func refreshKyoiku() async {
+        isRefreshingKyoiku = true
+        kyoikuCache.clear()
+        let didFetch = await kyoikuFetcher.fetchAndCacheIfNeeded()
+        isKyoikuDownloaded = kyoikuCache.kanjiByGrade != nil
+        lastOutcomeMessage["kyoiku"] = didFetch
+            ? (String(localized: "Downloaded the grade list"), true)
+            : (String(localized: "Couldn't download — check your internet connection and try again"), false)
+        isRefreshingKyoiku = false
     }
 }

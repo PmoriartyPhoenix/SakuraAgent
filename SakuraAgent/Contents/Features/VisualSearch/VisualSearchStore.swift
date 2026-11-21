@@ -31,6 +31,18 @@ final class VisualSearchStore {
     /// button's colored throb — results are never opened automatically.
     private(set) var hasUnseenResults = false
 
+    /// The maps agent's latest places and the question that found them.
+    /// `mapRevision` changes on every `presentMap`, which the chat window
+    /// watches to open the map window.
+    private(set) var mapPlaces: [MapPlace] = []
+    private(set) var mapQuery: String = ""
+    private(set) var mapOwnerID: UUID?
+    private(set) var mapRevision: UUID?
+
+    /// Every panel agent's note for the latest turn, for the supporting-
+    /// documentation panel (math proof, dictionary source, ...).
+    private(set) var supportingNotes: [EnsembleAgentNote] = []
+
     private var pendingOwnerID: UUID?
     private var pendingItems: [SearchResultItem] = []
     private var pendingQuery: String = ""
@@ -76,6 +88,26 @@ final class VisualSearchStore {
         }
     }
 
+    /// Adds the Ensemble panel agents' answers to the round so the keyword
+    /// graph covers every agent, not just the web search. Web notes are
+    /// skipped: their individual results are already captured by the search.
+    func capture(agentNotes: [EnsembleAgentNote], query: String, ownerID: UUID) {
+        guard ownerID == pendingOwnerID else { return }
+        if pendingQuery.isEmpty { pendingQuery = query }
+        for note in agentNotes where note.kind != .web {
+            let text = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            pendingItems.append(SearchResultItem(
+                kind: .agent(note.title),
+                title: note.title,
+                snippet: String(text.prefix(600)),
+                sourceLabel: note.title,
+                rank: pendingItems.count,
+                relevance: 0.5
+            ))
+        }
+    }
+
     func capture(documentHits: [DocumentHit], query: String, ownerID: UUID) {
         guard ownerID == pendingOwnerID else { return }
         pendingQuery = query
@@ -115,6 +147,41 @@ final class VisualSearchStore {
         self.sortOrder = .relevance
         self.graphRevision = UUID()
         self.hasUnseenResults = true
+    }
+
+    /// Whether there is a keyword graph to show (drives its toolbar button).
+    var hasGraph: Bool { !graph.nodes.isEmpty }
+
+    /// Whether there is any supporting documentation to show: references,
+    /// a worked-out answer, or links (drives its toolbar button).
+    var hasSupportingInformation: Bool {
+        !items.isEmpty || supportingNotes.contains { $0.detail != nil }
+    }
+
+    func recordSupport(ownerID: UUID, notes: [EnsembleAgentNote]) {
+        guard ownerID == pendingOwnerID || ownerID == self.ownerID else { return }
+        supportingNotes = notes
+    }
+
+    /// Every web link behind the current results, in prevalence order of
+    /// their source, without duplicates.
+    var linkList: [(title: String, url: URL)] {
+        let order = Dictionary(uniqueKeysWithValues: rankedReferences.enumerated().map { ($1.source, $0) })
+        var seen: Set<URL> = []
+        return items
+            .sorted { (order[$0.sourceLabel] ?? .max, -$0.relevance) < (order[$1.sourceLabel] ?? .max, -$1.relevance) }
+            .compactMap { item -> (String, URL)? in
+                guard case .web(let url) = item.kind, seen.insert(url).inserted else { return nil }
+                return (item.title, url)
+            }
+    }
+
+    func presentMap(ownerID: UUID, query: String, places: [MapPlace]) {
+        guard !places.isEmpty else { return }
+        mapOwnerID = ownerID
+        mapQuery = query
+        mapPlaces = places
+        mapRevision = UUID()
     }
 
     func markResultsSeen() {
@@ -181,6 +248,27 @@ final class VisualSearchStore {
         case .source:
             return result.sorted { $0.sourceLabel.localizedCaseInsensitiveCompare($1.sourceLabel) == .orderedAscending }
         }
+    }
+
+    /// Every source behind the current results, most prevalent first (ties
+    /// broken by result count, then name). A source's prevalence is the
+    /// summed prevalence of the keywords its results mention — the same
+    /// measure that sizes the graph's nodes.
+    var rankedReferences: [ReferenceSummary] {
+        let prevalenceByKeyword = Dictionary(uniqueKeysWithValues: graph.nodes.map { ($0.id, $0.prevalence) })
+        var grouped: [String: (kind: SearchResultKind, count: Int, prevalence: Double)] = [:]
+        for item in items {
+            let itemPrevalence = item.keywordIDs.reduce(0.0) { $0 + (prevalenceByKeyword[$1] ?? 0) }
+            let existing = grouped[item.sourceLabel] ?? (item.kind, 0, 0)
+            grouped[item.sourceLabel] = (existing.kind, existing.count + 1, existing.prevalence + itemPrevalence)
+        }
+        return grouped
+            .map { ReferenceSummary(source: $0.key, kind: $0.value.kind, resultCount: $0.value.count, prevalence: $0.value.prevalence) }
+            .sorted {
+                if $0.prevalence != $1.prevalence { return $0.prevalence > $1.prevalence }
+                if $0.resultCount != $1.resultCount { return $0.resultCount > $1.resultCount }
+                return $0.source.localizedCaseInsensitiveCompare($1.source) == .orderedAscending
+            }
     }
 
     var highlightedKeywordIDs: Set<String> {

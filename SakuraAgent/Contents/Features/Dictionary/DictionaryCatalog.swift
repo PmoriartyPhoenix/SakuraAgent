@@ -15,25 +15,48 @@ nonisolated struct DictionaryDataset: Identifiable, Equatable, Sendable {
     var isDefault: Bool
 }
 
+/// Why a dictionary refresh did or didn't produce data — shown in Settings
+/// so a failed Download/Check never looks like nothing happened.
+nonisolated enum DictionaryRefreshOutcome: Equatable, Sendable {
+    case updated(entryCount: Int)
+    case downloadFailed
+    case decompressionFailed
+    case noEntriesFound
+
+    var isSuccess: Bool {
+        if case .updated = self { return true }
+        return false
+    }
+
+    var message: String {
+        switch self {
+        case .updated(let count): return String(localized: "Downloaded \(count) entries")
+        case .downloadFailed: return String(localized: "Couldn't download — check your internet connection and try again")
+        case .decompressionFailed: return String(localized: "Downloaded, but the file couldn't be unpacked")
+        case .noEntriesFound: return String(localized: "Downloaded, but no entries could be read from it")
+        }
+    }
+}
+
 nonisolated enum DictionaryCatalog {
     static let jmdict = DictionaryDataset(
         id: .jmdict,
         displayName: String(localized: "Japanese–English Dictionary (JMdict)"),
-        gzURL: URL(string: "http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz")!,
+        gzURL: URL(string: "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz")!,
         isDefault: true
     )
 
     static let jmnedict = DictionaryDataset(
         id: .jmnedict,
         displayName: String(localized: "Place & Personal Names (JMnedict)"),
-        gzURL: URL(string: "http://ftp.edrdg.org/pub/Nihongo/JMnedict.xml.gz")!,
+        gzURL: URL(string: "https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz")!,
         isDefault: false
     )
 
     static let kanjidic = DictionaryDataset(
         id: .kanjidic,
         displayName: String(localized: "Kanji Readings & Meanings (KANJIDIC2)"),
-        gzURL: URL(string: "http://www.edrdg.org/kanjidic/kanjidic2.xml.gz")!,
+        gzURL: URL(string: "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz")!,
         isDefault: false
     )
 

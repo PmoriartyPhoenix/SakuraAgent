@@ -386,14 +386,20 @@ struct SakuraAgentSettingsView: View {
         .padding(.horizontal, Self.sectionMargin)
     }
 
+    /// Every configured model (local and cloud) plus the web agent.
+    private var maximumEnsemblePanelAgentCount: Int {
+        let configured = installedModelNames.count + ConnectorAvailability().enabledReadyCloudServices().count + 1
+        return max(configured, EnsembleSettingsStore.minimumPanelAgentCount, ensemblePanelModelCount)
+    }
+
     private var ensembleForm: some View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
             Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
-            Stepper(value: $ensemblePanelModelCount, in: EnsembleSettingsStore.panelModelCountRange) {
-                Text(String(localized: "Models on the panel: \(ensemblePanelModelCount)"))
+            Stepper(value: $ensemblePanelModelCount, in: EnsembleSettingsStore.minimumPanelAgentCount...maximumEnsemblePanelAgentCount) {
+                Text(String(localized: "Agents on the panel: \(ensemblePanelModelCount)"))
             }
-            .help(String(localized: "How many other models answer each question before the final reply. More models is slower."))
+            .help(String(localized: "How many agents (local models, cloud models and the web agent) answer each question before the final reply. The maximum is every configured model plus the web agent. More agents is slower. Math solved by Python skips the panel."))
             MathToolsRow()
         }
         .padding(.horizontal, Self.sectionMargin)

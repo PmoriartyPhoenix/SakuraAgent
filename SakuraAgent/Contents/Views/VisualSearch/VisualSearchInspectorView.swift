@@ -1,8 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The chat window's inspector panel: a keyword graph tab (plus a button to
-/// open the separate Search Results window) and a Folders tab for scoping
+/// The chat window's slide-out panel: a Support tab (references, math steps
+/// and links — see `SupportingDocumentationView`) and a Folders tab for scoping
 /// `search_documents` to this window only (never persisted).
 struct VisualSearchInspectorView: View {
     let store: VisualSearchStore
@@ -10,17 +10,17 @@ struct VisualSearchInspectorView: View {
     let onFoldersChanged: () -> Void
 
     private enum Tab: String, CaseIterable, Identifiable {
-        case graph, folders
+        case support, folders
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .graph: String(localized: "Graph")
+            case .support: String(localized: "Support")
             case .folders: String(localized: "Folders")
             }
         }
     }
 
-    @State private var selectedTab: Tab = .graph
+    @State private var selectedTab: Tab = .support
     @State private var isShowingFolderImporter = false
     @Environment(\.openWindow) private var openWindow
 
@@ -36,8 +36,8 @@ struct VisualSearchInspectorView: View {
             .padding([.horizontal, .top])
 
             switch selectedTab {
-            case .graph:
-                graphTab
+            case .support:
+                supportTab
             case .folders:
                 foldersTab
             }
@@ -49,31 +49,20 @@ struct VisualSearchInspectorView: View {
         }
     }
 
-    private var graphTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if store.graph.nodes.isEmpty {
-                    ContentUnavailableView(
-                        String(localized: "No Search Graph Yet"),
-                        systemImage: "point.3.connected.trianglepath.dotted",
-                        description: Text("Ask something that triggers a web or document search.")
-                    )
-                    .padding(.top, 40)
-                } else {
-                    Text(store.originalQuery)
-                        .font(.headline)
-                        .padding(.horizontal)
-                    KeywordGraphView(store: store)
-                        .padding(.horizontal)
-                    Button {
-                        openWindow(id: "search-results")
-                    } label: {
-                        Label(String(localized: "Open Results Window"), systemImage: "list.bullet.rectangle")
-                    }
-                    .padding(.horizontal)
+    private var supportTab: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button {
+                    openWindow(id: "supporting-docs")
+                } label: {
+                    Label(String(localized: "Open in Window"), systemImage: "macwindow")
                 }
+                .controlSize(.small)
             }
-            .padding(.vertical)
+            .padding(.horizontal)
+            .padding(.top, 6)
+            SupportingDocumentationView(store: store)
         }
     }
 

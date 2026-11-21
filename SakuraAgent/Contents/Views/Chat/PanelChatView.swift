@@ -82,6 +82,9 @@ struct PanelChatView<EmptyState: View>: View {
         let displayed = Self.displayMessage(
             message,
             isStreaming: isStreaming,
+            // The agents' notes ride along as a Thinking block: shown live
+            // while the panel works (`EnsembleThinkingView`), then collapsed
+            // by ManifoldKit's `ThinkingBlockView` once the reply is done.
             panelNotes: coordinator.panelNotes(for: message)
         )
         let cloudTransmissions = CloudTransmission.derive(from: coordinator.panelNotes(for: message))

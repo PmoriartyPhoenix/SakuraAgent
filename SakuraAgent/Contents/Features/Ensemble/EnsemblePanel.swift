@@ -6,6 +6,10 @@ nonisolated enum EnsembleAgentKind: Equatable, Sendable {
     case math
     /// An attached image, described by a vision model (or a note that none is installed).
     case vision
+    /// A plain dictionary hit (word, reading, kanji) — no model involved.
+    case dictionary
+    /// Apple Maps results for a question about places.
+    case maps
 }
 
 /// One agent's contribution to the panel: shown while thinking, folded into
@@ -19,6 +23,9 @@ nonisolated struct EnsembleAgentNote: Equatable, Sendable, Identifiable {
     /// Where this agent ran. Anything other than `.local` means the question
     /// (and possibly an image) left this Mac, and the UI marks it so.
     var service: ConnectorService = .local
+    /// How the agent got its answer (a math proof, a dictionary source),
+    /// shown in the supporting-documentation panel rather than the chat.
+    var detail: String? = nil
 
     var id: String { "\(kind)-\(service.rawValue)-\(title)" }
     var isCloud: Bool { service.isCloud }
@@ -54,6 +61,8 @@ nonisolated struct EnsemblePanelResult: Equatable, Sendable {
     let brief: String
     /// Every cloud service this turn used; empty when everything was local.
     var cloudTransmissions: [CloudTransmission] = []
+    /// Places the maps agent found, for the map window; empty when it didn't run.
+    var mapPlaces: [MapPlace] = []
 }
 
 /// One panel model answering the user's question on its own.
@@ -98,6 +107,9 @@ nonisolated struct EnsemblePanel: Sendable {
     let maximumModelMembers: Int
     let imageDescriber: any ImageDescribing
     let catalog: ModelCapabilityCatalog
+    let dictionaryAgent: DeterministicLookupAgent
+    let mathStepsProvider: any MathStepsProviding
+    let mapSearcher: any MapSearching
 
     init(
         router: LocalModelRouter,
@@ -108,7 +120,10 @@ nonisolated struct EnsemblePanel: Sendable {
         mathSolver: PythonMathSolver = PythonMathSolver(commandRunner: PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner())),
         maximumModelMembers: Int = 2,
         imageDescriber: any ImageDescribing = OllamaImageDescriber(),
-        catalog: ModelCapabilityCatalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: [])
+        catalog: ModelCapabilityCatalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: []),
+        dictionaryAgent: DeterministicLookupAgent = DeterministicLookupAgent(),
+        mathStepsProvider: any MathStepsProviding = NodeMathStepsSolver(),
+        mapSearcher: any MapSearching = MapKitSearcher()
     ) {
         self.router = router
         self.modelLister = modelLister
@@ -119,6 +134,9 @@ nonisolated struct EnsemblePanel: Sendable {
         self.maximumModelMembers = maximumModelMembers
         self.imageDescriber = imageDescriber
         self.catalog = catalog
+        self.dictionaryAgent = dictionaryAgent
+        self.mathStepsProvider = mathStepsProvider
+        self.mapSearcher = mapSearcher
     }
 
     /// `webSearch` is `nil` when web search isn't available for this turn;
@@ -134,6 +152,7 @@ nonisolated struct EnsemblePanel: Sendable {
         reporter: EnsembleStatusReporter,
         imageAttachments: [Data] = [],
         maximumModelMembers memberLimit: Int? = nil,
+        maximumAgents agentLimit: Int? = nil,
         cloudMembers: [CloudPanelMember] = [],
         cloudVision: CloudVisionMember? = nil
     ) async -> EnsemblePanelResult {
@@ -176,13 +195,46 @@ nonisolated struct EnsemblePanel: Sendable {
             reporter.append(note: imageNote)
         }
 
+        // Deterministic agents first: a math problem solved by Python, or a
+        // word / kanji the dictionary knows, is final — no model can improve
+        // on it, so the panel's minimum agent count doesn't apply and the
+        // other agents are skipped.
+        let deterministicNote: EnsembleAgentNote?
+        if let dictionaryNote = dictionaryAgent.note(for: question) {
+            deterministicNote = dictionaryNote
+        } else {
+            deterministicNote = await mathAgentNote(question: question, language: language)
+        }
+        if let deterministicNote {
+            notes.append(deterministicNote)
+            reporter.append(note: deterministicNote)
+            reporter.endPanel()
+            return EnsemblePanelResult(notes: notes, brief: EnsembleBriefBuilder.build(notes: notes), cloudTransmissions: cloudTransmissions)
+        }
+
+        // The maps agent only joins for questions about places.
+        let wantsMaps = MapsIntentDetector.isLocationQuestion(question)
+
+        // The agent limit counts every answering agent: the web agent (when
+        // available) takes one slot, local models fill next, then cloud
+        // models take whatever is left.
+        var localLimit = memberLimit ?? maximumModelMembers
+        var activeCloudMembers = cloudMembers
+        if let agentLimit {
+            let modelSlots = max(agentLimit - (webSearch == nil ? 0 : 1) - (wantsMaps ? 1 : 0), 0)
+            let candidateLocalCount = allInstalledModels.filter { $0.name != answeringModelName && $0.name != visionModelNameInUse }.count
+            localLimit = min(modelSlots, candidateLocalCount)
+            activeCloudMembers = Array(cloudMembers.prefix(modelSlots - localLimit))
+        }
+
         // Immutable copies: `async let` runs concurrently, so it must not capture the mutable vars above.
         let finalSearchQuestion = searchQuestion
         let finalMemberQuestion = memberQuestion
+        let finalCloudMembers = activeCloudMembers
         async let webNote = webAgentNote(question: finalSearchQuestion, webSearch: webSearch)
-        async let mathNote = mathAgentNote(question: question, language: language)
+        async let mapPlaces = mapsAgentPlaces(question: question, isWanted: wantsMaps)
         // Cloud members use no local memory, so they run alongside the local batches.
-        async let cloudNotes = runCloudMembers(cloudMembers, question: finalMemberQuestion, language: language)
+        async let cloudNotes = runCloudMembers(finalCloudMembers, question: finalMemberQuestion, language: language)
 
         let installedModels = allInstalledModels.filter { $0.name != answeringModelName && $0.name != visionModelNameInUse }
         let panelNames = await router.routePanel(
@@ -191,7 +243,7 @@ nonisolated struct EnsemblePanel: Sendable {
             language: language.rawValue,
             installedModelNames: installedModels.map(\.name),
             fallbackModelName: mode.defaultModelName,
-            maxMembers: memberLimit ?? maximumModelMembers
+            maxMembers: localLimit
         )
         let panelModels = panelNames.compactMap { name in installedModels.first { $0.name == name } }
 
@@ -209,15 +261,19 @@ nonisolated struct EnsemblePanel: Sendable {
                 cloudTransmissions.append(CloudTransmission(service: cloudNote.service, includedImage: false))
             }
         }
-        for optionalNote in [await webNote, await mathNote] {
-            if let optionalNote {
-                notes.append(optionalNote)
-                reporter.append(note: optionalNote)
-            }
+        if let webNote = await webNote {
+            notes.append(webNote)
+            reporter.append(note: webNote)
+        }
+        let foundPlaces = await mapPlaces
+        if !foundPlaces.isEmpty {
+            let mapsNote = EnsembleAgentNote(kind: .maps, title: "Maps", text: foundPlaces.map(\.summaryLine).joined(separator: "\n"))
+            notes.append(mapsNote)
+            reporter.append(note: mapsNote)
         }
 
         reporter.endPanel()
-        return EnsemblePanelResult(notes: notes, brief: EnsembleBriefBuilder.build(notes: notes), cloudTransmissions: cloudTransmissions)
+        return EnsemblePanelResult(notes: notes, brief: EnsembleBriefBuilder.build(notes: notes), cloudTransmissions: cloudTransmissions, mapPlaces: foundPlaces)
     }
 
     /// The smallest installed model the catalog marks as able to read images.
@@ -270,12 +326,27 @@ nonisolated struct EnsemblePanel: Sendable {
         return EnsembleAgentNote(kind: .web, title: "Web search", text: results)
     }
 
+    private func mapsAgentPlaces(question: String, isWanted: Bool) async -> [MapPlace] {
+        guard isWanted else { return [] }
+        return await mapSearcher.search(query: question)
+    }
+
     private func mathAgentNote(question: String, language: SupportedLanguage) async -> EnsembleAgentNote? {
         guard let extraction = await mathExtractor.extract(problemText: question, language: language),
               extraction.isMath, extraction.kind != .notMath
         else { return nil }
         let outcome = await mathSolver.solve(kind: extraction.kind.rawValue, expression: extraction.expression, variable: extraction.variable)
         guard case .solved(let result) = outcome else { return nil }
-        return EnsembleAgentNote(kind: .math, title: "Python", text: "\(extraction.expression) = \(result)")
+        var steps = ["Problem: \(question.trimmingCharacters(in: .whitespacesAndNewlines))",
+                     "Understood as: \(extraction.kind.rawValue) of \(extraction.expression)"]
+        if !extraction.variable.isEmpty { steps.append("With respect to: \(extraction.variable)") }
+        steps.append("Solved deterministically with Python (SymPy), not by a language model.")
+        // Intermediate steps (distribute, FOIL, ...) when the Node tools are installed.
+        if let intermediateSteps = await mathStepsProvider.steps(kind: extraction.kind.rawValue, expression: extraction.expression) {
+            steps.append("Steps:")
+            steps.append(contentsOf: intermediateSteps)
+        }
+        steps.append("Result: \(extraction.expression) = \(result)")
+        return EnsembleAgentNote(kind: .math, title: "Python", text: "\(extraction.expression) = \(result)", detail: steps.joined(separator: "\n"))
     }
 }

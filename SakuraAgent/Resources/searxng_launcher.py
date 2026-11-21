@@ -65,6 +65,15 @@ def main() -> None:
             self.server_port = 0
             self.setup_environ()
 
+        def get_request(self):
+            # A connecting `AF_UNIX` client has no bound path, so `accept()`
+            # reports its address as an empty string. `wsgiref` reads
+            # `client_address[0]` for REMOTE_ADDR and raised `IndexError`,
+            # closing every connection with no reply. Report a fixed
+            # (host, port)-shaped address instead.
+            request, _ = self.socket.accept()
+            return request, ("unix-socket", 0)
+
         def verify_request(self, request, client_address):
             try:
                 raw = request.getsockopt(SOL_LOCAL, LOCAL_PEERPID, struct.calcsize("i"))

@@ -399,12 +399,17 @@ final class ChatRuntimeCoordinator {
                 webSearch: panelWebSearch,
                 reporter: ensembleStatusReporter,
                 imageAttachments: attachedImages,
-                maximumModelMembers: ensembleSettings.panelModelCount,
+                maximumAgents: ensembleSettings.panelModelCount,
                 // Empty unless the user enabled a connector AND this mode allows cloud.
                 cloudMembers: cloudPanelMemberFactory.members(for: selectedMode),
                 cloudVision: cloudPanelMemberFactory.visionMember(for: selectedMode)
             )
             inFlightPanelNotes = result.notes
+            // Every agent's answer feeds the keyword graph, not just web search.
+            visualSearchStore.capture(agentNotes: result.notes, query: question, ownerID: id)
+            visualSearchStore.recordSupport(ownerID: id, notes: result.notes)
+            // Pops up the map window listing the places for this request.
+            visualSearchStore.presentMap(ownerID: id, query: question, places: result.mapPlaces)
             pendingEnsembleBrief = result.brief
             applyModeAndLanguage()
         }

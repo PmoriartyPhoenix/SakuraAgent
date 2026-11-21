@@ -20,6 +20,43 @@ nonisolated enum SearxngServiceStatus: Equatable, Sendable {
 final class SearxngServiceController {
     private(set) var status: SearxngServiceStatus = .notInstalled
     private(set) var consoleLines: [String] = []
+    /// `true` when the last install stopped because no Python 3.10+ was
+    /// found. The UI then offers "Install Python with Homebrew" (if Homebrew
+    /// exists) and a "How to get Python" explanation, instead of just failing.
+    private(set) var pythonSetupNeeded = false
+    /// The stages of the current install or start, in order, each with its
+    /// own status — drives one progress circle per stage in the UI.
+    private(set) var activeStages: [SearxngSetupStage] = []
+    private(set) var stageStatuses: [SearxngSetupStage: SearxngStageStatus] = [:]
+
+    /// Overall 0...1 progress across the active stages.
+    func overallProgress(at now: Date = Date()) -> Double {
+        guard !activeStages.isEmpty else { return 0 }
+        let total = activeStages.reduce(0.0) { sum, stage in
+            sum + (stageStatuses[stage] ?? .pending).fraction(at: now, expectedSeconds: stage.expectedSeconds)
+        }
+        return total / Double(activeStages.count)
+    }
+
+    private func beginStages(_ stages: [SearxngSetupStage]) {
+        activeStages = stages
+        stageStatuses = Dictionary(uniqueKeysWithValues: stages.map { ($0, SearxngStageStatus.pending) })
+    }
+
+    private func beginStage(_ stage: SearxngSetupStage, measuredFraction: Double? = nil) {
+        stageStatuses[stage] = .running(startedAt: Date(), measuredFraction: measuredFraction)
+    }
+
+    private func finishStage(_ stage: SearxngSetupStage) { stageStatuses[stage] = .done }
+
+    /// Marks whichever stage was running as failed.
+    private func failRunningStage() {
+        for (stage, status) in stageStatuses { if case .running = status { stageStatuses[stage] = .failed } }
+    }
+
+    /// Whether Homebrew is installed, i.e. whether the one-click Python
+    /// install can be offered.
+    var isHomebrewAvailable: Bool { commandRunner.isHomebrewAvailable }
 
     let paths: SearxngPaths
     private let commandRunner: SearxngCommandRunner
@@ -40,10 +77,12 @@ final class SearxngServiceController {
         processRunner: any ProcessRunner = FoundationProcessRunner(),
         sourceDownloader: SearxngSourceDownloader = SearxngSourceDownloader(),
         settingsWriter: SearxngSettingsWriter? = nil,
-        launcherScriptPath: String = Bundle.main.path(forResource: "searxng_launcher", ofType: "py") ?? ""
+        launcherScriptPath: String = Bundle.main.path(forResource: "searxng_launcher", ofType: "py") ?? "",
+        commandRunner: SearxngCommandRunner? = nil
     ) {
         self.paths = paths
-        self.commandRunner = SearxngCommandRunner(processRunner: processRunner, paths: paths)
+        let commandRunner = commandRunner ?? SearxngCommandRunner(processRunner: processRunner, paths: paths)
+        self.commandRunner = commandRunner
         self.installationChecker = SearxngInstallationChecker(paths: paths, commandRunner: commandRunner)
         self.settingsWriter = settingsWriter ?? SearxngSettingsWriter(paths: paths)
         self.sourceDownloader = sourceDownloader
@@ -67,36 +106,92 @@ final class SearxngServiceController {
     func install() async {
         status = .installing
         consoleLines = []
+        pythonSetupNeeded = false
+        beginStages(SearxngSetupStage.allCases)
         do {
-            guard await ensureSuitablePython3() else {
-                status = .failed(message: String(localized: "No python3 (3.10 or newer) found, even after trying to install one with Homebrew"))
+            // Python is never installed behind the user's back: if it is
+            // missing or too old, stop and offer the choices instead.
+            beginStage(.checkPython)
+            guard await checkPythonVersionOK() else {
+                failRunningStage()
+                pythonSetupNeeded = true
+                status = .failed(message: String(localized: "Search needs Python 3.10 or newer, which wasn't found"))
                 return
             }
+            finishStage(.checkPython)
 
             try? FileManager.default.removeItem(at: paths.sourceDirectory)
             try FileManager.default.createDirectory(at: paths.sourceDirectory, withIntermediateDirectories: true)
+            beginStage(.downloadSource)
             let tarball = try await sourceDownloader.downloadPinnedSource()
             defer { try? FileManager.default.removeItem(at: tarball) }
+            finishStage(.downloadSource)
+            beginStage(.extractSource)
             try await runAndCollect(.extractSource(tarballURL: tarball))
             try SearxngSourceDownloader.pinnedCommit.write(to: paths.sourceVersionFile, atomically: true, encoding: .utf8)
+            finishStage(.extractSource)
 
+            beginStage(.createEnvironment)
             try await runAndCollect(.createVenv)
+            finishStage(.createEnvironment)
+            beginStage(.installTools)
             try await runAndCollect(.installBuildTools)
+            finishStage(.installTools)
+            beginStage(.installSearchEngine)
             try await runAndCollect(.installSearxng)
+            finishStage(.installSearchEngine)
 
             await start()
         } catch is CancellationError {
+            failRunningStage()
             status = .failed(message: String(localized: "Installation cancelled"))
         } catch {
+            failRunningStage()
             status = .failed(message: "\(error)")
         }
+    }
+
+    /// Checks Python before any install is attempted, so the startup row can
+    /// show the Homebrew / "how to get Python" help right away instead of
+    /// only after a failed install. Returns whether Python is suitable.
+    @discardableResult
+    func refreshPythonAvailability() async -> Bool {
+        let isSuitable = await checkPythonVersionOK()
+        pythonSetupNeeded = !isSuitable
+        return isSuitable
+    }
+
+    /// The "Install Python with Homebrew" button: installs `python@3.13`, then
+    /// carries on with the SearXNG install if that produced a suitable Python.
+    func installPythonWithHomebrewThenInstall() async {
+        guard isHomebrewAvailable else {
+            pythonSetupNeeded = true
+            status = .failed(message: String(localized: "Homebrew isn't installed, so Python can't be installed this way"))
+            return
+        }
+        status = .installing
+        consoleLines = []
+        do {
+            try await runAndCollect(.installHomebrewPython)
+        } catch is CancellationError {
+            status = .failed(message: String(localized: "Installation cancelled"))
+            return
+        } catch {
+            pythonSetupNeeded = true
+            status = .failed(message: String(localized: "Homebrew couldn't install Python: \(String(describing: error))"))
+            return
+        }
+        await install()
     }
 
     /// Idempotent: a no-op if already running or in the middle of starting.
     func start() async {
         guard status != .running, status != .starting else { return }
+        // Part of an install: its stages are already listed. Standalone start: just the start stages.
+        let isPartOfInstall = status == .installing
         status = .starting
         consoleLines = []
+        if !isPartOfInstall { beginStages(SearxngSetupStage.startStages) }
         do {
             guard FileManager.default.isExecutableFile(atPath: paths.venvPythonURL.path) else {
                 status = .notInstalled
@@ -106,19 +201,27 @@ final class SearxngServiceController {
                 status = .failed(message: String(localized: "Missing bundled search engine launcher script"))
                 return
             }
+            beginStage(.prepareSettings)
             try settingsWriter.write()
             try FileManager.default.createDirectory(at: paths.runDirectory, withIntermediateDirectories: true)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: paths.runDirectory.path)
             try? FileManager.default.removeItem(at: paths.socketURL)
+            finishStage(.prepareSettings)
 
+            beginStage(.launch)
             try launchServerProcess()
+            finishStage(.launch)
 
+            beginStage(.waitForResponse, measuredFraction: 0)
             if await pollHealth() {
+                finishStage(.waitForResponse)
                 status = .running
             } else {
+                failRunningStage()
                 status = .failed(message: String(localized: "Search engine didn't respond after starting"))
             }
         } catch {
+            failRunningStage()
             status = .failed(message: "\(error)")
         }
     }
@@ -148,12 +251,6 @@ final class SearxngServiceController {
         if process.isRunning {
             kill(process.processIdentifier, SIGKILL)
         }
-    }
-
-    private func ensureSuitablePython3() async -> Bool {
-        if await checkPythonVersionOK() { return true }
-        try? await runAndCollect(.installHomebrewPython)
-        return await checkPythonVersionOK()
     }
 
     private func checkPythonVersionOK() async -> Bool {
@@ -215,6 +312,8 @@ final class SearxngServiceController {
             if let result = try? await transport.get(path: "/healthz", queryItems: []), (200...299).contains(result.statusCode) {
                 return true
             }
+            // Real progress for the "wait" circle: attempts used so far.
+            stageStatuses[.waitForResponse] = .running(startedAt: Date(), measuredFraction: Double(attempt + 1) / Double(attempts))
             if attempt < attempts - 1 {
                 try? await Task.sleep(for: interval)
             }

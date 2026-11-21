@@ -29,6 +29,9 @@ private enum StartupStepID {
     static let checkSympyAvailability = "checkSympyAvailability"
     static let checkForOllamaUpdates = "checkForOllamaUpdates"
     static let installSympy = "installSympy"
+    static let checkMathSteps = "checkMathSteps"
+    static let installMathSteps = "installMathSteps"
+    static let upgradeDependencies = "upgradeDependencies"
     static let checkSearxngInstalled = "checkSearxngInstalled"
     static let startSearxng = "startSearxng"
     static let checkModelCoverage = "checkModelCoverage"
@@ -74,6 +77,36 @@ final class StartupCoordinator {
     /// false`. Needed because this check runs concurrently with `start()`
     /// and isn't guaranteed to finish before `phase` reaches `.ready`.
     private(set) var hasCheckedSympyAvailability = false
+    /// Step-by-step algebra (mathsteps on Node), same offer-don't-force
+    /// shape as sympy: set by `checkMathStepsAvailabilityIfNeeded()`.
+    private(set) var isMathStepsInstallOffered = false
+    private(set) var isMathStepsInstallInProgress = false
+    private(set) var hasCheckedMathStepsAvailability = false
+    /// Set by `checkForOllamaUpdatesIfNeeded()`: Ollama and the runtime
+    /// dependencies (Node, Python, SymPy, mathsteps) with a newer version.
+    /// Offered on the ready screen with an Upgrade button; nothing upgrades
+    /// until it is pressed.
+    private(set) var isOllamaUpgradeAvailable = false
+    /// Installed models with a newer version in the registry (verified by
+    /// digest, not "might have changed").
+    private(set) var outdatedModelNames: [String] = []
+    private(set) var runtimeUpdatesAvailable: [RuntimeComponentUpdate] = []
+    private(set) var isUpgradeInProgress = false
+    /// `false` until the launch update check finishes (or fails), so the
+    /// splash can wait for it before treating "nothing offered yet" as "nothing to upgrade".
+    private(set) var hasFinishedUpdateCheck = false
+    /// Everything the Upgrade button would upgrade — informational runtime
+    /// entries (no `upgrade` action) are listed by Settings, not offered here.
+    var upgradeOfferSummary: [String] {
+        (isOllamaUpgradeAvailable ? ["Ollama"] : [])
+            + runtimeUpdatesAvailable.filter { $0.upgrade != nil }.map(\.title)
+            + outdatedModelNames
+    }
+    var isUpgradeOffered: Bool { !upgradeOfferSummary.isEmpty }
+    /// `true` when Node is missing or too old, so the UI offers "Install Node
+    /// with Homebrew" (or instructions without Homebrew) instead of a plain Install.
+    private(set) var mathStepsNeedsNode = false
+    var isHomebrewAvailableForNode: Bool { nodeCommandRunner.isHomebrewAvailable }
     /// `false` until `checkSearxngIfNeeded()` resolves — same reasoning as
     /// `hasCheckedSympyAvailability`: that check runs concurrently with
     /// `start()` and isn't guaranteed to finish before `phase` reaches
@@ -112,6 +145,9 @@ final class StartupCoordinator {
     private let dictionaryUpdateCoordinator: DictionaryUpdateCoordinator
     private let sympyAvailabilityChecker: SympyAvailabilityChecker
     private let pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner
+    private let mathStepsAvailabilityChecker: MathStepsAvailabilityChecker
+    private let runtimeUpdater: (any RuntimeDependencyUpdating)?
+    private let nodeCommandRunner: NodeCommandRunner
     private let updateChecker: UpdateChecker
     private let userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer
     private let enabledConnectorServices: @Sendable () -> [ConnectorService]
@@ -146,6 +182,9 @@ final class StartupCoordinator {
         dictionaryUpdateCoordinator: DictionaryUpdateCoordinator = DictionaryUpdateCoordinator(),
         sympyAvailabilityChecker: SympyAvailabilityChecker = SympyAvailabilityChecker(),
         pythonEnvironmentCommandRunner: PythonEnvironmentCommandRunner = PythonEnvironmentCommandRunner(processRunner: FoundationProcessRunner()),
+        nodeCommandRunner: NodeCommandRunner = NodeCommandRunner(processRunner: FoundationProcessRunner()),
+        mathStepsAvailabilityChecker: MathStepsAvailabilityChecker? = nil,
+        runtimeUpdater: (any RuntimeDependencyUpdating)? = nil,
         updateChecker: UpdateChecker? = nil,
         userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer = UserPreferenceMemoryMaintainer(store: UserPreferenceMemoryStore()),
         isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
@@ -166,6 +205,9 @@ final class StartupCoordinator {
         self.dictionaryUpdateCoordinator = dictionaryUpdateCoordinator
         self.sympyAvailabilityChecker = sympyAvailabilityChecker
         self.pythonEnvironmentCommandRunner = pythonEnvironmentCommandRunner
+        self.nodeCommandRunner = nodeCommandRunner
+        self.runtimeUpdater = runtimeUpdater
+        self.mathStepsAvailabilityChecker = mathStepsAvailabilityChecker ?? MathStepsAvailabilityChecker(commandRunner: nodeCommandRunner)
         self.updateChecker = updateChecker ?? UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: isHomebrewInstalled)
         self.userPreferenceMemoryMaintainer = userPreferenceMemoryMaintainer
         self.isHomebrewInstalled = isHomebrewInstalled
@@ -300,6 +342,67 @@ final class StartupCoordinator {
         checklist.succeed(StartupStepID.checkSympyAvailability)
     }
 
+    /// Checks Node and the mathsteps package. Like sympy, never an error:
+    /// missing tools are an optional offer (`isMathStepsInstallOffered`), and
+    /// the app still solves math without the intermediate steps.
+    func checkMathStepsAvailabilityIfNeeded() async {
+        checklist.appendStep(id: StartupStepID.checkMathSteps, title: String(localized: "Check step-by-step algebra tools"))
+        checklist.start(StartupStepID.checkMathSteps)
+        let availability = await mathStepsAvailabilityChecker.availability()
+        isMathStepsInstallOffered = availability != .ready
+        mathStepsNeedsNode = availability == .nodeMissing || availability == .nodeTooOld
+        hasCheckedMathStepsAvailability = true
+        checklist.succeed(StartupStepID.checkMathSteps)
+    }
+
+    /// The offer's Install button: installs mathsteps into the app's own
+    /// folder (never globally), only after the user pressed it.
+    func userConfirmedInstallMathSteps() {
+        guard isMathStepsInstallOffered, !mathStepsNeedsNode, !isMathStepsInstallInProgress else { return }
+        runningTask = Task { [weak self] in await self?.performInstallMathSteps() }
+    }
+
+    /// The "Install Node with Homebrew" button: installs Node, then mathsteps.
+    func userConfirmedInstallNodeWithHomebrew() {
+        guard isMathStepsInstallOffered, mathStepsNeedsNode, !isMathStepsInstallInProgress else { return }
+        runningTask = Task { [weak self] in await self?.performInstallMathSteps(installingNodeWithHomebrew: true) }
+    }
+
+    private func performInstallMathSteps(installingNodeWithHomebrew: Bool = false) async {
+        isMathStepsInstallInProgress = true
+        consoleLines = []
+        checklist.appendStep(id: StartupStepID.installMathSteps, title: String(localized: "Install step-by-step algebra tools"))
+        checklist.start(StartupStepID.installMathSteps)
+        do {
+            if installingNodeWithHomebrew {
+                for await line in try nodeCommandRunner.run(.installHomebrewNode) {
+                    try Task.checkCancellation()
+                    consoleLines.append(line.text)
+                }
+            }
+            for await line in try nodeCommandRunner.run(.installMathsteps) {
+                try Task.checkCancellation()
+                consoleLines.append(line.text)
+            }
+            try Task.checkCancellation()
+            // Re-check rather than trust the exit: npm failures only show on stderr.
+            let availability = await mathStepsAvailabilityChecker.availability()
+            if availability == .ready {
+                checklist.succeed(StartupStepID.installMathSteps)
+                isMathStepsInstallOffered = false
+                mathStepsNeedsNode = false
+            } else {
+                mathStepsNeedsNode = availability == .nodeMissing || availability == .nodeTooOld
+                checklist.fail(StartupStepID.installMathSteps, message: String(localized: "The tools didn't finish installing"))
+            }
+        } catch is CancellationError {
+            checklist.cancel(StartupStepID.installMathSteps)
+        } catch {
+            checklist.fail(StartupStepID.installMathSteps, message: "\(error)")
+        }
+        isMathStepsInstallInProgress = false
+    }
+
     /// Installs `sympy` for the system's `python3` — only ever run after
     /// explicit user confirmation (the ready screen's offer), never
     /// automatically. Doesn't touch `phase`.
@@ -324,7 +427,14 @@ final class StartupCoordinator {
             checklist.succeed(StartupStepID.checkSearxngInstalled)
             await startSearxngAndUpdateChecklist()
         } else {
-            checklist.fail(StartupStepID.checkSearxngInstalled, message: String(localized: "Not installed yet"))
+            // Not installed: also look for Python now, so the help (Homebrew
+            // install / how to get Python) shows immediately if it's missing.
+            let hasPython = await searxngService.refreshPythonAvailability()
+            isSearchInstallOffered = true
+            checklist.fail(
+                StartupStepID.checkSearxngInstalled,
+                message: hasPython ? String(localized: "Not installed yet") : String(localized: "Not installed — needs Python 3.10 or newer")
+            )
         }
         hasCheckedSearxngInstallation = true
     }
@@ -342,11 +452,61 @@ final class StartupCoordinator {
         }
     }
 
-    private func performInstallSearxng() async {
+    /// `true` from the moment startup finds search not installed until it is
+    /// installed or the user says "Not now" — drives the splash's
+    /// "Set up web search" prompt with its Install button.
+    private(set) var isSearchInstallOffered = false
+    var searchInstallStatus: SearxngServiceStatus { searxngService.status }
+    var searchInstallConsoleLines: [String] { searxngService.consoleLines }
+    var searchSetupStages: [SearxngSetupStage] { searxngService.activeStages }
+    var searchSetupStageStatuses: [SearxngSetupStage: SearxngStageStatus] { searxngService.stageStatuses }
+    /// `true` while the engine is installing or starting, i.e. stage circles should show.
+    var isSearchSetupInProgress: Bool {
+        switch searxngService.status {
+        case .installing, .starting: return true
+        case .notInstalled, .running, .failed: return false
+        }
+    }
+
+    /// Progress (0...1) for a checklist row that belongs to the search
+    /// engine while it installs or starts; `nil` for every other row, which
+    /// keeps its normal spinner.
+    func runningProgress(forStep stepID: String) -> Double? {
+        guard isSearchSetupInProgress, stepID == StartupStepID.checkSearxngInstalled || stepID == StartupStepID.startSearxng else { return nil }
+        return searxngService.overallProgress()
+    }
+
+    /// The prompt's Install button.
+    func installSearchEngine() {
+        runningTask = Task { [weak self] in await self?.performInstallSearxng() }
+    }
+
+    /// The prompt's "Not now": hides the prompt and skips search for this session.
+    func declineSearchInstall() {
+        isSearchInstallOffered = false
+        checklist.cancel(StartupStepID.checkSearxngInstalled)
+    }
+
+    /// `true` while search can't install because no Python 3.10+ exists —
+    /// the splash and Settings then show the Homebrew / "how to get Python" help.
+    var searchNeedsPython: Bool { searxngService.pythonSetupNeeded }
+    var isHomebrewAvailableForSearch: Bool { searxngService.isHomebrewAvailable }
+
+    /// The "Install Python with Homebrew" button.
+    func installSearchPythonWithHomebrew() {
+        runningTask = Task { [weak self] in await self?.performInstallSearxng(installingPythonWithHomebrew: true) }
+    }
+
+    private func performInstallSearxng(installingPythonWithHomebrew: Bool = false) async {
         checklist.start(StartupStepID.checkSearxngInstalled)
-        await searxngService.install()
+        if installingPythonWithHomebrew {
+            await searxngService.installPythonWithHomebrewThenInstall()
+        } else {
+            await searxngService.install()
+        }
         switch searxngService.status {
         case .running:
+            isSearchInstallOffered = false
             checklist.succeed(StartupStepID.checkSearxngInstalled)
             checklist.succeed(StartupStepID.startSearxng)
         case .failed(let message):
@@ -364,6 +524,7 @@ final class StartupCoordinator {
         await fetchKanjiGradeDataIfNeeded()
         await fetchDictionaryDataIfNeeded()
         await checkSympyAvailabilityIfNeeded()
+        await checkMathStepsAvailabilityIfNeeded()
         await checkForOllamaUpdatesIfNeeded()
         await maintainUserPreferenceMemoryIfNeeded()
         await checkSearxngIfNeeded()
@@ -399,11 +560,65 @@ final class StartupCoordinator {
         checklist.appendStep(id: StartupStepID.checkForOllamaUpdates, title: String(localized: "Check for updates"))
         checklist.start(StartupStepID.checkForOllamaUpdates)
         do {
-            _ = try await updateChecker.checkForUpdates()
+            let result = try await updateChecker.checkForUpdates()
+            isOllamaUpgradeAvailable = result.ollamaUpdateAvailable
+            outdatedModelNames = result.outdatedModelNames ?? []
+            runtimeUpdatesAvailable = await runtimeUpdater?.checkForUpdates() ?? []
             checklist.succeed(StartupStepID.checkForOllamaUpdates)
         } catch {
             checklist.fail(StartupStepID.checkForOllamaUpdates, message: "\(error)")
         }
+        hasFinishedUpdateCheck = true
+    }
+
+    /// The Upgrade button: upgrades Ollama, the runtime dependencies, and any
+    /// installed model whose registry version is newer (compared by digest, so
+    /// nothing is offered unless a model really changed).
+    func userConfirmedUpgrade() {
+        guard isUpgradeOffered, !isUpgradeInProgress else { return }
+        runningTask = Task { [weak self] in await self?.performUpgrade() }
+    }
+
+    private func performUpgrade() async {
+        isUpgradeInProgress = true
+        consoleLines = []
+        checklist.appendStep(id: StartupStepID.upgradeDependencies, title: String(localized: "Upgrade Ollama, models and runtime tools"))
+        checklist.start(StartupStepID.upgradeDependencies)
+        do {
+            if isOllamaUpgradeAvailable {
+                for await line in try commandRunner.run(.upgradeOllama) {
+                    try Task.checkCancellation()
+                    consoleLines.append(line.text)
+                }
+                isOllamaUpgradeAvailable = false
+            }
+            if let runtimeUpdater {
+                for update in runtimeUpdatesAvailable {
+                    guard let command = update.upgrade else { continue }
+                    for await line in try runtimeUpdater.run(command) {
+                        try Task.checkCancellation()
+                        consoleLines.append(line.text)
+                    }
+                }
+                // Informational entries stay listed; everything upgradable is done.
+                runtimeUpdatesAvailable = runtimeUpdatesAvailable.filter { $0.upgrade == nil }
+            }
+            // Model updates: `ollama pull` only downloads the layers that changed.
+            for modelName in outdatedModelNames {
+                for await line in try commandRunner.run(.pullModel(name: modelName)) {
+                    try Task.checkCancellation()
+                    consoleLines.append(line.text)
+                }
+            }
+            outdatedModelNames = []
+            try Task.checkCancellation()
+            checklist.succeed(StartupStepID.upgradeDependencies)
+        } catch is CancellationError {
+            checklist.cancel(StartupStepID.upgradeDependencies)
+        } catch {
+            checklist.fail(StartupStepID.upgradeDependencies, message: "\(error)")
+        }
+        isUpgradeInProgress = false
     }
 
     /// Reviews everything learned about the user so far and asks a model
@@ -454,6 +669,7 @@ final class StartupCoordinator {
     /// required to pass startup, so a user who doesn't want to retry
     /// shouldn't be stuck looking at it.
     func dismissFailedStep(_ stepID: String) {
+        if stepID == StartupStepID.checkSearxngInstalled { isSearchInstallOffered = false }
         checklist.cancel(stepID)
     }
 

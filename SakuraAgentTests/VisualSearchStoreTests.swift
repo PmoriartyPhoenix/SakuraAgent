@@ -169,3 +169,67 @@ struct VisualSearchStoreTests {
         #expect(store.textFilter.isEmpty)
     }
 }
+
+@MainActor
+struct ReferenceRankingTests {
+    @Test func referencesAreRankedByTheKeywordPrevalenceTheirResultsCarry() {
+        let store = VisualSearchStore()
+        let owner = UUID()
+        store.beginRound(ownerID: owner)
+        store.capture(webResults: [
+            SearchResult(title: "A", url: URL(string: "https://a.example/1")!, snippet: "s"),
+            SearchResult(title: "B", url: URL(string: "https://b.example/1")!, snippet: "s"),
+        ], query: "q", ownerID: owner)
+        let graph = KeywordGraph(nodes: [
+            KeywordNode(id: "n1", label: "big", relevance: 0.5, prevalence: 1.0),
+            KeywordNode(id: "n2", label: "small", relevance: 0.5, prevalence: 0.2),
+        ])
+        store.publish(ownerID: owner, query: "q", graph: graph, resultScores: [0: ([ "n2" ], nil), 1: (["n1"], nil)])
+
+        #expect(store.rankedReferences.map(\.source) == ["b.example", "a.example"])
+    }
+}
+
+@MainActor
+struct SupportingDocumentationTests {
+    @Test func nothingIsAvailableBeforeAnyResults() {
+        let store = VisualSearchStore()
+        #expect(!store.hasGraph)
+        #expect(!store.hasSupportingInformation)
+        #expect(store.linkList.isEmpty)
+    }
+
+    @Test func aWorkedOutAnswerCountsAsSupportingInformation() {
+        let store = VisualSearchStore()
+        let owner = UUID()
+        store.beginRound(ownerID: owner)
+        store.recordSupport(ownerID: owner, notes: [EnsembleAgentNote(kind: .math, title: "Python", text: "2+2 = 4", detail: "Result: 4")])
+        #expect(store.hasSupportingInformation)
+    }
+
+    @Test func linksAreDeduplicatedAndOrderedByReferencePrevalence() {
+        let store = VisualSearchStore()
+        let owner = UUID()
+        store.beginRound(ownerID: owner)
+        store.capture(webResults: [
+            SearchResult(title: "A", url: URL(string: "https://a.example/1")!, snippet: "s"),
+            SearchResult(title: "B", url: URL(string: "https://b.example/1")!, snippet: "s"),
+            SearchResult(title: "B again", url: URL(string: "https://b.example/1")!, snippet: "s"),
+        ], query: "q", ownerID: owner)
+        let graph = KeywordGraph(nodes: [
+            KeywordNode(id: "n1", label: "big", relevance: 0.5, prevalence: 1.0),
+            KeywordNode(id: "n2", label: "small", relevance: 0.5, prevalence: 0.2),
+        ])
+        store.publish(ownerID: owner, query: "q", graph: graph, resultScores: [0: (["n2"], nil), 1: (["n1"], nil), 2: (["n1"], nil)])
+
+        #expect(store.hasGraph)
+        #expect(store.linkList.map(\.url.absoluteString) == ["https://b.example/1", "https://a.example/1"])
+    }
+
+    @Test func supportFromAStaleOwnerIsIgnored() {
+        let store = VisualSearchStore()
+        store.beginRound(ownerID: UUID())
+        store.recordSupport(ownerID: UUID(), notes: [EnsembleAgentNote(kind: .math, title: "Python", text: "x", detail: "d")])
+        #expect(!store.hasSupportingInformation)
+    }
+}

@@ -11,6 +11,7 @@ struct VisualSearchChatModifier: ViewModifier {
     let coordinator: ChatRuntimeCoordinator
     let languageController: LanguagePreferenceController
     @Binding var isShowingInspector: Bool
+    @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
         content
@@ -28,12 +29,18 @@ struct VisualSearchChatModifier: ViewModifier {
             .onChange(of: isShowingInspector) { _, isShowing in
                 if isShowing { store.markResultsSeen() }
             }
+            .onChange(of: store.mapRevision) { _, newRevision in
+                guard newRevision != nil, store.mapOwnerID == coordinator.id else { return }
+                openWindow(id: "map-results")
+            }
             .onChange(of: store.reSearchRequest) { _, newRequest in
                 guard let newRequest, store.ownerID == coordinator.id else { return }
                 let viewModel = coordinator.viewModel
                 guard viewModel.isModelLoaded, !viewModel.isGenerating else { return }
-                let prompt = newRequest.prompt(language: languageController.languageForModelPrompt)
-                Task { try? await viewModel.sendMessage(prompt) }
+                // The picked keyword joins the conversation context and goes
+                // through the Ensemble panel like any typed question.
+                viewModel.inputText = newRequest.prompt(language: languageController.languageForModelPrompt)
+                Task { await coordinator.sendWithPanel() }
             }
     }
 }

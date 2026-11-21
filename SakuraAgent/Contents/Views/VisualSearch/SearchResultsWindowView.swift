@@ -11,6 +11,8 @@ struct SearchResultsWindowView: View {
 
     @State private var tableSortOrder = [KeyPathComparator(\SearchResultItem.relevance, order: .reverse)]
     @State private var safeBrowsingWarning: String?
+    // Extra data, so closed until the toolbar button is pressed.
+    @State private var isShowingReferences = false
 
     private let opener = AllowedWebPageOpener(allowedHostSuffixes: nil)
 
@@ -20,11 +22,21 @@ struct SearchResultsWindowView: View {
                 keywordChipBar
                 Divider()
             }
-            content
+            HSplitView {
+                content
+                    .frame(minWidth: 380)
+                if isShowingReferences, !store.items.isEmpty {
+                    ReferencesPanelView(store: store)
+                        .frame(minWidth: 180, idealWidth: 220, maxWidth: 320)
+                }
+            }
         }
         .searchable(text: Binding(get: { store.textFilter }, set: { store.textFilter = $0 }), prompt: Text("Filter results"))
         .toolbar {
             ToolbarItemGroup {
+                Toggle(isOn: $isShowingReferences) {
+                    Label(String(localized: "References"), systemImage: "list.number")
+                }
                 if !store.isolatedKeywordIDs.isEmpty || !store.textFilter.isEmpty || store.focusedKeywordID != nil {
                     Button(String(localized: "Clear Filters")) {
                         store.clearFilters()
@@ -133,6 +145,8 @@ struct SearchResultsWindowView: View {
             Image(nsImage: NSWorkspace.shared.icon(forFile: fileURL.path))
                 .resizable()
                 .aspectRatio(contentMode: .fit)
+        case .agent:
+            Image(systemName: "sparkles").foregroundStyle(.secondary)
         }
     }
 
@@ -184,6 +198,8 @@ struct SearchResultsWindowView: View {
         case .document(let fileURL):
             guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
             NSWorkspace.shared.open(fileURL)
+        case .agent:
+            break
         }
     }
 }
