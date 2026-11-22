@@ -107,8 +107,8 @@ nonisolated struct MapKitSearcher: MapSearching {
         guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
         return response.mapItems.prefix(Self.maximumResults).compactMap { item -> MapPlace? in
             guard let name = item.name else { return nil }
-            let coordinate = item.placemark.coordinate
-            return MapPlace(name: name, address: item.placemark.title ?? "", latitude: coordinate.latitude, longitude: coordinate.longitude)
+            let coordinate = item.location.coordinate
+            return MapPlace(name: name, address: item.address?.fullAddress ?? "", latitude: coordinate.latitude, longitude: coordinate.longitude)
         }
     }
 }

@@ -89,23 +89,27 @@ struct SakuraAgentApp: App {
         }
         .defaultSize(width: 620, height: 520)
 
-        // Detached versions of the chat window's slide-out documentation
-        // panel and the keyword graph; both share `visualSearchStore`.
-        Window(String(localized: "Supporting Documentation"), id: "supporting-docs") {
-            SupportingDocumentationWindowView(store: visualSearchStore)
-        }
-        .defaultSize(width: 420, height: 520)
-
-        Window(String(localized: "Search Graph"), id: "keyword-graph") {
-            KeywordGraphWindowView(store: visualSearchStore)
+        // Each panel (map, links, graph, math) can also open in its own
+        // window; all share `visualSearchStore` with the chat window's slide-out.
+        Window(SupportPanel.map.title, id: SupportPanel.map.windowID) {
+            SupportPanelWindowView(panel: .map, store: visualSearchStore)
         }
         .defaultSize(width: 520, height: 480)
 
-        // The maps agent's places, shared through `visualSearchStore`.
-        Window(String(localized: "Map"), id: "map-results") {
-            MapResultsWindowView(store: visualSearchStore)
+        Window(SupportPanel.links.title, id: SupportPanel.links.windowID) {
+            SupportPanelWindowView(panel: .links, store: visualSearchStore)
         }
-        .defaultSize(width: 640, height: 520)
+        .defaultSize(width: 520, height: 480)
+
+        Window(SupportPanel.graph.title, id: SupportPanel.graph.windowID) {
+            SupportPanelWindowView(panel: .graph, store: visualSearchStore)
+        }
+        .defaultSize(width: 520, height: 480)
+
+        Window(SupportPanel.math.title, id: SupportPanel.math.windowID) {
+            SupportPanelWindowView(panel: .math, store: visualSearchStore)
+        }
+        .defaultSize(width: 520, height: 480)
 
         // No shared state to thread through here — `DictionaryLookupWindowView`
         // is self-contained (its own `DictionaryLookupStore()`), unlike the

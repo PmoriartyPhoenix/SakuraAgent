@@ -1,37 +1,43 @@
 import SwiftUI
 import ManifoldKit
 
-/// Bundles the inspector presentation and the two `VisualSearchStore`
-/// hooks into one `.modifier(_:)` call instead of three separate chained
-/// modifiers on `MainChatWindowView`'s already very long body — folding
-/// them in directly tipped an unrelated, pre-existing expression over the
-/// type-checker's time limit.
+/// Bundles the slide-out panel and the `VisualSearchStore` hooks into one
+/// `.modifier(_:)` call instead of separate chained modifiers on
+/// `MainChatWindowView`'s already very long body — folding them in directly
+/// tipped an unrelated, pre-existing expression over the type-checker's time
+/// limit.
 struct VisualSearchChatModifier: ViewModifier {
     let store: VisualSearchStore
     let coordinator: ChatRuntimeCoordinator
     let languageController: LanguagePreferenceController
-    @Binding var isShowingInspector: Bool
+    /// The one panel showing as the chat window's slide-out (`nil` = closed).
+    /// A panel open in its own window is not counted here.
+    @Binding var slideOutPanel: SupportPanel?
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
         content
-            .inspector(isPresented: $isShowingInspector) {
-                VisualSearchInspectorView(
-                    store: store,
-                    documentSearchScope: coordinator.documentSearchScope,
-                    onFoldersChanged: { Task { await coordinator.installToolSources() } }
-                )
-                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+            .inspector(isPresented: Binding(
+                get: { slideOutPanel != nil },
+                set: { if !$0 { slideOutPanel = nil } }
+            )) {
+                if let panel = slideOutPanel {
+                    VisualSearchInspectorView(
+                        store: store,
+                        panel: panel,
+                        documentSearchScope: coordinator.documentSearchScope,
+                        onFoldersChanged: { Task { await coordinator.installToolSources() } },
+                        onDetach: { apply(PanelPresentationPolicy.detach($0, current: slideOutPanel)) },
+                        onClose: { slideOutPanel = nil }
+                    )
+                    .inspectorColumnWidth(min: 260, ideal: 340, max: 520)
+                }
             }
-            // Results are never opened automatically — a finished graph only
-            // makes the toolbar button glow (`hasUnseenResults`); opening
-            // the inspector, from any entry point, clears that.
-            .onChange(of: isShowingInspector) { _, isShowing in
-                if isShowing { store.markResultsSeen() }
-            }
-            .onChange(of: store.mapRevision) { _, newRevision in
-                guard newRevision != nil, store.mapOwnerID == coordinator.id else { return }
-                openWindow(id: "map-results")
+            // The chat deciding the request calls for a panel (a map, the
+            // steps of a math problem, ...): opens it, replacing any other slide-out.
+            .onChange(of: store.panelRequest) { _, request in
+                guard let request, store.panelRequestOwnerID == coordinator.id else { return }
+                apply(PanelPresentationPolicy.open(request.panel, current: slideOutPanel, isFullScreen: KeyWindowFullScreen.isActive))
             }
             .onChange(of: store.reSearchRequest) { _, newRequest in
                 guard let newRequest, store.ownerID == coordinator.id else { return }
@@ -42,5 +48,10 @@ struct VisualSearchChatModifier: ViewModifier {
                 viewModel.inputText = newRequest.prompt(language: languageController.languageForModelPrompt)
                 Task { await coordinator.sendWithPanel() }
             }
+    }
+
+    private func apply(_ presentation: PanelPresentation) {
+        slideOutPanel = presentation.slideOut
+        if let window = presentation.windowToOpen { openWindow(id: window.windowID) }
     }
 }

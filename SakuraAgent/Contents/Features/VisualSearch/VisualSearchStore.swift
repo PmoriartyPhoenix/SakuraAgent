@@ -43,6 +43,14 @@ final class VisualSearchStore {
     /// documentation panel (math proof, dictionary source, ...).
     private(set) var supportingNotes: [EnsembleAgentNote] = []
 
+    /// The most recent answer that came with a worked-out explanation (a math
+    /// proof, a dictionary source). Kept across turns, so a follow-up like
+    /// "how do you do that?" still has something to show.
+    private(set) var latestWorkedOutNote: EnsembleAgentNote?
+    /// The panel the chat last asked to open, and whose window asked.
+    private(set) var panelRequest: SupportPanelRequest?
+    private(set) var panelRequestOwnerID: UUID?
+
     private var pendingOwnerID: UUID?
     private var pendingItems: [SearchResultItem] = []
     private var pendingQuery: String = ""
@@ -155,12 +163,30 @@ final class VisualSearchStore {
     /// Whether there is any supporting documentation to show: references,
     /// a worked-out answer, or links (drives its toolbar button).
     var hasSupportingInformation: Bool {
-        !items.isEmpty || supportingNotes.contains { $0.detail != nil }
+        !items.isEmpty || latestWorkedOutNote != nil
+    }
+
+    /// Whether `panel` has anything to show — lights its toolbar button.
+    func isAvailable(_ panel: SupportPanel) -> Bool {
+        switch panel {
+        case .map: !mapPlaces.isEmpty
+        case .links: !items.isEmpty
+        case .graph: hasGraph
+        case .math: latestWorkedOutNote != nil
+        case .folders: true
+        }
+    }
+
+    /// The chat deciding the user's request calls for `panel`.
+    func requestPanel(_ panel: SupportPanel, ownerID: UUID) {
+        panelRequestOwnerID = ownerID
+        panelRequest = SupportPanelRequest(panel: panel)
     }
 
     func recordSupport(ownerID: UUID, notes: [EnsembleAgentNote]) {
         guard ownerID == pendingOwnerID || ownerID == self.ownerID else { return }
         supportingNotes = notes
+        if let workedOut = notes.first(where: { $0.detail != nil }) { latestWorkedOutNote = workedOut }
     }
 
     /// Every web link behind the current results, in prevalence order of

@@ -408,8 +408,15 @@ final class ChatRuntimeCoordinator {
             // Every agent's answer feeds the keyword graph, not just web search.
             visualSearchStore.capture(agentNotes: result.notes, query: question, ownerID: id)
             visualSearchStore.recordSupport(ownerID: id, notes: result.notes)
-            // Pops up the map window listing the places for this request.
             visualSearchStore.presentMap(ownerID: id, query: question, places: result.mapPlaces)
+            // Opens whichever panel this request calls for (map, math steps, links, graph).
+            if let panel = SupportPanelRequestDetector.panel(
+                forQuestion: question,
+                mapPlacesFound: !result.mapPlaces.isEmpty,
+                mathWorkedOut: result.notes.contains { $0.kind == .math && $0.detail != nil }
+            ) {
+                visualSearchStore.requestPanel(panel, ownerID: id)
+            }
             pendingEnsembleBrief = result.brief
             applyModeAndLanguage()
         }

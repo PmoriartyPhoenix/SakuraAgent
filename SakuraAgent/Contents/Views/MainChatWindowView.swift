@@ -52,7 +52,8 @@ struct MainChatWindowView: View {
     let searxngService: SearxngServiceController
 
     @State private var showModelManagement = false
-    @State private var isShowingVisualSearchInspector = false
+    /// The one panel showing as the slide-out; `nil` = none open by default.
+    @State private var slideOutPanel: SupportPanel?
     @State private var selectedMode: AssistantMode = .generalHelper
     @State private var isShowingPlanImporter = false
     @State private var documentAttachmentAlertMessage: String?
@@ -110,27 +111,15 @@ struct MainChatWindowView: View {
             store: visualSearchStore,
             coordinator: coordinator,
             languageController: languageController,
-            isShowingInspector: $isShowingVisualSearchInspector
+            slideOutPanel: $slideOutPanel
         ))
         .toolbar {
             ToolbarItemGroup {
-                SearchGraphToolbarButton(
-                    isAvailable: visualSearchStore.hasGraph && visualSearchStore.ownerID == coordinator.id,
-                    hasUnseenResults: visualSearchStore.hasUnseenResults && visualSearchStore.ownerID == coordinator.id
-                ) {
-                    visualSearchStore.markResultsSeen()
-                    openWindow(id: "keyword-graph")
-                }
-                Button {
-                    isShowingVisualSearchInspector.toggle()
-                } label: {
-                    Label(String(localized: "Supporting Documentation"), systemImage: "sidebar.trailing")
-                        .foregroundStyle(hasSupportingInformation ? Color.accentColor : Color.secondary)
-                }
-                // Lit when there is something to show; greyed out otherwise.
-                // An already-open panel stays closable.
-                .disabled(!hasSupportingInformation && !isShowingVisualSearchInspector)
-                .accessibilityLabel(String(localized: "Toggle supporting documentation panel"))
+                SupportPanelToolbar(
+                    store: visualSearchStore,
+                    ownsResults: visualSearchStore.ownerID == coordinator.id || visualSearchStore.ownerID == nil,
+                    slideOutPanel: $slideOutPanel
+                )
                 AssistantModeSelector(
                     selectedMode: $selectedMode,
                     isAutoModeEnabled: isAutoModeEnabledBinding,
@@ -597,11 +586,6 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "View learned preferences"))
         .help(String(localized: "View learned preferences"))
-    }
-
-    /// Whether the supporting-documentation button has anything to show.
-    private var hasSupportingInformation: Bool {
-        visualSearchStore.hasSupportingInformation && (visualSearchStore.ownerID == coordinator.id || visualSearchStore.ownerID == nil)
     }
 
     /// A thin, bottom-right status line showing which mode Auto actually

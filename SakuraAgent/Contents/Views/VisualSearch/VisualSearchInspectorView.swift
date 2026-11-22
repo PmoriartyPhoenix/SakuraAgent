@@ -1,45 +1,28 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The chat window's slide-out panel: a Support tab (references, math steps
-/// and links — see `SupportingDocumentationView`) and a Folders tab for scoping
-/// `search_documents` to this window only (never persisted).
+/// The chat window's slide-out: exactly one `SupportPanel` at a time, with a
+/// header to detach it into its own window or close it.
 struct VisualSearchInspectorView: View {
     let store: VisualSearchStore
+    let panel: SupportPanel
     let documentSearchScope: DocumentSearchScope
     let onFoldersChanged: () -> Void
+    let onDetach: (SupportPanel) -> Void
+    let onClose: () -> Void
 
-    private enum Tab: String, CaseIterable, Identifiable {
-        case support, folders
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .support: String(localized: "Support")
-            case .folders: String(localized: "Folders")
-            }
-        }
-    }
-
-    @State private var selectedTab: Tab = .support
     @State private var isShowingFolderImporter = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $selectedTab) {
-                ForEach(Tab.allCases) { tab in
-                    Text(tab.title).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding([.horizontal, .top])
-
-            switch selectedTab {
-            case .support:
-                supportTab
+            header
+            Divider()
+            switch panel {
             case .folders:
-                foldersTab
+                foldersContent
+            default:
+                SupportPanelContentView(panel: panel, store: store)
             }
         }
         .fileImporter(isPresented: $isShowingFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
@@ -49,24 +32,33 @@ struct VisualSearchInspectorView: View {
         }
     }
 
-    private var supportTab: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
+    private var header: some View {
+        HStack(spacing: 8) {
+            Label(panel.title, systemImage: panel.systemImage).font(.headline)
+            Spacer()
+            if panel == .links || panel == .graph {
                 Button {
-                    openWindow(id: "supporting-docs")
+                    openWindow(id: "search-results")
                 } label: {
-                    Label(String(localized: "Open in Window"), systemImage: "macwindow")
+                    Image(systemName: "list.bullet.rectangle")
                 }
-                .controlSize(.small)
+                .help(String(localized: "Open the full results window"))
+                .accessibilityLabel(String(localized: "Open the full results window"))
             }
-            .padding(.horizontal)
-            .padding(.top, 6)
-            SupportingDocumentationView(store: store)
+            if panel.canOpenAsWindow {
+                Button { onDetach(panel) } label: { Image(systemName: "macwindow") }
+                    .help(String(localized: "Open in its own window"))
+                    .accessibilityLabel(String(localized: "Open in its own window"))
+            }
+            Button(action: onClose) { Image(systemName: "xmark") }
+                .help(String(localized: "Close panel"))
+                .accessibilityLabel(String(localized: "Close panel"))
         }
+        .buttonStyle(.borderless)
+        .padding(10)
     }
 
-    private var foldersTab: some View {
+    private var foldersContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Document Search Folders")

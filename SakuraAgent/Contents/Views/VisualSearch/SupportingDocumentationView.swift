@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// The extra data behind an answer, kept out of the chat: the references
-/// ranked by prevalence, how a deterministic answer was worked out (the math
-/// proof), and the list of links. Shown in the chat window's slide-out
-/// panel and, detached, in its own window. Never open by default.
-struct SupportingDocumentationView: View {
+/// The links panel: the sources behind the answer ranked by prevalence, then
+/// every web link. Shown in the chat window's slide-out or detached in its own
+/// window — never open by default.
+struct LinksPanelView: View {
     let store: VisualSearchStore
 
     @State private var safeBrowsingWarning: String?
@@ -13,15 +12,14 @@ struct SupportingDocumentationView: View {
     var body: some View {
         let references = store.rankedReferences
         let maximumPrevalence = max(references.map(\.prevalence).max() ?? 0, 0.0001)
-        let proofs = store.supportingNotes.filter { $0.detail != nil }
         let links = store.linkList
 
         List {
-            if references.isEmpty, proofs.isEmpty, links.isEmpty {
+            if references.isEmpty, links.isEmpty {
                 ContentUnavailableView(
-                    String(localized: "No Supporting Documentation Yet"),
-                    systemImage: "doc.text.magnifyingglass",
-                    description: Text("References, math steps and links appear here after an answer.")
+                    String(localized: "No Links Yet"),
+                    systemImage: "link",
+                    description: Text("Sources and links appear here after a search.")
                 )
             }
             if !references.isEmpty {
@@ -38,16 +36,6 @@ struct SupportingDocumentationView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                    }
-                }
-            }
-            if !proofs.isEmpty {
-                Section(String(localized: "How it was worked out")) {
-                    ForEach(proofs) { note in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(note.title).font(.subheadline.bold())
-                            Text(note.detail ?? "").font(.callout).textSelection(.enabled)
-                        }
                     }
                 }
             }
@@ -84,19 +72,36 @@ struct SupportingDocumentationView: View {
     }
 }
 
-/// The detached supporting-documentation window ("supporting-docs").
-struct SupportingDocumentationWindowView: View {
+/// The math panel: how the last deterministic answer was worked out — the
+/// problem as understood, the method, and the intermediate steps.
+struct MathPanelView: View {
     let store: VisualSearchStore
 
     var body: some View {
-        SupportingDocumentationView(store: store)
-            .frame(minWidth: 360, minHeight: 360)
+        ScrollView {
+            if let note = store.latestWorkedOutNote {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(note.title).font(.headline)
+                    Text(note.text).font(.title3.monospaced()).textSelection(.enabled)
+                    Divider()
+                    Text(note.detail ?? "").font(.callout.monospaced()).textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+            } else {
+                ContentUnavailableView(
+                    String(localized: "No Math Yet"),
+                    systemImage: "function",
+                    description: Text("Ask a math problem, then ask how it was done.")
+                )
+            }
+        }
     }
 }
 
-/// The detached keyword-graph window ("keyword-graph"): the prevalence web,
-/// with nodes sized by how prevalent each keyword is.
-struct KeywordGraphWindowView: View {
+/// The graph panel: the keyword web, with nodes sized by how prevalent each
+/// keyword is.
+struct KeywordGraphPanelView: View {
     let store: VisualSearchStore
 
     var body: some View {
@@ -113,6 +118,36 @@ struct KeywordGraphWindowView: View {
             }
         }
         .padding()
-        .frame(minWidth: 420, minHeight: 360)
+    }
+}
+
+/// Chooses the content for one panel; the slide-out and the panel windows
+/// both draw through this, so they never drift apart. `.folders` is the
+/// slide-out's own view (it needs the window's `DocumentSearchScope`).
+struct SupportPanelContentView: View {
+    let panel: SupportPanel
+    let store: VisualSearchStore
+
+    var body: some View {
+        switch panel {
+        case .map: MapPanelView(store: store)
+        case .links: LinksPanelView(store: store)
+        case .graph: KeywordGraphPanelView(store: store)
+        case .math: MathPanelView(store: store)
+        case .folders: EmptyView()
+        }
+    }
+}
+
+/// A panel in its own window ("panel-<name>"). Opening one never touches the
+/// chat window's slide-out.
+struct SupportPanelWindowView: View {
+    let panel: SupportPanel
+    let store: VisualSearchStore
+
+    var body: some View {
+        SupportPanelContentView(panel: panel, store: store)
+            .frame(minWidth: 380, minHeight: 360)
+            .navigationTitle(panel.title)
     }
 }

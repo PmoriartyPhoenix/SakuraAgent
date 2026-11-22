@@ -1,10 +1,9 @@
 import SwiftUI
 import MapKit
 
-/// The maps agent's window ("map-results"): the request on top, a map with a
-/// marker per place, and the same places listed underneath. Picking a row
-/// centers the map on it.
-struct MapResultsWindowView: View {
+/// The map panel: the request on top, a map with a marker per place, and the
+/// same places listed underneath. Picking a row centers the map on it.
+struct MapPanelView: View {
     let store: VisualSearchStore
     @State private var selectedPlaceID: MapPlace.ID?
     @State private var cameraPosition: MapCameraPosition = .automatic
@@ -49,7 +48,7 @@ struct MapResultsWindowView: View {
     }
 
     private func openInMaps(_ place: MapPlace) {
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)))
+        let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: MKAddress(fullAddress: place.address, shortAddress: nil))
         item.name = place.name
         item.openInMaps()
     }
