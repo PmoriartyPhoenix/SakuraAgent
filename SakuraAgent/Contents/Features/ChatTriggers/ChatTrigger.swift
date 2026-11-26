@@ -20,6 +20,12 @@ nonisolated struct ChatTriggerAction: Codable, Equatable, Sendable {
 nonisolated enum ChatTriggerKind: String, Codable, Equatable, Sendable {
     case translate
     case kanjiLookup
+    /// Tests the models, cloud connectors, internet and web search instead
+    /// of transforming text — see `StatusCheckRunner`.
+    case statusCheck
+    /// Shows the last status check's results again (running one first if
+    /// none has been run yet) — nothing is sent to a model.
+    case statusCheckResults
     case custom
 }
 
@@ -94,5 +100,63 @@ nonisolated extension ChatTrigger {
         kind: .kanjiLookup
     )
 
-    static let builtIns: [ChatTrigger] = [.translateToJapanese, .translateToEnglish, .kanjiLookup]
+    /// "status check" — runs `StatusCheckRunner`; the instruction below is
+    /// only a description, nothing is sent to a model.
+    static let statusCheck = ChatTrigger(
+        id: UUID(uuidString: "6E1F6F3C-2A6D-4B9E-9F3A-000000000004")!,
+        phrases: [
+            "status check", "check status", "run a status check", "run status check",
+            "system check", "health check", "check your status", "check connections",
+            "ステータス確認", "状態確認", "接続確認",
+            "sutetasu kakunin", "joutai kakunin", "setsuzoku kakunin",
+        ],
+        action: ChatTriggerAction(
+            summary: String(localized: "Run a status check"),
+            instruction: "Check whether the local and cloud models, the internet and web search are working."
+        ),
+        isBuiltIn: true,
+        kind: .statusCheck
+    )
+
+    static let statusCheckResults = ChatTrigger(
+        id: UUID(uuidString: "6E1F6F3C-2A6D-4B9E-9F3A-000000000005")!,
+        phrases: [
+            "status check results", "show status check results", "status results",
+            "show status results", "check results", "last status check",
+            "ステータス確認の結果", "状態確認の結果", "sutetasu kakunin kekka",
+        ],
+        action: ChatTriggerAction(
+            summary: String(localized: "Show the status check results"),
+            instruction: "Show the results of the last status check."
+        ),
+        isBuiltIn: true,
+        kind: .statusCheckResults
+    )
+
+    /// The name this trigger goes by when the model calls it as a tool
+    /// (`DeterministicToolSource`). Built-ins have fixed names; a custom
+    /// trigger's is derived from its summary, plus the start of its ID so two
+    /// similarly named triggers never collide.
+    var toolName: String {
+        switch id {
+        case Self.translateToJapanese.id: return "translate_to_japanese"
+        case Self.translateToEnglish.id: return "translate_to_english"
+        case Self.kanjiLookup.id: return "look_up_kanji"
+        case Self.statusCheck.id: return "run_status_check"
+        case Self.statusCheckResults.id: return "show_status_check_results"
+        default:
+            let slug = action.summary.lowercased()
+                .map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
+                .split(separator: "_", omittingEmptySubsequences: true).joined(separator: "_")
+            return "custom_\(slug.prefix(30))_\(id.uuidString.prefix(4).lowercased())"
+        }
+    }
+
+    /// Whether the tool takes a piece of text to act on (translations,
+    /// lookups, custom triggers) or none at all (the status checks).
+    var toolTakesText: Bool {
+        kind != .statusCheck && kind != .statusCheckResults
+    }
+
+    static let builtIns: [ChatTrigger] = [.translateToJapanese, .translateToEnglish, .kanjiLookup, .statusCheck, .statusCheckResults]
 }

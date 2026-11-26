@@ -25,6 +25,17 @@ struct PanelChatViewDisplayTests {
         #expect(!displayed.contentParts.contains { if case .text = $0 { return true } else { return false } })
     }
 
+    @Test func aFinishedReplyWithNoAnswerGetsAFallbackNotice() {
+        let thinkingOnly = ChatMessage(role: .assistant, contentParts: [.thinking("pondering")], sessionID: UUID())
+        let displayed = PanelChatView<EmptyView>.displayMessage(thinkingOnly, isStreaming: false, panelNotes: [])
+        #expect(displayed.hasVisibleContent)
+    }
+
+    @Test func aStreamingReplyGetsNoFallbackNotice() {
+        let displayed = PanelChatView<EmptyView>.displayMessage(assistantMessage(""), isStreaming: true, panelNotes: [])
+        #expect(!displayed.hasVisibleContent)
+    }
+
     @Test func noNotesLeavesTheMessageAnswerIntact() {
         let displayed = PanelChatView<EmptyView>.displayMessage(assistantMessage("plain"), isStreaming: true, panelNotes: [])
         #expect(displayed.contentParts.contains { if case .text = $0 { return true } else { return false } })

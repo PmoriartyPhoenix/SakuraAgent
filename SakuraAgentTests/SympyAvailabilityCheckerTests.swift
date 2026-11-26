@@ -8,7 +8,8 @@ struct SympyAvailabilityCheckerTests {
         let processRunner = StreamTaggedFakeProcessRunner(linesToYield: lines)
         let commandRunner = PythonEnvironmentCommandRunner(
             processRunner: processRunner,
-            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") }
+            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") },
+            locateVenvPython3: { URL(fileURLWithPath: "/usr/bin/python3") }
         )
         return SympyAvailabilityChecker(commandRunner: commandRunner)
     }
@@ -26,7 +27,8 @@ struct SympyAvailabilityCheckerTests {
     @Test func missingPython3MeansNotAvailable() async {
         let commandRunner = PythonEnvironmentCommandRunner(
             processRunner: StreamTaggedFakeProcessRunner(),
-            locatePython3: { nil }
+            locatePython3: { nil },
+            locateVenvPython3: { nil }
         )
         let checker = SympyAvailabilityChecker(commandRunner: commandRunner)
         #expect(!(await checker.isSympyAvailable()))

@@ -1,16 +1,20 @@
 import SwiftUI
 import DeclaredAgeRange
 
-/// Root view: shows `SplashScreenView` while Phase 1's startup checks run,
-/// then bootstraps the real ManifoldKit chat runtime and hosts
+/// Root view of the main window. The startup checks run earlier, in the
+/// separate splash window (`SplashWindowView`), which opens this window when
+/// it finishes. This bootstraps the real ManifoldKit chat runtime and hosts
 /// `MainChatWindowView` (plan, Phase 8: "one cohesive app window").
 struct ContentView: View {
-    @State private var isReady = false
     @State private var titleFadeViewModel = BilingualTitleFadeViewModel()
     @State private var chatRuntimeCoordinator: ChatRuntimeCoordinator?
     @State private var startupError: Error?
     @State private var declaredAgeRangeProvider = DeclaredAgeRangeProvider()
     @Environment(\.requestAgeRange) private var requestAgeRange
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
+
+    private let startupEnvironment: AppStartupEnvironment
 
     private let coordinator: StartupCoordinator
     private let languageController: LanguagePreferenceController
@@ -28,6 +32,7 @@ struct ContentView: View {
     let searxngService: SearxngServiceController
 
     init(
+        startupEnvironment: AppStartupEnvironment,
         voiceInputCoordinator: VoiceInputCoordinator,
         richContentViewerController: RichContentViewerController,
         equationInputCoordinator: EquationInputCoordinator,
@@ -35,87 +40,70 @@ struct ContentView: View {
         homeworkScanCoordinator: HomeworkScanCoordinator,
         searxngService: SearxngServiceController
     ) {
+        self.startupEnvironment = startupEnvironment
         self.voiceInputCoordinator = voiceInputCoordinator
         self.richContentViewerController = richContentViewerController
         self.equationInputCoordinator = equationInputCoordinator
         self.visualSearchStore = visualSearchStore
         self.homeworkScanCoordinator = homeworkScanCoordinator
         self.searxngService = searxngService
-        let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
-        let processRunner = FoundationProcessRunner()
-        let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
-        let homebrewLauncher = HomebrewServiceLauncher(commandRunner: commandRunner)
-        let runtimeUpdater = RuntimeDependencyUpdater()
-        // Compares installed models with the registry by digest, so only changed models are offered.
-        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, modelVersionChecker: ModelVersionChecker())
-        coordinator = StartupCoordinator(
-            healthChecker: OllamaServiceHealthChecker(),
-            homebrewLauncher: homebrewLauncher,
-            commandRunner: commandRunner,
-            manifest: manifest,
-            searxngService: searxngService,
-            runtimeUpdater: runtimeUpdater,
-            updateChecker: updateChecker
-        )
-        languageController = LanguagePreferenceController()
-        connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
-        updateCheckCoordinator = UpdateCheckCoordinator(
-            updateChecker: updateChecker,
-            commandRunner: commandRunner,
-            manifest: manifest,
-            runtimeUpdater: runtimeUpdater
-        )
+        coordinator = startupEnvironment.coordinator
+        languageController = startupEnvironment.languageController
+        connectionMonitor = startupEnvironment.connectionMonitor
+        updateCheckCoordinator = startupEnvironment.updateCheckCoordinator
     }
 
     var body: some View {
-        if isReady {
-            if let chatRuntimeCoordinator {
-                MainChatWindowView(
-                    coordinator: chatRuntimeCoordinator,
-                    languageController: languageController,
-                    planProgressController: planProgressController,
-                    floatingChecklistController: floatingChecklistController,
-                    connectionMonitor: connectionMonitor,
-                    updateCheckCoordinator: updateCheckCoordinator,
-                    webSearchSettings: webSearchSettings,
-                    kanjiGradeLevelStore: kanjiGradeLevelStore,
-                    voiceInputCoordinator: voiceInputCoordinator,
-                    richContentViewerController: richContentViewerController,
-                    equationInputCoordinator: equationInputCoordinator,
-                    declaredAgeRangeProvider: declaredAgeRangeProvider,
-                    visualSearchStore: visualSearchStore,
-                    homeworkScanCoordinator: homeworkScanCoordinator,
-                    startupCoordinator: coordinator,
-                    searxngService: searxngService
-                )
-            } else if let startupError {
-                VStack(spacing: 8) {
-                    Text("Couldn't start the chat.")
-                    Text(startupError.localizedDescription)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        if !startupEnvironment.hasSplashCompleted {
+            // This window opened before the splash finished (for example, macOS
+            // brought it back). Send the user to the splash and close this one.
+            Color.clear
+                .onAppear {
+                    openWindow(id: AppWindowID.splash)
+                    dismissWindow(id: AppWindowID.main)
                 }
-                .padding()
-            } else {
-                BilingualTitleFadeView(
-                    viewModel: titleFadeViewModel,
-                    resolvedLanguage: languageController.preference.resolvedLanguage
-                )
-                .padding()
-                .task {
-                    await startChatRuntime()
-                }
-                .task {
-                    // Non-blocking: the system's own permission sheet for
-                    // this can take its time, and chat is fully usable
-                    // without an age range (the safety checker just
-                    // judges conservatively when it's nil).
-                    await declaredAgeRangeProvider.requestIfNeeded(using: requestAgeRange)
-                }
+        } else if let chatRuntimeCoordinator {
+            MainChatWindowView(
+                coordinator: chatRuntimeCoordinator,
+                languageController: languageController,
+                planProgressController: planProgressController,
+                floatingChecklistController: floatingChecklistController,
+                connectionMonitor: connectionMonitor,
+                updateCheckCoordinator: updateCheckCoordinator,
+                webSearchSettings: webSearchSettings,
+                kanjiGradeLevelStore: kanjiGradeLevelStore,
+                voiceInputCoordinator: voiceInputCoordinator,
+                richContentViewerController: richContentViewerController,
+                equationInputCoordinator: equationInputCoordinator,
+                declaredAgeRangeProvider: declaredAgeRangeProvider,
+                visualSearchStore: visualSearchStore,
+                homeworkScanCoordinator: homeworkScanCoordinator,
+                startupCoordinator: coordinator,
+                searxngService: searxngService
+            )
+        } else if let startupError {
+            VStack(spacing: 8) {
+                Text("Couldn't start the chat.")
+                Text(startupError.localizedDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
+            .padding()
         } else {
-            SplashScreenView(coordinator: coordinator, languageController: languageController) {
-                isReady = true
+            BilingualTitleFadeView(
+                viewModel: titleFadeViewModel,
+                resolvedLanguage: languageController.preference.resolvedLanguage
+            )
+            .padding()
+            .task {
+                await startChatRuntime()
+            }
+            .task {
+                // Non-blocking: the system's own permission sheet for
+                // this can take its time, and chat is fully usable
+                // without an age range (the safety checker just
+                // judges conservatively when it's nil).
+                await declaredAgeRangeProvider.requestIfNeeded(using: requestAgeRange)
             }
         }
     }

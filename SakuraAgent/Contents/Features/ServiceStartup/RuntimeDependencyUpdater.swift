@@ -51,7 +51,7 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
     private let mathStepsPaths: MathStepsPaths
     private let locateBrew: @Sendable () -> URL?
     private let locateNode: @Sendable () -> URL?
-    private let locateSystemPython3: @Sendable () -> URL?
+    private let locateVenvPython3: @Sendable () -> URL?
 
     init(
         processRunner: any ProcessRunner = FoundationProcessRunner(),
@@ -59,14 +59,14 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
         mathStepsPaths: MathStepsPaths = MathStepsPaths(),
         locateBrew: @escaping @Sendable () -> URL? = { AllowlistedCommandRunner.defaultLocateExecutable("brew") },
         locateNode: @escaping @Sendable () -> URL? = NodeCommandRunner.defaultLocateNode,
-        locateSystemPython3: @escaping @Sendable () -> URL? = PythonEnvironmentCommandRunner.defaultLocatePython3
+        locateVenvPython3: @escaping @Sendable () -> URL? = { PythonMathPaths().locateVenvPython3() }
     ) {
         self.processRunner = processRunner
         self.searxngPaths = searxngPaths
         self.mathStepsPaths = mathStepsPaths
         self.locateBrew = locateBrew
         self.locateNode = locateNode
-        self.locateSystemPython3 = locateSystemPython3
+        self.locateVenvPython3 = locateVenvPython3
     }
 
     // MARK: - Checking
@@ -86,9 +86,12 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
             ))
         }
 
-        // SymPy (and mpmath, which it needs) in the user's Python.
+        // SymPy in the app's own Python venv. mpmath is deliberately not checked on
+        // its own: SymPy pins it (`mpmath<1.4`), so `pip install --upgrade
+        // sympy` never moves it to the newest release, and offering it would
+        // re-prompt on every launch. pip updates mpmath with SymPy as needed.
         let sympyChanges = Self.packageChanges(fromPipJSON: await output(of: .pipOutdatedForSympy))
-            .filter { ["sympy", "mpmath"].contains($0.name.lowercased()) }
+            .filter { $0.name.lowercased() == "sympy" }
         if !sympyChanges.isEmpty {
             updates.append(RuntimeComponentUpdate(
                 id: "pip.sympy", title: "SymPy",
@@ -135,9 +138,9 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
             }
             return processRunner.run(executableURL: searxngPaths.venvPipURL, arguments: ["list", "--outdated", "--format=json"])
         case .pipOutdatedForSympy:
-            return processRunner.run(executableURL: try python(), arguments: ["-m", "pip", "list", "--outdated", "--user", "--format=json"])
+            return processRunner.run(executableURL: try python(), arguments: ["-m", "pip", "list", "--outdated", "--format=json"])
         case .pipUpgradeSympy:
-            return processRunner.run(executableURL: try python(), arguments: ["-m", "pip", "install", "--user", "--upgrade", "sympy"])
+            return processRunner.run(executableURL: try python(), arguments: ["-m", "pip", "install", "--upgrade", "sympy"])
         case .npmOutdatedMathsteps:
             let node = try nodeURL()
             guard let npm = NodeCommandRunner.npmCLIScript(forNode: node) else { throw RuntimeUpdateCommandError.toolNotFound("npm") }
@@ -158,7 +161,7 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
     }
 
     private func python() throws -> URL {
-        guard let url = locateSystemPython3() else { throw RuntimeUpdateCommandError.toolNotFound("python3") }
+        guard let url = locateVenvPython3() else { throw RuntimeUpdateCommandError.toolNotFound("python3") }
         return url
     }
 

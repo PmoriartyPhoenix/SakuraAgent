@@ -39,6 +39,18 @@ private enum StartupStepID {
     static func pullModel(_ name: String) -> String { "pullModel.\(name)" }
 }
 
+/// Where the startup screen puts each row when it lists the checklist in two
+/// columns: quick checks first, the slow ones (downloads, installs, update
+/// and memory checks) at the bottom of their column, and the update check last
+/// of all — the bottom of the right-hand column.
+nonisolated enum StartupChecklistLayout {
+    static let longRunningStepIDs: Set<String> = [
+        "fetchKanjiGradeData", "fetchDictionaryData", "installSympy", "installMathSteps",
+        "upgradeDependencies", "checkSearxngInstalled", "startSearxng", "maintainUserPreferenceMemory",
+    ]
+    static let lastStepID = "checkForOllamaUpdates"
+}
+
 /// Drives the Phase 1 startup flow end to end: Homebrew present, Ollama
 /// installed, Ollama running, required models present — prompting before any
 /// fix-it action and polling after starting the service, per the plan's
@@ -337,9 +349,20 @@ final class StartupCoordinator {
     func checkSympyAvailabilityIfNeeded() async {
         checklist.appendStep(id: StartupStepID.checkSympyAvailability, title: String(localized: "Check equation-solving tools"))
         checklist.start(StartupStepID.checkSympyAvailability)
-        isSympyInstallOffered = !(await sympyAvailabilityChecker.isSympyAvailable())
-        hasCheckedSympyAvailability = true
+        // First run: create the app's own Python venv so nothing is ever
+        // installed into a system Python. A failure here (no python3) just
+        // leaves sympy unavailable; the install offer surfaces the error.
+        try? await createPythonEnvironmentIfNeeded()
+        let isAvailable = await sympyAvailabilityChecker.isSympyAvailable()
         checklist.succeed(StartupStepID.checkSympyAvailability)
+        if !isAvailable {
+            // SymPy lives only in the app's own venv, so it's installed
+            // without asking. A failure shows on its own checklist row
+            // (with Retry) rather than as an install offer.
+            isSympyInstallOffered = true
+            await performInstallSympy()
+        }
+        hasCheckedSympyAvailability = true
     }
 
     /// Checks Node and the mathsteps package. Like sympy, never an error:
@@ -349,10 +372,15 @@ final class StartupCoordinator {
         checklist.appendStep(id: StartupStepID.checkMathSteps, title: String(localized: "Check step-by-step algebra tools"))
         checklist.start(StartupStepID.checkMathSteps)
         let availability = await mathStepsAvailabilityChecker.availability()
-        isMathStepsInstallOffered = availability != .ready
         mathStepsNeedsNode = availability == .nodeMissing || availability == .nodeTooOld
-        hasCheckedMathStepsAvailability = true
+        // Only Node itself (a system tool) is ever offered. The mathsteps
+        // package lives in the app's own folder, so it's installed without asking.
+        isMathStepsInstallOffered = mathStepsNeedsNode
         checklist.succeed(StartupStepID.checkMathSteps)
+        if availability == .packageNotInstalled {
+            await performInstallMathSteps()
+        }
+        hasCheckedMathStepsAvailability = true
     }
 
     /// The offer's Install button: installs mathsteps into the app's own
@@ -393,6 +421,7 @@ final class StartupCoordinator {
                 mathStepsNeedsNode = false
             } else {
                 mathStepsNeedsNode = availability == .nodeMissing || availability == .nodeTooOld
+                isMathStepsInstallOffered = mathStepsNeedsNode
                 checklist.fail(StartupStepID.installMathSteps, message: String(localized: "The tools didn't finish installing"))
             }
         } catch is CancellationError {
@@ -430,11 +459,17 @@ final class StartupCoordinator {
             // Not installed: also look for Python now, so the help (Homebrew
             // install / how to get Python) shows immediately if it's missing.
             let hasPython = await searxngService.refreshPythonAvailability()
-            isSearchInstallOffered = true
-            checklist.fail(
-                StartupStepID.checkSearxngInstalled,
-                message: hasPython ? String(localized: "Not installed yet") : String(localized: "Not installed — needs Python 3.10 or newer")
-            )
+            if hasPython {
+                // The engine lives in the app's own folder and venv, so it's
+                // installed without asking. Only a missing Python is offered.
+                await performInstallSearxng()
+            } else {
+                isSearchInstallOffered = true
+                checklist.fail(
+                    StartupStepID.checkSearxngInstalled,
+                    message: String(localized: "Not installed — needs Python 3.10 or newer")
+                )
+            }
         }
         hasCheckedSearxngInstallation = true
     }
@@ -530,12 +565,24 @@ final class StartupCoordinator {
         await checkSearxngIfNeeded()
     }
 
+    /// Creates the app's Python venv (`PythonMathPaths`) when it doesn't
+    /// exist yet. A no-op once it does.
+    private func createPythonEnvironmentIfNeeded() async throws {
+        guard !pythonEnvironmentCommandRunner.hasVirtualEnvironment else { return }
+        for await line in try pythonEnvironmentCommandRunner.run(.createVirtualEnvironment) {
+            try Task.checkCancellation()
+            consoleLines.append(line.text)
+        }
+    }
+
     private func performInstallSympy() async {
         isSympyInstallInProgress = true
         consoleLines = []
         checklist.appendStep(id: StartupStepID.installSympy, title: String(localized: "Install sympy"))
         checklist.start(StartupStepID.installSympy)
         do {
+            // Packages only ever go into the app's own venv, so create it first.
+            try await createPythonEnvironmentIfNeeded()
             for await line in try pythonEnvironmentCommandRunner.run(.installSympy) {
                 try Task.checkCancellation()
                 consoleLines.append(line.text)
@@ -546,6 +593,8 @@ final class StartupCoordinator {
         } catch is CancellationError {
             checklist.cancel(StartupStepID.installSympy)
         } catch {
+            // Not an install offer: the failed row's Retry is the way back.
+            isSympyInstallOffered = false
             checklist.fail(StartupStepID.installSympy, message: "\(error)")
         }
         isSympyInstallInProgress = false
@@ -563,12 +612,33 @@ final class StartupCoordinator {
             let result = try await updateChecker.checkForUpdates()
             isOllamaUpgradeAvailable = result.ollamaUpdateAvailable
             outdatedModelNames = result.outdatedModelNames ?? []
-            runtimeUpdatesAvailable = await runtimeUpdater?.checkForUpdates() ?? []
+            let runtimeUpdates = await runtimeUpdater?.checkForUpdates() ?? []
+            // Only system tools (Homebrew's Node and Python, Ollama) are
+            // offered. SymPy and mathsteps live in the app's own venv/folder,
+            // so their upgrades are applied quietly.
+            runtimeUpdatesAvailable = runtimeUpdates.filter { !Self.isAppLocalRuntimeUpdate($0) }
+            await applyAppLocalRuntimeUpdates(runtimeUpdates.filter(Self.isAppLocalRuntimeUpdate))
             checklist.succeed(StartupStepID.checkForOllamaUpdates)
         } catch {
             checklist.fail(StartupStepID.checkForOllamaUpdates, message: "\(error)")
         }
         hasFinishedUpdateCheck = true
+    }
+
+    /// SymPy (app venv) and mathsteps (app folder) — nothing outside the
+    /// app's own Application Support folder changes when these upgrade.
+    private static func isAppLocalRuntimeUpdate(_ update: RuntimeComponentUpdate) -> Bool {
+        update.id == "pip.sympy" || update.id == "npm.mathsteps"
+    }
+
+    /// Best effort: a failed quiet upgrade just leaves the older version in
+    /// place and is retried at the next launch.
+    private func applyAppLocalRuntimeUpdates(_ updates: [RuntimeComponentUpdate]) async {
+        guard let runtimeUpdater else { return }
+        for update in updates {
+            guard let command = update.upgrade, let stream = try? runtimeUpdater.run(command) else { continue }
+            for await line in stream { consoleLines.append(line.text) }
+        }
     }
 
     /// The Upgrade button: upgrades Ollama, the runtime dependencies, and any
@@ -659,6 +729,10 @@ final class StartupCoordinator {
             runningTask = Task { [weak self] in await self?.performInstallSearxng() }
         case StartupStepID.startSearxng:
             runningTask = Task { [weak self] in await self?.startSearxngAndUpdateChecklist() }
+        case StartupStepID.installSympy:
+            runningTask = Task { [weak self] in await self?.performInstallSympy() }
+        case StartupStepID.installMathSteps:
+            runningTask = Task { [weak self] in await self?.performInstallMathSteps() }
         default:
             break
         }

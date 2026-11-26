@@ -45,11 +45,12 @@ struct StartupCoordinatorTests {
             linesToYield: sympyAvailable ? [] : [ProcessOutputLine(stream: .standardError, text: "ModuleNotFoundError")]
         )
         let sympyAvailabilityChecker = SympyAvailabilityChecker(
-            commandRunner: PythonEnvironmentCommandRunner(processRunner: sympyProcessRunner, locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") })
+            commandRunner: PythonEnvironmentCommandRunner(processRunner: sympyProcessRunner, locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") }, locateVenvPython3: { URL(fileURLWithPath: "/usr/bin/python3") })
         )
         let pythonEnvironmentCommandRunner = PythonEnvironmentCommandRunner(
             processRunner: pythonProcessRunner,
-            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") }
+            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") },
+            locateVenvPython3: { URL(fileURLWithPath: "/usr/bin/python3") }
         )
         return StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: health)),
@@ -434,36 +435,22 @@ struct StartupCoordinatorTests {
         #expect(coordinator.phase == .checking)
     }
 
-    @Test func checkingSympyAvailabilityWhenMissingOffersAnInstallWithoutTouchingPhase() async {
-        let coordinator = makeCoordinator(sympyAvailable: false)
+    /// SymPy lives in the app's own venv, so a missing install is fixed
+    /// without asking — never surfaced as an Install offer.
+    @Test func missingSympyIsInstalledAutomaticallyWithoutAnOffer() async {
+        let processRunner = FakeProcessRunner()
+        let coordinator = makeCoordinator(sympyAvailable: false, pythonProcessRunner: processRunner)
 
         await coordinator.start()
         await coordinator.checkSympyAvailabilityIfNeeded()
 
-        #expect(coordinator.isSympyInstallOffered)
-        let step = coordinator.checklist.steps.first { $0.id == "checkSympyAvailability" }
-        #expect(step?.state == .succeeded)
-        #expect(coordinator.phase == .ready)
-    }
-
-    @Test func confirmingInstallSympyRunsThePipInstallAndClearsTheOffer() async throws {
-        let processRunner = FakeProcessRunner()
-        let coordinator = makeCoordinator(sympyAvailable: false, pythonProcessRunner: processRunner)
-        await coordinator.checkSympyAvailabilityIfNeeded()
-        #expect(coordinator.isSympyInstallOffered)
-
-        coordinator.userConfirmedInstallSympy()
-        // `isSympyInstallInProgress` only flips `true` once the unstructured
-        // Task this schedules actually starts running — still `false` in
-        // the window right after this call returns — so it can't be the
-        // "did it finish" signal. `isSympyInstallOffered` is the one flag
-        // that's `true` from the initial offer all the way through install
-        // and only clears on the successful completion path.
-        await waitUntil { !coordinator.isSympyInstallOffered }
-
-        #expect(processRunner.invocations.first?.arguments == ["-m", "pip", "install", "--user", "sympy"])
+        #expect(processRunner.invocations.first?.arguments == ["-m", "pip", "install", "sympy"])
         #expect(!coordinator.isSympyInstallOffered)
         #expect(!coordinator.isSympyInstallInProgress)
+        #expect(coordinator.hasCheckedSympyAvailability)
+        #expect(coordinator.checklist.steps.first { $0.id == "checkSympyAvailability" }?.state == .succeeded)
+        #expect(coordinator.checklist.steps.first { $0.id == "installSympy" }?.state == .succeeded)
+        #expect(coordinator.phase == .ready)
     }
 
     @Test func checkForOllamaUpdatesSucceedsItsOwnStepWithoutTouchingPhase() async {

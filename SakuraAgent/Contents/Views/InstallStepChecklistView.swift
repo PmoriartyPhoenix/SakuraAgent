@@ -16,10 +16,49 @@ struct InstallStepChecklistView: View {
     /// When it returns a value for a running step, that step shows a progress
     /// circle filled to that fraction instead of an indeterminate spinner.
     var runningProgress: ((String) -> Double?)? = nil
+    /// How many columns the rows are laid out in (the startup screen uses two,
+    /// so the whole list fits without scrolling).
+    var columnCount = 1
+    /// Rows to keep at the bottom of their column (slow checks), and the one
+    /// row that goes last of all. Only used when `columnCount` is 2.
+    var longRunningStepIDs: Set<String> = []
+    var lastStepID: String? = nil
 
     var body: some View {
+        if columnCount == 2 {
+            let columns = Self.twoColumns(of: checklist.steps, longRunningStepIDs: longRunningStepIDs, lastStepID: lastStepID)
+            HStack(alignment: .top, spacing: 10) {
+                column(columns.left).frame(maxWidth: .infinity, alignment: .topLeading)
+                column(columns.right).frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        } else {
+            column(checklist.steps)
+        }
+    }
+
+    /// Splits the steps into two columns, each with its quick checks on top and
+    /// its slow ones at the bottom; `lastStepID` ends the right column. Steps
+    /// keep their original order within each group.
+    static func twoColumns(
+        of steps: [InstallStep],
+        longRunningStepIDs: Set<String>,
+        lastStepID: String?
+    ) -> (left: [InstallStep], right: [InstallStep]) {
+        let lastStep = steps.first { $0.id == lastStepID }
+        let rest = steps.filter { $0.id != lastStepID }
+        let quickSteps = rest.filter { !longRunningStepIDs.contains($0.id) }
+        let slowSteps = rest.filter { longRunningStepIDs.contains($0.id) }
+        // The left column takes the first half of each group, so both columns end in slow rows.
+        let leftQuickCount = (quickSteps.count + 1) / 2
+        let leftSlowCount = (slowSteps.count + 1) / 2
+        let left = Array(quickSteps.prefix(leftQuickCount)) + Array(slowSteps.prefix(leftSlowCount))
+        let right = Array(quickSteps.dropFirst(leftQuickCount)) + Array(slowSteps.dropFirst(leftSlowCount)) + (lastStep.map { [$0] } ?? [])
+        return (left, right)
+    }
+
+    private func column(_ steps: [InstallStep]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(checklist.steps) { step in
+            ForEach(steps) { step in
                 HStack(spacing: 8) {
                     icon(for: step.state, stepID: step.id)
                     Text(step.title)

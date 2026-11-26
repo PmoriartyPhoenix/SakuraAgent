@@ -36,10 +36,30 @@ struct SakuraAgentApp: App {
     // Shared with the "homework-scan" window below the same way
     // `equationInputCoordinator` is shared with "equation-pad".
     @State private var homeworkScanCoordinator = HomeworkScanCoordinator()
+    // Builds the startup objects on first use; the splash window and the main
+    // window must share them (see `AppStartupEnvironment`).
+    @State private var startupEnvironmentHolder = AppStartupEnvironmentHolder()
 
     var body: some Scene {
-        WindowGroup {
+        let startupEnvironment = startupEnvironmentHolder.environment(searxngService: appDelegate.searxngService)
+
+        // Opens at launch, on its own, before any other window. It opens the
+        // main window when the startup checks finish, then closes for good.
+        Window(String(localized: "SakuraAgent"), id: AppWindowID.splash) {
+            SplashWindowView(startupEnvironment: startupEnvironment)
+        }
+        // No title bar or window frame: the splash draws its own rounded background.
+        .windowStyle(.plain)
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.presented)
+        // Always start from the splash; never let a remembered "closed" state skip it.
+        .restorationBehavior(.disabled)
+        // Keep it out of the Window menu so it can't be reopened by hand.
+        .commandsRemoved()
+
+        WindowGroup(id: AppWindowID.main) {
             ContentView(
+                startupEnvironment: startupEnvironment,
                 voiceInputCoordinator: voiceInputCoordinator,
                 richContentViewerController: richContentViewerController,
                 equationInputCoordinator: equationInputCoordinator,
@@ -48,6 +68,10 @@ struct SakuraAgentApp: App {
                 searxngService: appDelegate.searxngService
             )
         }
+        // Not opened at launch; the splash window opens it once startup is done.
+        .defaultLaunchBehavior(.suppressed)
+        // A main window left open last session must not come back ahead of the splash.
+        .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button(String(localized: "Settings…")) {

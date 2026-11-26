@@ -55,6 +55,13 @@ struct ChatTriggerSettingsSectionView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
+                // A custom trigger also shows its prompt, so it's clear what it asks the model.
+                if !trigger.isBuiltIn {
+                    Text(trigger.action.instruction)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(2)
+                }
             }
             Spacer()
             if isRemovable {

@@ -10,7 +10,7 @@ struct HomeworkAnswerCheckerMathTests {
     ) -> HomeworkAnswerChecker {
         let mathExtractor = MathExpressionExtractor(client: FakeMathExpressionExtractionInferenceClient(behavior: .reply(mathExtractionReply)))
         let processRunner = FakeProcessRunner(linesToYield: mathSolverLines)
-        let commandRunner = PythonEnvironmentCommandRunner(processRunner: processRunner, locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") })
+        let commandRunner = PythonEnvironmentCommandRunner(processRunner: processRunner, locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") }, locateVenvPython3: { URL(fileURLWithPath: "/usr/bin/python3") })
         let mathSolver = PythonMathSolver(commandRunner: commandRunner)
         return HomeworkAnswerChecker(client: llmClient, mathExtractor: mathExtractor, mathSolver: mathSolver)
     }

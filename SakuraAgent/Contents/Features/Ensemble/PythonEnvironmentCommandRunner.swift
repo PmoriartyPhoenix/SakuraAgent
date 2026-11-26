@@ -6,7 +6,14 @@ import Foundation
 /// runs, and `solveMath`'s only dynamic input is passed as plain `argv`
 /// entries to a fixed, bundled script, never shell-interpolated or
 /// concatenated into Python source.
+///
+/// Everything except `createVirtualEnvironment` runs inside the app's own
+/// venv (`PythonMathPaths`); packages are never installed into a system
+/// Python.
 nonisolated enum PythonEnvironmentCommand: Equatable, Sendable {
+    /// `python3 -m venv <app venv>` with the system Python — the only
+    /// command that uses a non-venv interpreter.
+    case createVirtualEnvironment
     case checkSympyImportable
     case installSympy
     /// `kind` is `"arithmetic"` or `"equation"`; `variable` is only used
@@ -15,12 +22,15 @@ nonisolated enum PythonEnvironmentCommand: Equatable, Sendable {
     /// `math_solver.py` itself validates and restricts what it does with it.
     case solveMath(kind: String, expression: String, variable: String)
 
-    fileprivate var arguments: [String] {
+    fileprivate func arguments(venvDirectory: URL) -> [String] {
         switch self {
+        case .createVirtualEnvironment:
+            return ["-m", "venv", venvDirectory.path]
         case .checkSympyImportable:
             return ["-c", "import sympy"]
         case .installSympy:
-            return ["-m", "pip", "install", "--user", "sympy"]
+            // No `--user`: inside a venv pip installs into the venv itself.
+            return ["-m", "pip", "install", "sympy"]
         case .solveMath(let kind, let expression, let variable):
             return [PythonEnvironmentCommandRunner.mathSolverScriptPath, kind, expression, variable]
         }
@@ -30,6 +40,8 @@ nonisolated enum PythonEnvironmentCommand: Equatable, Sendable {
 nonisolated enum PythonEnvironmentCommandError: Error, Equatable {
     case python3NotFound
     case mathSolverScriptNotFound
+    /// The app's math venv hasn't been created yet.
+    case virtualEnvironmentNotFound
 }
 
 /// Runs only the fixed `PythonEnvironmentCommand` cases against the
@@ -46,23 +58,41 @@ nonisolated struct PythonEnvironmentCommandRunner {
 
     private let processRunner: any ProcessRunner
     private let locatePython3: @Sendable () -> URL?
+    private let locateVenvPython3: @Sendable () -> URL?
+    private let venvDirectory: URL
 
+    /// - Parameters:
+    ///   - locatePython3: the system Python, used only to create the venv.
+    ///   - locateVenvPython3: the venv's interpreter, used for everything else.
     init(
         processRunner: any ProcessRunner,
-        locatePython3: @escaping @Sendable () -> URL? = PythonEnvironmentCommandRunner.defaultLocatePython3
+        locatePython3: @escaping @Sendable () -> URL? = PythonEnvironmentCommandRunner.defaultLocatePython3,
+        mathPaths: PythonMathPaths = PythonMathPaths(),
+        locateVenvPython3: (@Sendable () -> URL?)? = nil
     ) {
         self.processRunner = processRunner
         self.locatePython3 = locatePython3
+        self.locateVenvPython3 = locateVenvPython3 ?? { mathPaths.locateVenvPython3() }
+        self.venvDirectory = mathPaths.venvDirectory
     }
+
+    /// `true` once the app's venv exists, i.e. `.installSympy` can run
+    /// without `.createVirtualEnvironment` first.
+    var hasVirtualEnvironment: Bool { locateVenvPython3() != nil }
 
     func run(_ command: PythonEnvironmentCommand) throws -> AsyncStream<ProcessOutputLine> {
         if case .solveMath = command, Self.mathSolverScriptPath.isEmpty {
             throw PythonEnvironmentCommandError.mathSolverScriptNotFound
         }
-        guard let python3URL = locatePython3() else {
-            throw PythonEnvironmentCommandError.python3NotFound
+        let interpreterURL: URL
+        if case .createVirtualEnvironment = command {
+            guard let python3URL = locatePython3() else { throw PythonEnvironmentCommandError.python3NotFound }
+            interpreterURL = python3URL
+        } else {
+            guard let venvPython3URL = locateVenvPython3() else { throw PythonEnvironmentCommandError.virtualEnvironmentNotFound }
+            interpreterURL = venvPython3URL
         }
-        return processRunner.run(executableURL: python3URL, arguments: command.arguments)
+        return processRunner.run(executableURL: interpreterURL, arguments: command.arguments(venvDirectory: venvDirectory))
     }
 
     /// Checks the standard locations for `python3` on macOS: the system

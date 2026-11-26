@@ -126,6 +126,18 @@ struct PanelChatView<EmptyState: View>: View {
             }.joined(separator: "\n\n")
             parts.insert(.thinking(notesText), at: 0)
         }
+        // A reasoning model can spend its whole output budget thinking and
+        // finish without writing any answer; say so instead of leaving only
+        // the Thinking block. Tool-call turns legitimately have no text.
+        let hasToolPart = parts.contains { part in
+            switch part {
+            case .toolCall, .toolResult: return true
+            default: return false
+            }
+        }
+        if !isStreaming, message.role == .assistant, !message.hasVisibleContent, !hasToolPart {
+            parts.append(.text(String(localized: "The model finished thinking but didn't write an answer. Right-click this message and choose Regenerate to try again.")))
+        }
         displayed.contentParts = parts
         return displayed
     }
@@ -163,7 +175,7 @@ struct PanelChatView<EmptyState: View>: View {
     }
 
     private static var attachableContentTypes: [UTType] {
-        [.image, .plainText, UTType(filenameExtension: "md") ?? .plainText]
+        AttachedDocumentTextReader.pickerContentTypes
     }
 
     private var attachButton: some View {
@@ -175,7 +187,7 @@ struct PanelChatView<EmptyState: View>: View {
         .buttonStyle(.plain)
         .disabled(viewModel.isGenerating || coordinator.isPanelTurnInFlight)
         .accessibilityLabel(String(localized: "Attach a file"))
-        .help(String(localized: "Attach an image, or a text or Markdown document, to this message"))
+        .help(String(localized: "Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
     }
 
     /// Thumbnails of images staged for the next message, each removable.

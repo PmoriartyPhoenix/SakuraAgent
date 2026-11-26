@@ -10,6 +10,8 @@ nonisolated enum EnsembleAgentKind: Equatable, Sendable {
     case dictionary
     /// Apple Maps results for a question about places.
     case maps
+    /// How the app itself is doing (models, search, panel), for "how are you?".
+    case status
 }
 
 /// One agent's contribution to the panel: shown while thinking, folded into
@@ -110,6 +112,8 @@ nonisolated struct EnsemblePanel: Sendable {
     let dictionaryAgent: DeterministicLookupAgent
     let mathStepsProvider: any MathStepsProviding
     let mapSearcher: any MapSearching
+    /// The keywords the user taught the question planner (Settings → Ensemble).
+    let keywordStore: EnsembleKeywordStore
 
     init(
         router: LocalModelRouter,
@@ -123,7 +127,8 @@ nonisolated struct EnsemblePanel: Sendable {
         catalog: ModelCapabilityCatalog = (try? ModelCapabilityCatalogLoader.load()) ?? ModelCapabilityCatalog(entries: []),
         dictionaryAgent: DeterministicLookupAgent = DeterministicLookupAgent(),
         mathStepsProvider: any MathStepsProviding = NodeMathStepsSolver(),
-        mapSearcher: any MapSearching = MapKitSearcher()
+        mapSearcher: any MapSearching = MapKitSearcher(),
+        keywordStore: EnsembleKeywordStore = EnsembleKeywordStore()
     ) {
         self.router = router
         self.modelLister = modelLister
@@ -137,6 +142,7 @@ nonisolated struct EnsemblePanel: Sendable {
         self.dictionaryAgent = dictionaryAgent
         self.mathStepsProvider = mathStepsProvider
         self.mapSearcher = mapSearcher
+        self.keywordStore = keywordStore
     }
 
     /// `webSearch` is `nil` when web search isn't available for this turn;
@@ -154,9 +160,47 @@ nonisolated struct EnsemblePanel: Sendable {
         maximumModelMembers memberLimit: Int? = nil,
         maximumAgents agentLimit: Int? = nil,
         cloudMembers: [CloudPanelMember] = [],
-        cloudVision: CloudVisionMember? = nil
+        cloudVision: CloudVisionMember? = nil,
+        previousQuestion: String? = nil,
+        previousReply: String? = nil
     ) async -> EnsemblePanelResult {
+        // Small talk and status checks go straight to the main local model:
+        // no agents, no web search, no waiting. Other questions only get the
+        // agents they need (see `EnsembleQuestionPlanner`).
+        let plan = EnsembleQuestionPlanner.plan(
+            for: question,
+            hasImage: !imageAttachments.isEmpty,
+            previousQuestion: previousQuestion,
+            previousReply: previousReply,
+            keywordRules: keywordStore.rules
+        )
+        guard plan.runsAgents else { return EnsemblePanelResult(notes: [], brief: "") }
+        let effectiveWebSearch = plan.runsWebSearch ? webSearch : nil
         reporter.beginPanel()
+
+        // "How are you?": the reply reports what is actually running.
+        if plan.followUp == .status {
+            let statusNote = await statusNote(
+                answeringModelName: answeringModelName,
+                webSearchAvailable: webSearch != nil,
+                cloudMemberCount: cloudMembers.count
+            )
+            reporter.append(note: statusNote)
+            reporter.endPanel()
+            return EnsemblePanelResult(notes: [statusNote], brief: EnsembleBriefBuilder.build(notes: [statusNote]))
+        }
+
+        // "Explain" after math, or "how do I look this up" about a kanji: the
+        // specialist answers alone. When it can't (the solver can't solve it,
+        // no kanji found) the panel carries on as for any other question.
+        if let followUp = plan.followUp,
+           let followUpNote = await followUpNote(
+               followUp, question: question, previousQuestion: previousQuestion, previousReply: previousReply, mode: mode, language: language
+           ) {
+            reporter.append(note: followUpNote)
+            reporter.endPanel()
+            return EnsemblePanelResult(notes: [followUpNote], brief: EnsembleBriefBuilder.build(notes: [followUpNote]))
+        }
         var notes: [EnsembleAgentNote] = []
         let allInstalledModels = await modelLister.installedModels()
 
@@ -202,8 +246,10 @@ nonisolated struct EnsemblePanel: Sendable {
         let deterministicNote: EnsembleAgentNote?
         if let dictionaryNote = dictionaryAgent.note(for: question) {
             deterministicNote = dictionaryNote
-        } else {
+        } else if plan.runsMathCheck {
             deterministicNote = await mathAgentNote(question: question, language: language)
+        } else {
+            deterministicNote = nil
         }
         if let deterministicNote {
             notes.append(deterministicNote)
@@ -221,17 +267,22 @@ nonisolated struct EnsemblePanel: Sendable {
         var localLimit = memberLimit ?? maximumModelMembers
         var activeCloudMembers = cloudMembers
         if let agentLimit {
-            let modelSlots = max(agentLimit - (webSearch == nil ? 0 : 1) - (wantsMaps ? 1 : 0), 0)
+            let modelSlots = max(agentLimit - (effectiveWebSearch == nil ? 0 : 1) - (wantsMaps ? 1 : 0), 0)
             let candidateLocalCount = allInstalledModels.filter { $0.name != answeringModelName && $0.name != visionModelNameInUse }.count
             localLimit = min(modelSlots, candidateLocalCount)
             activeCloudMembers = Array(cloudMembers.prefix(modelSlots - localLimit))
+        }
+        // A simple question needs one model's opinion, not a full panel.
+        if let cap = plan.maximumModelMembers {
+            localLimit = min(localLimit, cap)
+            activeCloudMembers = Array(activeCloudMembers.prefix(cap - localLimit))
         }
 
         // Immutable copies: `async let` runs concurrently, so it must not capture the mutable vars above.
         let finalSearchQuestion = searchQuestion
         let finalMemberQuestion = memberQuestion
         let finalCloudMembers = activeCloudMembers
-        async let webNote = webAgentNote(question: finalSearchQuestion, webSearch: webSearch)
+        async let webNote = webAgentNote(question: finalSearchQuestion, webSearch: effectiveWebSearch)
         async let mapPlaces = mapsAgentPlaces(question: question, isWanted: wantsMaps)
         // Cloud members use no local memory, so they run alongside the local batches.
         async let cloudNotes = runCloudMembers(finalCloudMembers, question: finalMemberQuestion, language: language)
@@ -331,7 +382,62 @@ nonisolated struct EnsemblePanel: Sendable {
         return await mapSearcher.search(query: question)
     }
 
-    private func mathAgentNote(question: String, language: SupportedLanguage) async -> EnsembleAgentNote? {
+    /// What is actually running, for "how are you?" — facts the main model can't know on its own.
+    private func statusNote(answeringModelName: String?, webSearchAvailable: Bool, cloudMemberCount: Int) async -> EnsembleAgentNote {
+        let installed = await modelLister.installedModels()
+        var lines = [
+            "Main model: \(answeringModelName ?? "none loaded")",
+            installed.isEmpty
+                ? "Local models: none found — Ollama may not be running"
+                : "Local models installed: \(installed.count) (\(installed.prefix(6).map(\.name).joined(separator: ", ")))",
+            "Web search: \(webSearchAvailable ? "available" : "off for this mode")",
+        ]
+        if cloudMemberCount > 0 { lines.append("Cloud models on the panel: \(cloudMemberCount)") }
+        lines.append("The user asked how you are. Answer in one or two friendly sentences that report this status; do not search or explain further.")
+        return EnsembleAgentNote(kind: .status, title: "Status", text: lines.joined(separator: "\n"))
+    }
+
+    private func followUpNote(
+        _ followUp: EnsembleFollowUp,
+        question: String,
+        previousQuestion: String?,
+        previousReply: String?,
+        mode: AssistantMode,
+        language: SupportedLanguage
+    ) async -> EnsembleAgentNote? {
+        switch followUp {
+        case .explainMath:
+            // The problem is in this message ("explain how to solve x^2 = 4"), else the
+            // previous question, else the previous answer. A bare "explain" isn't sent to the extractor.
+            let candidates = [
+                EnsembleQuestionPlanner.looksMathematical(question) ? question : nil,
+                previousQuestion,
+                previousReply.map { String($0.prefix(500)) },
+            ].compactMap { $0 }
+            for candidate in candidates {
+                if let note = await mathAgentNote(question: candidate, language: language, walkthrough: true) { return note }
+            }
+            return nil
+        case .status:
+            // Built by `run` itself, which has the models and search state this needs.
+            return nil
+        case .kanjiLookupMethod:
+            let source = DeterministicLookupAgent.containsKanji(question) ? question : (previousQuestion ?? "")
+            let characters = Array(source.filter(DeterministicLookupAgent.isKanji).prefix(3))
+            guard !characters.isEmpty else { return nil }
+            // Homework mode teaches the method and never hands over the answer.
+            let facts = mode == .homeworkHelper ? [] : characters.flatMap { character in
+                dictionaryAgent.lookup(String(character)).prefix(1).map { entry in
+                    "\(entry.displayForm) (\(entry.reading)): \(entry.glosses.prefix(4).joined(separator: "; "))"
+                }
+            }
+            return KanjiLookupMethodGuide.note(characters: characters, facts: facts)
+        }
+    }
+
+    /// With `walkthrough`, the worked steps go in the note's text (what the main model reads),
+    /// not just its supporting-documentation `detail`, so the reply can teach them.
+    private func mathAgentNote(question: String, language: SupportedLanguage, walkthrough: Bool = false) async -> EnsembleAgentNote? {
         guard let extraction = await mathExtractor.extract(problemText: question, language: language),
               extraction.isMath, extraction.kind != .notMath
         else { return nil }
@@ -347,6 +453,9 @@ nonisolated struct EnsemblePanel: Sendable {
             steps.append(contentsOf: intermediateSteps)
         }
         steps.append("Result: \(extraction.expression) = \(result)")
-        return EnsembleAgentNote(kind: .math, title: "Python", text: "\(extraction.expression) = \(result)", detail: steps.joined(separator: "\n"))
+        let text = walkthrough
+            ? steps.joined(separator: "\n") + "\nWalk the user through these steps one at a time, explaining why each step is valid."
+            : "\(extraction.expression) = \(result)"
+        return EnsembleAgentNote(kind: .math, title: "Python", text: text, detail: steps.joined(separator: "\n"))
     }
 }

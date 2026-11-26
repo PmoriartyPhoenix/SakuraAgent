@@ -27,6 +27,8 @@ final class ChatRuntimeCoordinator {
     let ensembleStatusReporter = EnsembleStatusReporter()
     let webPointerOverlayController = WebPointerOverlayController(driver: SafariAccessibilityOverlayDriver())
     let attachedPlanCandidateStore = AttachedPlanCandidateStore()
+    /// The last finished status check — shared by the status-check tools and the banner.
+    let statusCheckHistory = StatusCheckHistory()
     let visualSearchStore: VisualSearchStore
     /// Per-window, never persisted (plan: "the selection only for the
     /// session window").
@@ -378,7 +380,13 @@ final class ChatRuntimeCoordinator {
     /// and their notes become the main model's brief; otherwise this is a
     /// plain send.
     func sendWithPanel() async {
-        let question = viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var question = viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A custom trigger is a shortcut: its prompt goes in as the message, and everything
+        // after (the agent panel, the model) sees the expanded text as if it had been typed.
+        if let expanded = CustomTriggerExpander.expansion(for: question, triggers: ChatTriggerSettingsStore().customTriggers) {
+            question = expanded
+            viewModel.inputText = expanded
+        }
         let attachedImages = viewModel.stagedAttachments.compactMap { part -> Data? in
             if case .image(let data, _, _) = part { return data }
             return nil
@@ -388,7 +396,13 @@ final class ChatRuntimeCoordinator {
         // mode that doesn't allow cloud, go back to local before anything is sent.
         enforceCloudMainStillAllowed()
 
-        lastTurnUsedPanel = ensembleSettings.isEnabled && selectedCustomModeID == nil && (!question.isEmpty || !attachedImages.isEmpty)
+        // A trigger phrase ("status check", "translate to japanese: …") is a command for a
+        // deterministic tool, so the orchestrating model is told which one to call and the
+        // agent panel is skipped. Custom modes have no tools, so they never get this.
+        let triggerDirective = selectedCustomModeID == nil
+            ? DeterministicToolRouter.directive(for: question, triggers: ChatTriggerSettingsStore().allTriggers)
+            : nil
+        lastTurnUsedPanel = ensembleSettings.isEnabled && selectedCustomModeID == nil && triggerDirective == nil && (!question.isEmpty || !attachedImages.isEmpty)
         if lastTurnUsedPanel {
             isPanelTurnInFlight = true
             let result = await ensemblePanel.run(
@@ -402,7 +416,11 @@ final class ChatRuntimeCoordinator {
                 maximumAgents: ensembleSettings.panelModelCount,
                 // Empty unless the user enabled a connector AND this mode allows cloud.
                 cloudMembers: cloudPanelMemberFactory.members(for: selectedMode),
-                cloudVision: cloudPanelMemberFactory.visionMember(for: selectedMode)
+                cloudVision: cloudPanelMemberFactory.visionMember(for: selectedMode),
+                // The draft isn't in the transcript yet, so these are the previous turn —
+                // what lets "explain" or "how do I look this up?" continue it.
+                previousQuestion: viewModel.messages.last(where: { $0.role == .user })?.content,
+                previousReply: viewModel.messages.last(where: { $0.role == .assistant && $0.hasVisibleContent })?.content
             )
             inFlightPanelNotes = result.notes
             // Every agent's answer feeds the keyword graph, not just web search.
@@ -419,6 +437,13 @@ final class ChatRuntimeCoordinator {
             }
             pendingEnsembleBrief = result.brief
             applyModeAndLanguage()
+        }
+
+        if let triggerDirective {
+            // The Thinking block says what was found; the instruction rides along with the user's message.
+            isPanelTurnInFlight = true
+            inFlightPanelNotes = [triggerDirective.thinkingNote]
+            viewModel.inputText = "\(question)\n\n\(triggerDirective.userPromptSuffix)"
         }
 
         await viewModel.sendMessage()
@@ -443,6 +468,12 @@ final class ChatRuntimeCoordinator {
             }
         }
         return services
+    }
+
+    /// A deterministic tool ran during this turn: list it in the reply's Thinking block.
+    func recordToolUse(_ note: EnsembleAgentNote) {
+        guard !inFlightPanelNotes.contains(where: { $0.id == note.id }) else { return }
+        inFlightPanelNotes.append(note)
     }
 
     /// Agent notes to show above `message`'s answer: filed notes for a
@@ -471,7 +502,7 @@ final class ChatRuntimeCoordinator {
 
     /// Whether the active mode (never a custom mode, which is always
     /// chat-only) currently allows web search.
-    private var isWebSearchCurrentlyAllowed: Bool {
+    var isWebSearchCurrentlyAllowed: Bool {
         selectedCustomModeID == nil && WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
     }
 
@@ -581,6 +612,16 @@ final class ChatRuntimeCoordinator {
                 language: { [languageController] in languageController.languageForModelPrompt }
             ))
         }
+        // Every deterministic action (math, translation, lookups, status checks) is a tool the
+        // orchestrating model calls, the same way as search.
+        sources.append(DeterministicToolSource(environment: DeterministicToolEnvironment(
+            mode: { [weak self] in self?.selectedMode ?? .generalHelper },
+            lastAssistantReply: { [weak self] in self?.viewModel.messages.last(where: { $0.role == .assistant && $0.hasVisibleContent })?.content },
+            cloudServices: { ConnectorAvailability().enabledReadyCloudServices() },
+            isWebSearchAllowed: { [weak self] in self?.isWebSearchCurrentlyAllowed ?? false },
+            recordToolUse: { [weak self] note in self?.recordToolUse(note) },
+            statusHistory: statusCheckHistory
+        )))
         await bootstrap.conversationRuntime.updateSessionToolSources(sources)
     }
 

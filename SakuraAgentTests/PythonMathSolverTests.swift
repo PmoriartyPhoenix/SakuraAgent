@@ -7,7 +7,8 @@ struct PythonMathSolverTests {
         let processRunner = FakeProcessRunner(linesToYield: linesToYield, hangsUntilCancelled: hangsUntilCancelled)
         let commandRunner = PythonEnvironmentCommandRunner(
             processRunner: processRunner,
-            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") }
+            locatePython3: { URL(fileURLWithPath: "/usr/bin/python3") },
+            locateVenvPython3: { URL(fileURLWithPath: "/usr/bin/python3") }
         )
         return PythonMathSolver(commandRunner: commandRunner, timeout: timeout)
     }

@@ -67,7 +67,7 @@ struct RuntimeDependencyUpdaterTests {
             mathStepsPaths: MathStepsPaths(root: URL(fileURLWithPath: "/tmp/updater-mathsteps")),
             locateBrew: { brew },
             locateNode: { node },
-            locateSystemPython3: { python }
+            locateVenvPython3: { python }
         )
         return (updater, runner)
     }
@@ -94,10 +94,10 @@ struct RuntimeDependencyUpdaterTests {
         #expect(throws: RuntimeUpdateCommandError.toolNotFound("search venv")) { try noVenv.run(.pipOutdatedInSearchVenv) }
     }
 
-    @Test func sympyUpgradeInstallsIntoTheUsersSiteOnly() async throws {
+    @Test func sympyUpgradeInstallsIntoTheVenvOnly() async throws {
         let (updater, runner) = makeUpdater()
         await drain(try updater.run(.pipUpgradeSympy))
-        #expect(runner.invocations == [["-m", "pip", "install", "--user", "--upgrade", "sympy"]])
+        #expect(runner.invocations == [["-m", "pip", "install", "--upgrade", "sympy"]])
     }
 
     @Test func mathstepsUpgradeRunsNpmThroughNodeIntoTheAppDirectory() async throws {
@@ -133,7 +133,7 @@ struct RuntimeDependencyUpdaterTests {
 
         let (updater, _) = makeUpdater(script: { arguments in
             if arguments.first == "outdated" { return ["node", "python@3.13", "ollama"] }
-            if arguments.contains("--user") { return [#"[{"name":"sympy","version":"1.12","latest_version":"1.13"},{"name":"requests","version":"1","latest_version":"2"}]"#] }
+            if arguments.contains("--outdated") && arguments.contains("pip") { return [#"[{"name":"sympy","version":"1.12","latest_version":"1.13"},{"name":"requests","version":"1","latest_version":"2"}]"#] }
             if arguments.contains("--json") { return [#"{"mathsteps":{"current":"0.2.0","latest":"0.3.0"}}"#] }
             if arguments.first == "list" { return [#"[{"name":"flask","version":"3.0","latest_version":"3.1"}]"#] }
             return []
@@ -146,6 +146,17 @@ struct RuntimeDependencyUpdaterTests {
         #expect(updates.first { $0.id == "brew.node" }?.upgrade == .brewUpgrade(formula: "node"))
         // SearXNG's pinned packages are reported but never upgraded on their own.
         #expect(updates.first { $0.id == "pip.searxng" }?.upgrade == nil)
+    }
+
+    /// Regression: SymPy pins `mpmath<1.4`, so `pip install --upgrade sympy`
+    /// never moves mpmath to pip's reported "latest". Offering mpmath made the
+    /// same upgrade reappear at every launch.
+    @Test func mpmathAloneIsNeverOfferedAsAnUpgrade() async {
+        let (updater, _) = makeUpdater(script: { arguments in
+            if arguments.contains("--outdated") && arguments.contains("pip") { return [#"[{"name":"mpmath","version":"1.3.0","latest_version":"1.4.1"}]"#] }
+            return []
+        })
+        #expect(await updater.checkForUpdates().isEmpty)
     }
 
     @Test func nothingInstalledMeansNothingToReport() async {

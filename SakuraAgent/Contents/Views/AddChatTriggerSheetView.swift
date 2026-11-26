@@ -1,17 +1,18 @@
 import SwiftUI
 
-/// "Describe it, let the LLM suggest a rule, review before saving" —
-/// never saves a suggestion silently; every field here is editable before
-/// "Save" is enabled.
+/// A custom trigger is a shortcut: the phrase you type, and the prompt that gets
+/// put into your message when you type it. "Suggest" is an optional helper
+/// that fills both in from a plain description — nothing is saved until you
+/// press Save, and every field stays editable.
 struct AddChatTriggerSheetView: View {
     let store: ChatTriggerSettingsStore
     let onDone: () -> Void
 
-    @State private var description = ""
-    @State private var suggestedPhrase = ""
-    @State private var suggestedSummary = ""
-    @State private var suggestedInstruction = ""
-    @State private var hasSuggestion = false
+    @State private var triggerPhrase = ""
+    @State private var prompt = ""
+    @State private var displayName = ""
+    @State private var helpDescription = ""
+    @State private var isShowingHelper = false
     @State private var isSuggesting = false
     @State private var didFail = false
 
@@ -22,38 +23,47 @@ struct AddChatTriggerSheetView: View {
             Text(String(localized: "Add a Custom Trigger"))
                 .font(.headline)
 
-            Text(String(localized: "Describe what you want to happen, in your own words."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            TextField(String(localized: "e.g. \"when I say 'formal', make my last message sound more professional\""), text: $description, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-
-            Button(String(localized: "Suggest")) {
-                Task { await suggest() }
-            }
-            .disabled(description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSuggesting)
-
-            if isSuggesting {
-                ProgressView()
-            } else if didFail {
-                Text(String(localized: "Couldn't come up with a suggestion — try rewording it."))
-                    .foregroundStyle(.secondary)
-            } else if hasSuggestion {
-                Divider()
-                Text(String(localized: "Review before saving:"))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Trigger"))
+                TextField(String(localized: "e.g. formal"), text: $triggerPhrase)
+                    .textFieldStyle(.roundedBorder)
+                Text(String(localized: "What you type. \"formal\" alone puts in the prompt; \"formal: some text\" puts in the prompt with that text."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                LabeledContent(String(localized: "Trigger phrase")) {
-                    TextField("", text: $suggestedPhrase).textFieldStyle(.roundedBorder)
-                }
-                LabeledContent(String(localized: "Display name")) {
-                    TextField("", text: $suggestedSummary).textFieldStyle(.roundedBorder)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(String(localized: "Instruction"))
-                    TextField("", text: $suggestedInstruction, axis: .vertical)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Prompt"))
+                TextField(String(localized: "e.g. Rewrite the text so it sounds professional and polite."), text: $prompt, axis: .vertical)
+                    .lineLimit(3...6)
+                    .textFieldStyle(.roundedBorder)
+                Text(String(localized: "Put into your message when you use the trigger. Write {text} where the text after the colon should go; otherwise it is added after the prompt."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(String(localized: "Name (optional)"))
+                TextField(String(localized: "Shown in the banner and Settings"), text: $displayName)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            DisclosureGroup(String(localized: "Help me write it"), isExpanded: $isShowingHelper) {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField(String(localized: "Describe what you want, in your own words"), text: $helpDescription, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
+                    HStack {
+                        Button(String(localized: "Suggest")) { Task { await suggest() } }
+                            .disabled(helpDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSuggesting)
+                        if isSuggesting { ProgressView().controlSize(.small) }
+                        if didFail {
+                            Text(String(localized: "Couldn't come up with a suggestion — try rewording it."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
+                .padding(.top, 4)
             }
 
             HStack {
@@ -62,38 +72,51 @@ struct AddChatTriggerSheetView: View {
                 Spacer()
                 Button(String(localized: "Save"), action: save)
                     .buttonStyle(.borderedProminent)
-                    .disabled(!hasSuggestion || suggestedPhrase.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!Self.canSave(triggerPhrase: triggerPhrase, prompt: prompt))
             }
         }
         .padding()
-        .frame(minWidth: 380)
+        .frame(minWidth: 420)
+    }
+
+    /// Both the phrase and the prompt are required.
+    static func canSave(triggerPhrase: String, prompt: String) -> Bool {
+        !triggerPhrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The trigger as it will be saved; the name falls back to the phrase.
+    static func makeTrigger(triggerPhrase: String, prompt: String, displayName: String) -> ChatTrigger {
+        let phrase = triggerPhrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ChatTrigger(
+            id: UUID(),
+            phrases: [phrase],
+            action: ChatTriggerAction(
+                summary: name.isEmpty ? phrase : name,
+                instruction: prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            ),
+            isBuiltIn: false,
+            kind: .custom
+        )
     }
 
     private func suggest() async {
         isSuggesting = true
         didFail = false
-        hasSuggestion = false
-        let result = await suggester.suggest(description: description)
+        let result = await suggester.suggest(description: helpDescription)
         isSuggesting = false
         guard let result else {
             didFail = true
             return
         }
-        suggestedPhrase = result.phrase
-        suggestedSummary = result.summary
-        suggestedInstruction = result.instruction
-        hasSuggestion = true
+        triggerPhrase = result.phrase
+        displayName = result.summary
+        prompt = result.instruction
     }
 
     private func save() {
-        let trigger = ChatTrigger(
-            id: UUID(),
-            phrases: [suggestedPhrase.trimmingCharacters(in: .whitespaces)],
-            action: ChatTriggerAction(summary: suggestedSummary, instruction: suggestedInstruction),
-            isBuiltIn: false,
-            kind: .custom
-        )
-        store.addCustomTrigger(trigger)
+        store.addCustomTrigger(Self.makeTrigger(triggerPhrase: triggerPhrase, prompt: prompt, displayName: displayName))
         onDone()
     }
 }

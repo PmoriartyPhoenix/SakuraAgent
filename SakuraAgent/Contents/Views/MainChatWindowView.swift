@@ -70,6 +70,7 @@ struct MainChatWindowView: View {
     @State private var isRunningChatTrigger = false
     @State private var chatTriggerFailed = false
     @State private var triggerPopupContext: TriggerPopupContext?
+    @State private var statusCheckSteps: [StatusCheckStep]?
     @State private var promptSafetyWarning: String?
     @State private var promptSafetyCheckTask: Task<Void, Never>?
 
@@ -307,6 +308,7 @@ struct MainChatWindowView: View {
                 }
             }
         }
+        .statusCheckResultSheet(steps: $statusCheckSteps)
         .sheet(item: $triggerPopupContext) { context in
             TranslatedResponsePopupView(action: context.action, kind: context.kind, sourceText: context.sourceText) {
                 triggerPopupContext = nil
@@ -784,6 +786,12 @@ struct MainChatWindowView: View {
 
     private func bannerLabel(for match: ChatTriggerMatch) -> String {
         switch match {
+        case .lastResponse(let trigger) where trigger.kind == .statusCheck || trigger.kind == .statusCheckResults:
+            return trigger.action.summary
+        case .lastResponse(let trigger) where trigger.kind == .custom:
+            return String(localized: "\(trigger.action.summary) — put the prompt in")
+        case .specificText(let trigger, let text) where trigger.kind == .custom:
+            return "\(trigger.action.summary): \"\(text)\""
         case .lastResponse(let trigger):
             return String(localized: "\(trigger.action.summary) — last response")
         case .specificText(let trigger, let text):
@@ -793,6 +801,10 @@ struct MainChatWindowView: View {
 
     private func bannerButtonTitle(for match: ChatTriggerMatch) -> String {
         switch match {
+        case .lastResponse(let trigger) where trigger.kind == .statusCheck: return String(localized: "Run")
+        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults: return String(localized: "Show")
+        case .lastResponse(let trigger) where trigger.kind == .custom: return String(localized: "Insert")
+        case .specificText(let trigger, _) where trigger.kind == .custom: return String(localized: "Insert")
         case .lastResponse: return String(localized: "Show")
         case .specificText: return String(localized: "Convert")
         }
@@ -809,6 +821,31 @@ struct MainChatWindowView: View {
     /// a normal chat turn asking to be taught the lookup method, instead
     /// of answering directly.
     private func runChatTrigger(_ match: ChatTriggerMatch) async {
+        // A custom trigger is a shortcut: the banner button puts its prompt in the box to review.
+        if case .lastResponse(let trigger) = match, trigger.kind == .custom,
+           let expanded = CustomTriggerExpander.expansion(for: trigger.phrases[0], triggers: [trigger]) {
+            coordinator.viewModel.inputText = expanded
+            detectedChatTrigger = nil
+            return
+        }
+        if case .specificText(let trigger, let text) = match, trigger.kind == .custom,
+           let expanded = CustomTriggerExpander.expansion(for: "\(trigger.phrases[0]): \(text)", triggers: [trigger]) {
+            coordinator.viewModel.inputText = expanded
+            detectedChatTrigger = nil
+            return
+        }
+        switch match {
+        case .lastResponse(let trigger) where trigger.kind == .statusCheck,
+             .specificText(let trigger, _) where trigger.kind == .statusCheck:
+            await runStatusCheck()
+            return
+        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults,
+             .specificText(let trigger, _) where trigger.kind == .statusCheckResults:
+            await showLastStatusCheckResults()
+            return
+        default:
+            break
+        }
         switch match {
         case .specificText(let trigger, let text):
             if trigger.kind == .kanjiLookup, case .teachLookupMethod(let prompt) = KanjiLookupModeBehavior.behavior(for: selectedMode, lookupSubject: "\"\(text)\"") {
@@ -839,6 +876,49 @@ struct MainChatWindowView: View {
             }
             triggerPopupContext = TriggerPopupContext(action: trigger.action, kind: trigger.kind, sourceText: lastReply)
         }
+    }
+
+    /// The "status check" trigger: tests the models (local, then any cloud
+    /// connector that is set up), the internet and web search. While the chat
+    /// is idle each step is listed live in the thinking view as it is tested;
+    /// when the chat is busy the thinking view belongs to the running turn, so
+    /// only the finished list in the result sheet is shown.
+    private func runStatusCheck() async {
+        isRunningChatTrigger = true
+        let isChatBusy = coordinator.viewModel.isGenerating || coordinator.isPanelTurnInFlight
+        let reporter = coordinator.ensembleStatusReporter
+        if !isChatBusy { reporter.beginPanel() }
+        let runner = StatusCheckRunner(probe: LiveStatusCheckProbe())
+        let steps = await runner.run(
+            isChatBusy: isChatBusy,
+            cloudServices: ConnectorAvailability().enabledReadyCloudServices(),
+            isWebSearchAllowedInMode: coordinator.isWebSearchCurrentlyAllowed
+        ) { step in
+            guard !isChatBusy else { return }
+            await MainActor.run {
+                reporter.append(note: EnsembleAgentNote(kind: .status, title: step.title, text: step.line, service: step.service))
+            }
+        }
+        if !isChatBusy { reporter.endPanel() }
+        isRunningChatTrigger = false
+        detectedChatTrigger = nil
+        // The phrase was a command, not a message — don't leave it in the draft.
+        coordinator.viewModel.inputText = ""
+        coordinator.statusCheckHistory.lastSteps = steps
+        statusCheckSteps = steps
+    }
+
+    /// "status check results": shows the last check again, or runs one if
+    /// none has been run yet this session. Never goes to a model — a model
+    /// has no way to know the results.
+    private func showLastStatusCheckResults() async {
+        guard let lastStatusCheckSteps = coordinator.statusCheckHistory.lastSteps else {
+            await runStatusCheck()
+            return
+        }
+        detectedChatTrigger = nil
+        coordinator.viewModel.inputText = ""
+        statusCheckSteps = lastStatusCheckSteps
     }
 
     private func toggleVoiceInput() async {
@@ -1006,8 +1086,8 @@ struct MainChatWindowView: View {
                 return
             }
             defer { url.stopAccessingSecurityScopedResource() }
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-                documentAttachmentAlertMessage = String(localized: "Couldn't read that file as text. Only text and Markdown documents can be attached.")
+            guard let text = AttachedDocumentTextReader().readText(from: url) else {
+                documentAttachmentAlertMessage = String(localized: "Couldn't read text from that file. Supported: text, Markdown, Pages, Word, RTF, PDF, HTML, code and math documents.")
                 return
             }
             // Raw text, kept separately from the sanitized copy below — if

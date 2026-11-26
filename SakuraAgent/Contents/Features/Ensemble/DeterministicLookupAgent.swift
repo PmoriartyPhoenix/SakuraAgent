@@ -67,9 +67,9 @@ nonisolated struct DeterministicLookupAgent: Sendable {
         return text
     }
 
-    private static func containsKanji(_ text: String) -> Bool { text.contains(where: isKanji) }
+    static func containsKanji(_ text: String) -> Bool { text.contains(where: isKanji) }
 
-    private static func isKanji(_ character: Character) -> Bool {
+    static func isKanji(_ character: Character) -> Bool {
         character.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }
     }
 
@@ -125,5 +125,49 @@ nonisolated enum MapsIntentDetector {
     static func isLocationQuestion(_ question: String) -> Bool {
         let lowercased = question.lowercased()
         return keywords.contains { lowercased.contains($0) }
+    }
+}
+
+/// Decides whether a message is small talk or a status check ("how are
+/// you?", "hello"), which the main model can answer by itself — the panel
+/// would only add delay, and a web search for it is pointless.
+nonisolated enum ConversationalIntentDetector {
+    /// Written in `normalized` form (lowercase, no punctuation), so "how's it going?" is "hows it going".
+    private static let phrases: Set<String> = [
+        "hi", "hello", "hey", "hi there", "hello there", "hey there", "good morning", "good afternoon",
+        "good evening", "thanks", "thank you", "ok", "okay", "whats up",
+        "こんにちは", "おはよう", "おはようございます", "こんばんは", "ありがとう", "ありがとうございます",
+    ]
+
+    /// Questions about how the assistant itself is doing — answered with its actual status.
+    private static let statusPhrases: Set<String> = [
+        "how are you", "how are you doing", "how are you today", "how are you feeling", "how do you feel",
+        "how are you feeling today", "how do you feel today", "hows it going", "how do you do",
+        "how have you been", "are you there", "are you ok", "are you okay", "are you working",
+        "are you ready", "are you online", "you there", "status", "your status", "system status",
+        "whats your status",
+        "元気ですか", "お元気ですか", "調子はどう", "調子はどうですか", "気分はどう", "気分はどうですか", "状態は",
+    ]
+
+    /// `extraPhrases` are the user's own small-talk keywords, already passed through `normalized`.
+    static func isConversational(_ question: String, extraPhrases: Set<String> = []) -> Bool {
+        let normalized = normalized(question)
+        return phrases.contains(normalized) || extraPhrases.contains(normalized)
+    }
+
+    /// "How are you?", "how do you feel", "status". `extraPhrases` are the user's own status keywords.
+    static func isStatusRequest(_ question: String, extraPhrases: Set<String> = []) -> Bool {
+        let normalized = normalized(question)
+        return statusPhrases.contains(normalized) || extraPhrases.contains(normalized)
+    }
+
+    /// Lowercased, with punctuation and extra spacing dropped, so "How are you?!" matches "how are you".
+    static func normalized(_ text: String) -> String {
+        text.lowercased()
+            .unicodeScalars
+            .filter { !CharacterSet.punctuationCharacters.contains($0) && !CharacterSet.symbols.contains($0) }
+            .reduce(into: "") { $0.unicodeScalars.append($1) }
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
     }
 }

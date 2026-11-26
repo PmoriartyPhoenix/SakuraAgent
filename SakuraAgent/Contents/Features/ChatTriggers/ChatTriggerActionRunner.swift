@@ -73,7 +73,7 @@ nonisolated struct ChatTriggerActionRunner {
                 return entry.displayForm
             }
             return nil
-        case .custom:
+        case .custom, .statusCheck, .statusCheckResults:
             return nil
         }
     }

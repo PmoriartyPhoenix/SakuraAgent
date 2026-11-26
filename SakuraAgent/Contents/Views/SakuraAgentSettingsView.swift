@@ -401,6 +401,8 @@ struct SakuraAgentSettingsView: View {
             }
             .help(String(localized: "How many agents (local models, cloud models and the web agent) answer each question before the final reply. The maximum is every configured model plus the web agent. More agents is slower. Math solved by Python skips the panel."))
             MathToolsRow()
+            Divider()
+            EnsembleKeywordsSettingsView()
         }
         .padding(.horizontal, Self.sectionMargin)
     }
