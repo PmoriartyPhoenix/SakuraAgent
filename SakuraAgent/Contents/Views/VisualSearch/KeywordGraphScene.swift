@@ -97,9 +97,9 @@ final class KeywordGraphScene: SKScene {
         let nodeIDs = graph.nodes.map(\.id)
         let simulationEdges = graph.edges.map { GraphEdge($0.sourceID, $0.targetID) }
         var configuration = ForceSimulationConfiguration()
-        configuration.link = .init(distance: 70, strength: .constant(0.25))
-        configuration.manyBody = .init(strength: -45)
-        configuration.position = .init(strength: 0.2)
+        configuration.link = .init(distance: 120, strength: .constant(0.25))
+        configuration.manyBody = .init(strength: -140)
+        configuration.position = .init(strength: 0.05)
         var newSimulation = ForceSimulation(nodes: nodeIDs, edges: simulationEdges, configuration: configuration)
 
         for node in graph.nodes {

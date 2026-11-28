@@ -91,7 +91,7 @@ struct SakuraAgentSettingsView: View {
     @State private var isJapanSearchEnabled: Bool
     @State private var isShowingSearchEnginesPopover = false
     @State private var safeBrowsingAPIKeyText: String
-    @State private var kanjiGradeLevel: KanjiGradeLevel
+    @State private var gradeLevelSetting: GradeLevelSetting
     @State private var ollamaBaseURLText: String
     @State private var kanjiSourceURLText: String
     @State private var installedModelNames: [String] = []
@@ -142,7 +142,7 @@ struct SakuraAgentSettingsView: View {
         _blockedCategories = State(initialValue: webSearchSettings.blockedCategories)
         _isJapanSearchEnabled = State(initialValue: webSearchSettings.isJapanSearchEnabled)
         _safeBrowsingAPIKeyText = State(initialValue: SafeBrowsingAPIKeyStore().apiKey ?? "")
-        _kanjiGradeLevel = State(initialValue: kanjiGradeLevelStore.gradeLevel)
+        _gradeLevelSetting = State(initialValue: kanjiGradeLevelStore.setting)
         _ollamaBaseURLText = State(initialValue: OllamaServerSettingsStore().baseURL.absoluteString)
         _kanjiSourceURLText = State(initialValue: KyoikuKanjiSourceSettingsStore().primaryURL.absoluteString)
         _isEnsembleEnabled = State(initialValue: EnsembleSettingsStore().isEnabled)
@@ -217,8 +217,8 @@ struct SakuraAgentSettingsView: View {
             webSearchSettings.setEnabled(newValue, for: .homeworkHelper)
             onSettingsChanged()
         }
-        .onChange(of: kanjiGradeLevel) { _, newValue in
-            kanjiGradeLevelStore.gradeLevel = newValue
+        .onChange(of: gradeLevelSetting) { _, newValue in
+            kanjiGradeLevelStore.setting = newValue
             onSettingsChanged()
         }
         .onChange(of: isEnsembleEnabled) { _, newValue in
@@ -369,11 +369,14 @@ struct SakuraAgentSettingsView: View {
 
     private var japaneseOutputForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Picker(String(localized: "Kanji level"), selection: $kanjiGradeLevel) {
-                ForEach(KanjiGradeLevel.allCases, id: \.self) { level in
+            Picker(String(localized: "Grade level"), selection: $gradeLevelSetting) {
+                ForEach(GradeLevelSetting.allCases, id: \.self) { level in
                     Text(level.displayName).tag(level)
                 }
             }
+            Text(MathLevelGuide.settingsCaption)
+                .font(.caption)
+                .foregroundStyle(.secondary)
             TextField(String(localized: "Kanji list source"), text: $kanjiSourceURLText)
                 .onSubmit(saveKanjiSourceURL)
                 .textFieldStyle(.roundedBorder)

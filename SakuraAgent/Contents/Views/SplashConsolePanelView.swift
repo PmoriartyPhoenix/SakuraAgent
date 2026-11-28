@@ -63,6 +63,8 @@ struct SplashConsolePanelView: View {
                     .padding(.horizontal, 10)
                     .padding(.bottom, 10)
                 }
+                // The console follows the newest line on its own, so it needs no scrollbar.
+                .scrollIndicators(.hidden)
                 .onChange(of: lines.count) { _, _ in
                     proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
                 }

@@ -21,6 +21,7 @@ struct PanelChatView<EmptyState: View>: View {
     @State private var isCloudBannerDismissed = false
 
     private static var bottomAnchorID: String { "panel-chat-bottom" }
+    private static var transcriptHorizontalMargin: CGFloat { 20 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,6 +54,13 @@ struct PanelChatView<EmptyState: View>: View {
         viewModel.messages.filter { $0.hasVisibleContent || $0.role == .assistant }
     }
 
+    /// The assistant is working but hasn't written anything for this turn yet.
+    private var isWaitingForReply: Bool {
+        guard coordinator.isPanelTurnInFlight || viewModel.isGenerating else { return false }
+        guard let lastMessage = viewModel.messages.last else { return true }
+        return !(lastMessage.role == .assistant && lastMessage.hasVisibleContent)
+    }
+
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -63,9 +71,14 @@ struct PanelChatView<EmptyState: View>: View {
                     ForEach(visibleMessages) { message in
                         bubble(for: message)
                     }
+                    if isWaitingForReply {
+                        BouncingEllipsisView()
+                    }
                     Color.clear.frame(height: 1).id(Self.bottomAnchorID)
                 }
-                .padding(.horizontal, 12)
+                // Matches where the text inside the input box starts: its 12 pt outer margin
+                // plus the box's own inner padding.
+                .padding(.horizontal, Self.transcriptHorizontalMargin)
                 .padding(.vertical, 8)
             }
             .onChange(of: viewModel.messages.last?.content) { _, _ in
@@ -114,7 +127,9 @@ struct PanelChatView<EmptyState: View>: View {
         var displayed = message
         var parts = message.contentParts.map { part -> MessagePart in
             guard case .text(let text) = part else { return part }
-            return .text(EquationTextPrettifier.prettify(text, role: message.role))
+            let prettified = EquationTextPrettifier.prettify(text, role: message.role)
+            // Replies keep the line structure the model wrote when drawn as Markdown.
+            return .text(message.role == .assistant ? ReplyLineBreakFormatter.format(prettified) : prettified)
         }
         if !panelNotes.isEmpty, message.role == .assistant {
             if isStreaming {
@@ -122,7 +137,7 @@ struct PanelChatView<EmptyState: View>: View {
             }
             // Cloud notes name their service so the Thinking block shows where each ran.
             let notesText = panelNotes.map { note in
-                note.isCloud ? "[\(note.service.shortName)] \(note.title): \(note.text)" : "\(note.title): \(note.text)"
+                note.isCloud ? "[\(note.service.shortName)] \(note.title): \(note.displayText ?? note.text)" : "\(note.title): \(note.displayText ?? note.text)"
             }.joined(separator: "\n\n")
             parts.insert(.thinking(notesText), at: 0)
         }

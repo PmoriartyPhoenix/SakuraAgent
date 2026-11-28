@@ -11,6 +11,8 @@ struct DeterministicToolEnvironment: Sendable {
     let isWebSearchAllowed: @MainActor @Sendable () -> Bool
     /// Adds a line to the Thinking block ("Used the X tool").
     let recordToolUse: @MainActor @Sendable (EnsembleAgentNote) -> Void
+    /// Puts the problem the solver is working on up in the Equation Pad.
+    let showInEquationPad: @MainActor @Sendable (ShownProblem) -> Void
     let statusHistory: StatusCheckHistory
 }
 
@@ -54,15 +56,19 @@ final class DeterministicToolSource: SessionToolSource {
         definitions.append(ToolDefinition(
             name: "solve_math",
             description: """
-            Solve arithmetic or an equation exactly with a computer algebra system. Use it for any calculation \
-            instead of working it out yourself. `kind` is "arithmetic" or "equation"; give `variable` only for an equation.
+            Do math exactly with a computer algebra system, from arithmetic up to calculus. Use it for any \
+            calculation instead of working it out yourself. `kind` is one of: "arithmetic" (numbers, powers, roots, \
+            trig, logs, pi — also geometry formulas with the numbers filled in), "equation" (one unknown; variable \
+            "x"), "system" (equations separated by |, variable "x,y"), "expand", "factor", "simplify" (expression \
+            only), "derivative" (variable "x"), "integral" (variable "x", or "x,0,1" for a definite one) and \
+            "limit" (variable like "x->0"). Use only the kind the problem actually needs.
             """,
             parameters: .object([
                 "type": .string("object"),
                 "properties": .object([
-                    "kind": .object(["type": .string("string"), "description": .string("\"arithmetic\" or \"equation\"")]),
-                    "expression": .object(["type": .string("string"), "description": .string("The expression, e.g. 12*7+5 or x**2 - 4 = 0")]),
-                    "variable": .object(["type": .string("string"), "description": .string("Variable to solve for (equations only)")])
+                    "kind": .object(["type": .string("string"), "description": .string("arithmetic, equation, system, expand, factor, simplify, derivative, integral or limit")]),
+                    "expression": .object(["type": .string("string"), "description": .string("The expression, e.g. 12*7+5, x**2 - 4 = 0, (x+1)*(y+3) or x+y=5 | x-y=1")]),
+                    "variable": .object(["type": .string("string"), "description": .string("Variable(s): x; x,y for a system; x,0,1 for a definite integral; x->0 for a limit. Leave empty for arithmetic, expand, factor and simplify")])
                 ]),
                 "required": .array([.string("kind"), .string("expression")])
             ])
@@ -104,12 +110,17 @@ final class DeterministicToolSource: SessionToolSource {
         return ToolResult(callId: toolName, content: content)
     }
 
+    /// What `math_solver.py` accepts as `kind`.
+    private static let mathKinds = ["arithmetic", "equation", "system", "expand", "factor", "simplify", "derivative", "integral", "limit"]
+
     private func solveMath(arguments: [String: Any], toolName: String) async -> ToolResult {
-        guard let kind = arguments["kind"] as? String, ["arithmetic", "equation"].contains(kind),
+        guard let kind = arguments["kind"] as? String, Self.mathKinds.contains(kind),
               let expression = arguments["expression"] as? String, !expression.isEmpty
         else { return ToolResult(callId: toolName, content: "Invalid arguments", errorKind: .invalidArguments) }
         let outcome = await mathSolver.solve(kind: kind, expression: expression, variable: (arguments["variable"] as? String) ?? "")
         await announce(toolName: toolName, summary: "\(expression)")
+        // Only the problem goes up in the pad, never the answer.
+        await MainActor.run { environment.showInEquationPad(ShownProblem(plainText: expression)) }
         switch outcome {
         case .solved(let result): return ToolResult(callId: toolName, content: result)
         case .failed(let reason): return ToolResult(callId: toolName, content: "The solver couldn't solve it: \(reason)")
@@ -126,13 +137,13 @@ final class DeterministicToolSource: SessionToolSource {
             isWebSearchAllowedInMode: searchAllowed
         ) { _ in }
         await MainActor.run { environment.statusHistory.lastSteps = steps }
-        return StatusCheckRunner.modelText(for: steps)
+        return await MainActor.run { StatusCheckRunner.modelText(for: steps) }
     }
 
     /// The last check again; runs one first if none has been run yet.
     private func lastStatusCheck() async -> String {
         if let steps = await MainActor.run(body: { environment.statusHistory.lastSteps }) {
-            return StatusCheckRunner.modelText(for: steps)
+            return await MainActor.run { StatusCheckRunner.modelText(for: steps) }
         }
         return await runStatusCheck()
     }

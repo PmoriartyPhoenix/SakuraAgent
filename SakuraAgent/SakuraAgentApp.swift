@@ -57,7 +57,11 @@ struct SakuraAgentApp: App {
         // Keep it out of the Window menu so it can't be reopened by hand.
         .commandsRemoved()
 
-        WindowGroup(id: AppWindowID.main) {
+        // A single `Window`, not a `WindowGroup`: each main window bootstraps its
+        // own ManifoldKit runtime, and a second one fails with "another
+        // bootstrap is already running". `openWindow` on a `Window` focuses the
+        // existing one instead of creating a duplicate.
+        Window(String(localized: "SakuraAgent"), id: AppWindowID.main) {
             ContentView(
                 startupEnvironment: startupEnvironment,
                 voiceInputCoordinator: voiceInputCoordinator,
@@ -68,6 +72,8 @@ struct SakuraAgentApp: App {
                 searxngService: appDelegate.searxngService
             )
         }
+        // Wide and tall enough to show the whole toolbar and every button without scrolling.
+        .defaultSize(width: 1100, height: 780)
         // Not opened at launch; the splash window opens it once startup is done.
         .defaultLaunchBehavior(.suppressed)
         // A main window left open last session must not come back ahead of the splash.

@@ -36,15 +36,21 @@ struct CloudPanelIntegrationTests {
         )
     }
 
-    @Test func cloudMemberJoinsPanelWithServiceAndTransmission() async {
+    /// A plain one-line question is "simple": the planner caps the panel at one
+    /// model, and the local slot is filled first, so no cloud member joins. A
+    /// question with a freshness cue is not simple, so the cloud member gets a slot.
+    private static let questionThatNeedsTheFullPanel = "what is the latest news about space"
+
+    @Test func cloudMemberJoinsPanelWithServiceAndTransmission() async throws {
         let member = CloudPanelMember(service: .anthropic, modelName: "claude-x", client: StubMemberClient(reply: "cloud says hi"))
         let result = await makePanel().run(
-            question: "question", mode: .generalHelper, language: .english, answeringModelName: nil,
+            question: Self.questionThatNeedsTheFullPanel, mode: .generalHelper, language: .english, answeringModelName: nil,
             webSearch: nil, reporter: EnsembleStatusReporter(), cloudMembers: [member]
         )
         #expect(result.notes.count == 1)
-        #expect(result.notes[0].service == .anthropic)
-        #expect(result.notes[0].isCloud)
+        let note = try #require(result.notes.first)
+        #expect(note.service == .anthropic)
+        #expect(note.isCloud)
         #expect(result.cloudTransmissions == [CloudTransmission(service: .anthropic, includedImage: false)])
         #expect(result.brief.contains("cloud says hi"))
     }

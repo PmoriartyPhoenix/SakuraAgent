@@ -13,11 +13,16 @@ nonisolated struct KanjiGradeLevelStore {
         self.defaults = defaults
     }
 
+    /// What the user picked in Settings → Grade level (kanji and math).
+    var setting: GradeLevelSetting {
+        get { GradeLevelSetting(rawValue: defaults.integer(forKey: Self.gradeLevelKey)) ?? .allLevels }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Self.gradeLevelKey) }
+    }
+
+    /// The kanji limit the setting gives on its own. `.auto` has none until
+    /// the student types some kanji, so it reads as unrestricted here.
     var gradeLevel: KanjiGradeLevel {
-        get {
-            let stored = defaults.integer(forKey: Self.gradeLevelKey)
-            return KanjiGradeLevel(rawValue: stored) ?? .juniorHighAndAbove
-        }
+        get { setting.kanjiGrade ?? .juniorHighAndAbove }
         nonmutating set {
             defaults.set(newValue.rawValue, forKey: Self.gradeLevelKey)
         }

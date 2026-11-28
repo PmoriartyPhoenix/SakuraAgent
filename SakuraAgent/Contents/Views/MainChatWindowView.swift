@@ -58,6 +58,9 @@ struct MainChatWindowView: View {
     @State private var isShowingPlanImporter = false
     @State private var documentAttachmentAlertMessage: String?
     @State private var isShowingSettings = false
+    /// Re-read from `kanjiGradeLevelStore` whenever Settings closes, so the
+    /// Homework Helper corner badge follows the grade picker.
+    @State private var shownGradeSetting: GradeLevelSetting?
     @State private var installedModelNames: [String] = []
     @State private var hoverViewModel = ChecklistItemHoverGuidanceViewModel()
     @State private var voiceInputAlertMessage: String?
@@ -114,6 +117,7 @@ struct MainChatWindowView: View {
             languageController: languageController,
             slideOutPanel: $slideOutPanel
         ))
+        .navigationTitle(coordinator.windowTitle)
         .toolbar {
             ToolbarItemGroup {
                 SupportPanelToolbar(
@@ -174,6 +178,10 @@ struct MainChatWindowView: View {
             equationInputCoordinator.onInsertText = { text in
                 appendToInputText(text)
             }
+            coordinator.showInEquationPad = { problem in
+                equationInputCoordinator.show(problem)
+            }
+            equationInputCoordinator.tools.answerToolsEnabled = !isHomeworkHelperActive
             homeworkScanCoordinator.language = languageController.languageForModelPrompt
             homeworkScanCoordinator.onInsertText = { text in
                 // Scanned problems are teaching material: make sure Homework
@@ -232,6 +240,7 @@ struct MainChatWindowView: View {
                 dismissWindow(id: "dictation")
             }
         }
+        .modifier(EquationPadOpeningModifier(equationInputCoordinator: equationInputCoordinator, isHomeworkHelperActive: isHomeworkHelperActive))
         .onChange(of: equationInputCoordinator.isPadOpen) { _, isOpen in
             // Covers both Insert (the coordinator closes itself) and the
             // user closing the pad window directly — same "ended on its
@@ -252,6 +261,7 @@ struct MainChatWindowView: View {
             // handles automatic Japanese detection for both input paths.
             languageController.handleUserInput(newText)
         }
+        .modifier(MathStepRevealModifier(coordinator: coordinator, store: visualSearchStore))
         .onChange(of: planProgressController.activePlan?.id) { _, _ in
             updateFloatingChecklistVisibility()
         }
@@ -295,6 +305,7 @@ struct MainChatWindowView: View {
                     await coordinator.installToolSources()
                     coordinator.reapplyOllamaServerAddress()
                     coordinator.syncReadAloudEnabledFromSettings()
+                    shownGradeSetting = kanjiGradeLevelStore.setting
                 }
             }
         }
@@ -376,6 +387,22 @@ struct MainChatWindowView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+        .overlay(alignment: .topTrailing) {
+            // The grade Homework Helper teaches at (shared with the kanji grade).
+            if coordinator.selectedMode == .homeworkHelper, coordinator.selectedCustomModeID == nil {
+                let badge = MathLevelGuide.badgeText(
+                    for: shownGradeSetting ?? kanjiGradeLevelStore.setting,
+                    detectedKanjiGrade: coordinator.detectedKanjiGrade
+                )
+                Text(badge)
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(.thinMaterial, in: Capsule())
+                    .padding(8)
+                    .accessibilityLabel(badge)
+            }
+        }
     }
 
     /// Replaces ManifoldKit's built-in empty-session placeholder via the
@@ -537,6 +564,10 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Scan homework page"))
         .help(String(localized: "Scan a homework page with the camera or an iPhone and read its equations"))
+    }
+
+    private var isHomeworkHelperActive: Bool {
+        coordinator.selectedMode == .homeworkHelper && coordinator.selectedCustomModeID == nil
     }
 
     private var equationInputButton: some View {
@@ -1102,6 +1133,24 @@ struct MainChatWindowView: View {
                 language: languageController.languageForModelPrompt
             )
             appendToInputText(formatted)
+        }
+    }
+}
+
+/// As the chat explains a math walkthrough, the Math Steps panel reveals each
+/// step line the explanation reaches. A separate modifier keeps the main
+/// view's `body` simple enough to type-check.
+private struct MathStepRevealModifier: ViewModifier {
+    let coordinator: ChatRuntimeCoordinator
+    let store: VisualSearchStore
+
+    private var latestAssistantReply: String {
+        coordinator.viewModel.messages.last(where: { $0.role == .assistant })?.content ?? ""
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: latestAssistantReply) { _, reply in
+            store.updateRevealedSteps(fromReply: reply)
         }
     }
 }

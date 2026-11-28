@@ -27,7 +27,8 @@ struct HomeworkAnswerCheckerTests {
 
         #expect(result.verdict == .correct)
         #expect(result.isConfident)
-        #expect(result.hint == "Nice work checking your steps.")
+        // A correct answer is always confirmed with praise, not the model's own hint.
+        #expect(HomeworkAnswerChecker.correctPraises(language: .english).contains(result.hint))
     }
 
     @Test func notYetVerdictIsParsed() async {

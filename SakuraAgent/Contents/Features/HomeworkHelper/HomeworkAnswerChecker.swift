@@ -100,7 +100,10 @@ nonisolated struct HomeworkAnswerChecker {
         }
 
         let verdict: HomeworkCheckResult.Verdict = reply.verdict == "correct" ? .correct : .notYet
-        let safeHint = guardrail.filterHint(reply.hint, correctAnswer: reply.correctAnswer, language: language)
+        // A correct answer gets the praise message; the model's hint is only for "not yet".
+        let safeHint = verdict == .correct
+            ? Self.correctHint(language: language)
+            : guardrail.filterHint(reply.hint, correctAnswer: reply.correctAnswer, language: language)
         return HomeworkCheckResult(verdict: verdict, hint: safeHint, isConfident: reply.confidence == "high")
     }
 
@@ -176,11 +179,18 @@ nonisolated struct HomeworkAnswerChecker {
         }
     }
 
-    static func correctHint(language: SupportedLanguage) -> String {
+    /// The ways a correct answer is confirmed and praised; one is picked at random.
+    static func correctPraises(language: SupportedLanguage) -> [String] {
         switch language {
-        case .english: return "That's correct!"
-        case .japanese: return "正解です！"
+        case .english:
+            return ["That's correct! Great job!", "Correct — awesome work!", "Yes, that's right! Fantastic job!", "That's correct! You nailed it!"]
+        case .japanese:
+            return ["正解です！よくできました！", "正解！すごいね！", "その通り！とてもよくできました！", "正解です！やったね、さすが！"]
         }
+    }
+
+    static func correctHint(language: SupportedLanguage) -> String {
+        correctPraises(language: language).randomElement() ?? correctPraises(language: language)[0]
     }
 
     static func notYetHint(language: SupportedLanguage) -> String {

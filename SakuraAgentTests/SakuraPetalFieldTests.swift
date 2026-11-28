@@ -51,13 +51,13 @@ struct SakuraPetalFieldTests {
         #expect(field.petals.count == SakuraPetalField.petalsPerCompletedStep)
     }
 
-    @Test func petalSinksAtFiveCentimetersPerSecond() throws {
+    @Test func petalSinksAtTwoAndAHalfCentimetersPerSecond() throws {
         let start = Date()
         let petal = try #require(makeField(at: start).petals.first)
         let first = try #require(petal.placement(at: start.addingTimeInterval(1), in: canvasSize))
         let second = try #require(petal.placement(at: start.addingTimeInterval(2), in: canvasSize))
-        // 5 cm is about 141.7 points at 72 points per inch.
-        #expect(abs((second.point.y - first.point.y) - 141.73) < 0.5)
+        // 2.5 cm is about 70.9 points at 72 points per inch.
+        #expect(abs((second.point.y - first.point.y) - 70.87) < 0.5)
     }
 
     @Test func petalsTakeDifferentPaths() throws {

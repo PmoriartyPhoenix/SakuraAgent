@@ -55,6 +55,22 @@ final class ChatRuntimeCoordinator {
     private(set) var inFlightPanelNotes: [EnsembleAgentNote] = []
     private var panelNotesByAssistantMessageID: [UUID: [EnsembleAgentNote]] = [:]
     private(set) var isPanelTurnInFlight = false
+    /// The chat window's title: "New Chat N" until the first question is
+    /// sent, then a one-to-two-word summary of it from the orchestrating model.
+    private(set) var windowTitle = String(localized: "New Chat 1")
+    /// Which "New Chat N" the current empty chat is; counts up per new chat this launch.
+    private var newChatNumber = 1
+    /// The grade the student's typed kanji suggested, for the "Auto" grade
+    /// setting; `nil` until she types some. Per chat, so a new chat starts clean.
+    private(set) var detectedKanjiGrade: KanjiGradeLevel?
+    /// Set by `MainChatWindowView`, which can open the Equation Pad window;
+    /// a standard equation in a message, or a problem the solver works on,
+    /// goes through it so the pad opens with that problem typeset.
+    var showInEquationPad: (@MainActor (ShownProblem) -> Void)?
+    /// So the same equation asked twice in a row doesn't reopen the pad.
+    private var lastShownEquationText: String?
+    private var hasRequestedWindowTitle = false
+    private let titleGenerator = ChatWindowTitleGenerator()
     /// Stays set after the send returns (post-answer tasks can run later) until the next send decides afresh.
     private var lastTurnUsedPanel = false
 
@@ -283,6 +299,15 @@ final class ChatRuntimeCoordinator {
     /// doesn't silently depend on that coincidence.
     private static let customModeDefaultModelName = "qwen3:8b"
 
+    /// Replies are drawn as Markdown, where a single line break inside a paragraph is
+    /// dropped, so a list written as plain lines runs together into one paragraph.
+    private static let replyFormattingInstruction = """
+        Format every reply as Markdown. Put a blank line between paragraphs and before and after every list. \
+        Write each list item on its own line starting with "- " (or "1. " for numbered steps), indent nested \
+        items by two spaces, and put headings on their own line starting with "## ". Never run list items, \
+        headings or steps together on one line.
+        """
+
     /// Call whenever the resolved language changes (Phase 3) so the reply
     /// language instruction stays current without needing a mode switch.
     /// Also re-applies the Settings-configurable generation settings
@@ -308,7 +333,8 @@ final class ChatRuntimeCoordinator {
             prompt = selectedMode.systemPrompt(
                 language: .english,
                 includeWebSearchGuidance: searchAllowed,
-                kanjiGradeLevel: .juniorHighAndAbove
+                kanjiGradeLevel: .juniorHighAndAbove,
+                mathTarget: kanjiGradeLevelStore.setting.mathTarget(detectedKanjiGrade: detectedKanjiGrade)
             )
             // Subordinated explicitly, not just by ordering: this is a
             // style preference only, and must never read as license to
@@ -336,6 +362,7 @@ final class ChatRuntimeCoordinator {
         // instructions) is unconditional too — same defense-in-depth
         // shape as the web-search guidance above, just not gated on a
         // per-mode setting.
+        prompt += "\n\n\(Self.replyFormattingInstruction)"
         prompt += "\n\n\(DocumentAttachmentSanitizer.systemPromptInstruction(language: .english))"
         prompt += "\n\n\(DocumentSearchFormatter.systemPromptInstruction(language: .english))"
         let customAddition = chatGenerationSettings.customSystemPromptAddition
@@ -356,6 +383,51 @@ final class ChatRuntimeCoordinator {
         viewModel.systemPrompt = prompt
         viewModel.systemPromptContext["ensemble_brief"] = pendingEnsembleBrief
         viewModel.temperature = Float(chatGenerationSettings.temperature)
+    }
+
+    /// The kanji limit for Japanese replies right now: the chosen grade, or
+    /// on Auto whatever her typing suggested (unrestricted until she types kanji).
+    private var effectiveKanjiGrade: KanjiGradeLevel {
+        let setting = kanjiGradeLevelStore.setting
+        return setting.kanjiGrade ?? detectedKanjiGrade ?? .juniorHighAndAbove
+    }
+
+    func showProblemInEquationPad(_ problem: ShownProblem) {
+        guard problem.plainText != lastShownEquationText else { return }
+        lastShownEquationText = problem.plainText
+        showInEquationPad?(problem)
+    }
+
+    /// Opens the pad for a standard equation in the message ("plot y = x^2 - 4",
+    /// "a^2 + b^2 = c^2"). Failing that, outside Homework Helper, a word problem
+    /// is turned into its equation in the background. Homework Helper instead
+    /// coaches her through writing the equation herself, so it must not be
+    /// handed over; it appears when she writes it.
+    private func showEquationIfRecognized(in question: String) {
+        if let problem = StandardEquationDetector.detect(in: question) {
+            showProblemInEquationPad(problem)
+            return
+        }
+        let looksLikeAWordProblem = question.split(whereSeparator: \.isWhitespace).count >= 6 && question.contains(where: \.isNumber)
+        guard looksLikeAWordProblem, selectedMode != .homeworkHelper else { return }
+        let language = languageController.languageForModelPrompt
+        Task { [weak self] in
+            guard let extraction = await MathExpressionExtractor().extract(problemText: question, language: language),
+                  extraction.isMath, extraction.kind != .notMath, !extraction.expression.isEmpty
+            else { return }
+            self?.showProblemInEquationPad(ShownProblem(plainText: extraction.expression))
+        }
+    }
+
+    /// On Auto, reads the grade off the kanji in the question being sent and
+    /// rebuilds the prompt if it changed. Text without kanji changes nothing.
+    private func updateDetectedGrade(from question: String) {
+        guard kanjiGradeLevelStore.setting == .auto,
+              let detected = GradeLevelDetector.kanjiGrade(in: question),
+              detected != detectedKanjiGrade
+        else { return }
+        detectedKanjiGrade = detected
+        applyModeAndLanguage()
     }
 
     /// Re-fetches the learned-preferences block from
@@ -402,7 +474,10 @@ final class ChatRuntimeCoordinator {
         let triggerDirective = selectedCustomModeID == nil
             ? DeterministicToolRouter.directive(for: question, triggers: ChatTriggerSettingsStore().allTriggers)
             : nil
-        lastTurnUsedPanel = ensembleSettings.isEnabled && selectedCustomModeID == nil && triggerDirective == nil && (!question.isEmpty || !attachedImages.isEmpty)
+        // A greeting is answered directly — no agent panel — with the model told to
+        // introduce itself and say what it can answer.
+        let greetingSuffix = triggerDirective == nil && attachedImages.isEmpty ? GreetingDetector.userPromptSuffix(for: question) : nil
+        lastTurnUsedPanel = ensembleSettings.isEnabled && selectedCustomModeID == nil && triggerDirective == nil && greetingSuffix == nil && (!question.isEmpty || !attachedImages.isEmpty)
         if lastTurnUsedPanel {
             isPanelTurnInFlight = true
             let result = await ensemblePanel.run(
@@ -446,7 +521,15 @@ final class ChatRuntimeCoordinator {
             viewModel.inputText = "\(question)\n\n\(triggerDirective.userPromptSuffix)"
         }
 
+        if let greetingSuffix {
+            viewModel.inputText = "\(question)\n\n\(greetingSuffix)"
+        }
+        updateDetectedGrade(from: question)
+        showEquationIfRecognized(in: question)
         await viewModel.sendMessage()
+        // Named once the reply is done: asking Ollama for a title while the main model is
+        // still generating makes the one-shot call time out, leaving "New Chat N" in place.
+        nameWindowAfterFirstQuestion(question)
 
         if let reply = viewModel.messages.last(where: { $0.role == .assistant }), !inFlightPanelNotes.isEmpty {
             panelNotesByAssistantMessageID[reply.id] = inFlightPanelNotes
@@ -620,6 +703,7 @@ final class ChatRuntimeCoordinator {
             cloudServices: { ConnectorAvailability().enabledReadyCloudServices() },
             isWebSearchAllowed: { [weak self] in self?.isWebSearchCurrentlyAllowed ?? false },
             recordToolUse: { [weak self] note in self?.recordToolUse(note) },
+            showInEquationPad: { [weak self] problem in self?.showProblemInEquationPad(problem) },
             statusHistory: statusCheckHistory
         )))
         await bootstrap.conversationRuntime.updateSessionToolSources(sources)
@@ -683,6 +767,38 @@ final class ChatRuntimeCoordinator {
     func switchToSession(_ session: ChatSession) async {
         guard session.id != viewModel.activeSession?.id else { return }
         await viewModel.switchToSession(session)
+        if session.title == "New Chat" {
+            windowTitle = String(localized: "New Chat \(newChatNumber)")
+            hasRequestedWindowTitle = false
+        } else {
+            windowTitle = session.title
+            hasRequestedWindowTitle = true
+        }
+    }
+
+    /// Titles the window from the first question of a chat, in the
+    /// background so sending isn't delayed. A failure leaves "New Chat N"
+    /// and lets the next question try again.
+    private func nameWindowAfterFirstQuestion(_ question: String) {
+        guard !hasRequestedWindowTitle, !question.isEmpty else { return }
+        hasRequestedWindowTitle = true
+        // A cloud main model never sees this: the title is a local one-shot call.
+        let modelName = activeCloudMainService == nil
+            ? (viewModel.selectedEndpoint?.modelName ?? selectedMode.defaultModelName)
+            : selectedMode.defaultModelName
+        let sessionID = viewModel.activeSession?.id
+        Task { [weak self, titleGenerator] in
+            let title = await titleGenerator.title(forQuestion: question, modelName: modelName)
+            guard let self, self.viewModel.activeSession?.id == sessionID else { return }
+            guard let title else {
+                self.hasRequestedWindowTitle = false
+                return
+            }
+            self.windowTitle = title
+            if let session = self.viewModel.activeSession {
+                try? await self.sessionManager.renameSession(session, title: title)
+            }
+        }
     }
 
     /// Starts a brand-new, empty conversation. Used both for the history
@@ -690,9 +806,17 @@ final class ChatRuntimeCoordinator {
     /// restarts it should be a new conversation") — past sessions stay
     /// persisted and reachable from the history panel either way.
     @discardableResult
-    func startNewConversation() async -> ChatSession? {
+    func startNewConversation(countsAsNewInstance: Bool = true) async -> ChatSession? {
         guard let newSession = try? await sessionManager.createSession(title: "New Chat") else { return nil }
         await viewModel.switchToSession(newSession)
+        if countsAsNewInstance { newChatNumber += 1 }
+        windowTitle = String(localized: "New Chat \(newChatNumber)")
+        hasRequestedWindowTitle = false
+        lastShownEquationText = nil
+        if detectedKanjiGrade != nil {
+            detectedKanjiGrade = nil
+            applyModeAndLanguage()
+        }
         return newSession
     }
 
@@ -824,7 +948,7 @@ extension ChatRuntimeCoordinator {
         // relaunching before ever sending anything doesn't pile up empty
         // "New Chat" entries in the history list.
         if !coordinator.viewModel.messages.isEmpty {
-            await coordinator.startNewConversation()
+            await coordinator.startNewConversation(countsAsNewInstance: false)
         }
 
         return coordinator

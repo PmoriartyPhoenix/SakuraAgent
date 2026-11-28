@@ -4,10 +4,64 @@ import SwiftUI
 /// the Phase 1 console"). Reuses `InstallStepChecklistView`, the shared
 /// piece Phase 1 built so the splash screen and the install console never
 /// drift apart — this is a third renderer of that same model.
+///
+/// Sits on the splash's cherry-tree painting, and every finished step (and
+/// the finished check itself) lets blossoms fall. The painting and the petals
+/// are the background layer, so the text is always drawn over them.
 struct UpdateCheckConsoleView: View {
     let coordinator: UpdateCheckCoordinator
 
+    @State private var petalField = SakuraPetalField()
+
+    /// The painting keeps the splash's proportions, so the canopy and the
+    /// petals' release points line up the same way.
+    private static let aspectRatio = SplashLayout.windowWidth / SplashLayout.windowHeight
+    /// The canopy takes the top of the painting (the splash keeps 272 of 682 points clear).
+    private static let canopyFraction = SplashLayout.canopyClearance / SplashLayout.windowHeight
+
     var body: some View {
+        Color.clear
+            .aspectRatio(Self.aspectRatio, contentMode: .fit)
+            .overlay { SakuraTreeBackgroundView(petalField: petalField) }
+            .overlay {
+                GeometryReader { proxy in
+                    ScrollView {
+                        content
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .padding(.top, proxy.size.height * Self.canopyFraction)
+                }
+                // The painting is light in both appearances, so the text stays dark on it.
+                .foregroundStyle(.black)
+                .environment(\.colorScheme, .light)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .onChange(of: succeededStepIDs) { previousIDs, currentIDs in
+                // One shower per newly finished step.
+                for _ in currentIDs.subtracting(previousIDs) {
+                    petalField.releaseBlossoms(at: Date())
+                }
+            }
+            .onChange(of: coordinator.phase) { previousPhase, currentPhase in
+                // The check itself is a step too: it finishes with a result.
+                if previousPhase == .checking, currentPhase != .checking {
+                    petalField.releaseBlossoms(at: Date())
+                }
+            }
+    }
+
+    /// The steps that have finished; a newly finished one lets blossoms fall.
+    private var succeededStepIDs: Set<String> {
+        var finishedIDs: Set<String> = []
+        for step in coordinator.checklist.steps {
+            if case .succeeded = step.state { finishedIDs.insert(step.id) }
+        }
+        return finishedIDs
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 12) {
             switch coordinator.phase {
             case .idle:
@@ -63,10 +117,17 @@ struct UpdateCheckConsoleView: View {
                 }
 
             case .failed(let message):
+                Text(String(localized: "The update has errors."))
+                    .font(.headline)
                 Text(message)
                     .foregroundStyle(.red)
-                Button(String(localized: "Check for updates")) {
-                    Task { await coordinator.checkForUpdates() }
+                HStack {
+                    Button(String(localized: "Check for updates")) {
+                        Task { await coordinator.checkForUpdates() }
+                    }
+                    Button(String(localized: "Continue")) {
+                        coordinator.dismissFailure()
+                    }
                 }
             }
         }

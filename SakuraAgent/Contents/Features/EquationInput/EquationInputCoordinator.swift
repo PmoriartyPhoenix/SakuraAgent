@@ -19,6 +19,25 @@ import Observation
 final class EquationInputCoordinator {
     var isPadOpen = false
 
+    /// What the pad's solve/graph buttons produce, and the problem put up at its top.
+    let tools = EquationPadToolsModel()
+    /// Bumped by `show(_:)`; `MainChatWindowView` watches it and opens the pad window
+    /// (a coordinator can't open a window itself — that takes the view's environment).
+    private(set) var openRequest = 0
+
+    /// Puts a problem up in the pad (typeset, with its graph or picture) and
+    /// asks for the pad window to open.
+    func show(_ problem: ShownProblem) {
+        tools.show(problem)
+        openRequest += 1
+    }
+
+    /// What the tool buttons work on: what was written in the pad, or else the
+    /// problem put up at the top.
+    var workingText: String {
+        liveLLMText.isEmpty ? (tools.shownProblem?.plainText ?? "") : liveLLMText
+    }
+
     private(set) var glyphs: [RecognizedGlyph] = []
     /// In-progress, not-yet-recognized strokes — drawn live by
     /// `TrackpadDrawingView` but not yet part of `glyphs`.

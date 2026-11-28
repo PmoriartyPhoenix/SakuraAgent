@@ -186,7 +186,29 @@ final class VisualSearchStore {
     func recordSupport(ownerID: UUID, notes: [EnsembleAgentNote]) {
         guard ownerID == pendingOwnerID || ownerID == self.ownerID else { return }
         supportingNotes = notes
-        if let workedOut = notes.first(where: { $0.detail != nil }) { latestWorkedOutNote = workedOut }
+        if let workedOut = notes.first(where: { $0.detail != nil }) {
+            // A new problem starts with nothing revealed; a follow-up on the same one keeps its progress.
+            if workedOut.restatedProblem != latestWorkedOutNote?.restatedProblem { revealedStepCount = 0 }
+            latestWorkedOutNote = workedOut
+        }
+    }
+
+    /// How many of the latest walkthrough's steps the chat has explained so far.
+    private(set) var revealedStepCount = 0
+
+    /// Reveals steps up to the highest "Step N" the chat's reply has reached.
+    func updateRevealedSteps(fromReply reply: String) {
+        guard let note = latestWorkedOutNote, !note.walkthroughSteps.isEmpty else { return }
+        let reached = Self.highestStepNumber(in: reply)
+        revealedStepCount = min(max(revealedStepCount, reached), note.walkthroughSteps.count)
+    }
+
+    /// The largest N in any "Step N" (case-insensitive) of `reply`, or 0.
+    static func highestStepNumber(in reply: String) -> Int {
+        guard let pattern = try? Regex(#"(?i)step\s*(\d+)"#) else { return 0 }
+        return reply.matches(of: pattern)
+            .compactMap { $0.output[1].substring.flatMap { Int($0) } }
+            .max() ?? 0
     }
 
     /// Every web link behind the current results, in prevalence order of

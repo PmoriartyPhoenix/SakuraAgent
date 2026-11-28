@@ -28,6 +28,14 @@ nonisolated struct EnsembleAgentNote: Equatable, Sendable, Identifiable {
     /// How the agent got its answer (a math proof, a dictionary source),
     /// shown in the supporting-documentation panel rather than the chat.
     var detail: String? = nil
+    /// For a math walkthrough: the problem as restated in the Math Steps panel.
+    var restatedProblem: String? = nil
+    /// For a math walkthrough: each step's equation line (with its sub-steps). The panel
+    /// shows one only after the chat's explanation has reached it.
+    var walkthroughSteps: [String] = []
+    /// What the Thinking block shows instead of `text` when `text` holds work (a result,
+    /// later steps) the user must not see yet.
+    var displayText: String? = nil
 
     var id: String { "\(kind)-\(service.rawValue)-\(title)" }
     var isCloud: Bool { service.isCloud }
@@ -247,7 +255,7 @@ nonisolated struct EnsemblePanel: Sendable {
         if let dictionaryNote = dictionaryAgent.note(for: question) {
             deterministicNote = dictionaryNote
         } else if plan.runsMathCheck {
-            deterministicNote = await mathAgentNote(question: question, language: language)
+            deterministicNote = await mathAgentNote(question: question, language: language, mode: mode)
         } else {
             deterministicNote = nil
         }
@@ -415,7 +423,7 @@ nonisolated struct EnsemblePanel: Sendable {
                 previousReply.map { String($0.prefix(500)) },
             ].compactMap { $0 }
             for candidate in candidates {
-                if let note = await mathAgentNote(question: candidate, language: language, walkthrough: true) { return note }
+                if let note = await mathAgentNote(question: candidate, language: language, mode: mode, walkthrough: true) { return note }
             }
             return nil
         case .status:
@@ -437,7 +445,7 @@ nonisolated struct EnsemblePanel: Sendable {
 
     /// With `walkthrough`, the worked steps go in the note's text (what the main model reads),
     /// not just its supporting-documentation `detail`, so the reply can teach them.
-    private func mathAgentNote(question: String, language: SupportedLanguage, walkthrough: Bool = false) async -> EnsembleAgentNote? {
+    private func mathAgentNote(question: String, language: SupportedLanguage, mode: AssistantMode, walkthrough: Bool = false) async -> EnsembleAgentNote? {
         guard let extraction = await mathExtractor.extract(problemText: question, language: language),
               extraction.isMath, extraction.kind != .notMath
         else { return nil }
@@ -448,14 +456,73 @@ nonisolated struct EnsemblePanel: Sendable {
         if !extraction.variable.isEmpty { steps.append("With respect to: \(extraction.variable)") }
         steps.append("Solved deterministically with Python (SymPy), not by a language model.")
         // Intermediate steps (distribute, FOIL, ...) when the Node tools are installed.
+        var groupedSteps: [String] = []
+        var intermediateStepLines: [String] = []
         if let intermediateSteps = await mathStepsProvider.steps(kind: extraction.kind.rawValue, expression: extraction.expression) {
+            intermediateStepLines = intermediateSteps
+            // Sub-steps (indented bullets) belong to the numbered step above them.
+            for line in intermediateSteps {
+                if line.hasPrefix("    "), !groupedSteps.isEmpty {
+                    groupedSteps[groupedSteps.count - 1] += "\n" + line
+                } else {
+                    groupedSteps.append(line)
+                }
+            }
+        }
+        // Homework Helper never shows the work or the result up front: it is a private check, and the
+        // lines reach the user one at a time as the chat teaches them.
+        if mode == .homeworkHelper {
+            let privateWork = (["Problem: \(extraction.expression)"] + (intermediateStepLines.isEmpty ? [] : ["Steps:"] + intermediateStepLines)
+                + ["Result: \(result)"]).joined(separator: "\n")
+            let text = """
+                PRIVATE CHECK — for verifying her work only; never state the result, never write out these steps, \
+                and never reveal a step she has not reached herself:
+                \(privateWork)
+
+                Teach one step per message. Say what kind of problem it is and which method applies, name only \
+                the first step (labelled "Step 1:") and show it on a similar example with different numbers or \
+                letters, then ask her to do that step on her own problem and wait for her reply.
+
+                When the problem multiplies two brackets of two terms, the method is FOIL — call it FOIL, \
+                never "distribution" or "expanding". Teach the four products one at a time, in order: First, \
+                Outer, Inner, Last, naming each one. Step 1 is only the First product (the first term of each \
+                bracket multiplied together); ask her for that product alone, not the whole expansion.
+                """
+            return EnsembleAgentNote(
+                kind: .math,
+                title: "Python",
+                text: text,
+                detail: "Problem: \(extraction.expression)",
+                restatedProblem: extraction.expression,
+                walkthroughSteps: groupedSteps,
+                displayText: "Checked with Python. The steps will appear one at a time as we work through them."
+            )
+        }
+        if !intermediateStepLines.isEmpty {
             steps.append("Steps:")
-            steps.append(contentsOf: intermediateSteps)
+            steps.append(contentsOf: intermediateStepLines)
         }
         steps.append("Result: \(extraction.expression) = \(result)")
         let text = walkthrough
-            ? steps.joined(separator: "\n") + "\nWalk the user through these steps one at a time, explaining why each step is valid."
+            ? steps.joined(separator: "\n") + """
+
+            Teach this interactively, ONE step per message — never the whole solution at once. If this is the \
+            start, restate the equation, then explain only Step 1; otherwise explain only the step after the \
+            last one already covered in this conversation. Write "Step N:", that step's equation line from the \
+            list above, and a short reason it is valid. Then stop and ask the user one specific question about \
+            that step or the next one (for example, what they would do next), and wait for their reply. Never \
+            show a later step or the result before the user has worked toward it.
+            """
             : "\(extraction.expression) = \(result)"
-        return EnsembleAgentNote(kind: .math, title: "Python", text: text, detail: steps.joined(separator: "\n"))
+        return EnsembleAgentNote(
+            kind: .math,
+            title: "Python",
+            text: text,
+            detail: steps.joined(separator: "\n"),
+            restatedProblem: walkthrough ? extraction.expression : nil,
+            // Only a walkthrough reveals its steps as the chat explains them.
+            walkthroughSteps: walkthrough ? groupedSteps : [],
+            displayText: walkthrough ? "Checked with Python. The steps will appear one at a time as we work through them." : nil
+        )
     }
 }

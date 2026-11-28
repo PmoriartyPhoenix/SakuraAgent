@@ -81,10 +81,25 @@ struct MathPanelView: View {
         ScrollView {
             if let note = store.latestWorkedOutNote {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(note.title).font(.headline)
-                    Text(note.text).font(.title3.monospaced()).textSelection(.enabled)
-                    Divider()
-                    Text(note.detail ?? "").font(.callout.monospaced()).textSelection(.enabled)
+                    if note.restatedProblem == nil {
+                        Text(note.title).font(.headline)
+                        Text(note.text).font(.title3.monospaced()).textSelection(.enabled)
+                        Divider()
+                        Text(note.detail ?? "").font(.callout.monospaced()).textSelection(.enabled)
+                    } else {
+                        // The chat explains the steps; each line appears as its explanation is reached.
+                        Text(String(localized: "Equation")).font(.headline)
+                        Text(note.restatedProblem ?? "").font(.title3.monospaced()).textSelection(.enabled)
+                        Divider()
+                        ForEach(Array(note.walkthroughSteps.prefix(store.revealedStepCount).enumerated()), id: \.offset) { _, line in
+                            Text(line).font(.callout.monospaced()).textSelection(.enabled)
+                        }
+                        if store.revealedStepCount < note.walkthroughSteps.count {
+                            Text(String(localized: "The next step appears when the chat explains it."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()

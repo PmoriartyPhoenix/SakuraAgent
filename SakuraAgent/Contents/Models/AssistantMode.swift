@@ -100,7 +100,8 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         language: SupportedLanguage,
         activePlanStep: WebsitePlanStep? = nil,
         includeWebSearchGuidance: Bool = false,
-        kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove
+        kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove,
+        mathTarget: MathTarget = .unrestricted
     ) -> String {
         switch self {
         case .websiteHelper:
@@ -108,7 +109,7 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         case .generalHelper:
             return GeneralHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
         case .homeworkHelper:
-            return HomeworkHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
+            return HomeworkHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel, mathTarget: mathTarget)
         }
     }
 }

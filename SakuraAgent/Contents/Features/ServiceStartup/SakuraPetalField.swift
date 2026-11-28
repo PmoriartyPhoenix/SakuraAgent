@@ -4,8 +4,8 @@ import CoreGraphics
 /// One falling blossom on the splash screen. Positions are fractions of the
 /// background's size so the same petal works at any window size.
 struct SakuraPetal: Identifiable, Equatable {
-    /// How fast blossoms sink: 5 cm per second, at 72 points per inch.
-    static let fallSpeedPointsPerSecond: Double = 5 / 2.54 * 72
+    /// How fast blossoms sink: 2.5 cm per second, at 72 points per inch (half the speed they first had).
+    static let fallSpeedPointsPerSecond: Double = 2.5 / 2.54 * 72
     /// Longest a petal is kept, far beyond any window's fall time, so landed ones get dropped.
     static let maximumLifetime: TimeInterval = 30
 

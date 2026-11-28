@@ -108,9 +108,11 @@ nonisolated struct MathExpressionExtractor {
         case .english:
             return """
             Read the text, which may be spoken-word phrasing from voice dictation \
-            ("two x plus three equals eleven") rather than symbolic notation. Decide \
-            whether it states a math problem. Never compute or state the answer — \
-            only normalize the problem itself. Reply with JSON only: \
+            ("two x plus three equals eleven") rather than symbolic notation, or a word \
+            problem ("Sam has 3 more apples than Lee, and together they have 11") — for \
+            a word problem, write the equation that models it, using a letter for the \
+            unknown. Decide whether it states a math problem. Never compute or state \
+            the answer — only normalize the problem itself. Reply with JSON only: \
             {"is_math": true or false, \
             "kind": "arithmetic" (a pure numeric expression with no unknown), \
             "equation" (has an unknown to solve for), or "none" (not math at all), \
@@ -122,8 +124,10 @@ nonisolated struct MathExpressionExtractor {
             return """
             テキストを読んでください。音声入力による話し言葉の表現（「エックスの2倍足す3は11」など）\
             の場合もあります。数学の問題が書かれているかどうかを判断してください。答えは絶対に計算\
-            したり述べたりせず、問題そのものを正規化するだけにしてください。JSONのみで返答してくだ\
-            さい: {"is_math": true または false, \
+            したり述べたりせず、問題そのものを正規化するだけにしてください。\
+            さい。文章題(「サムはリーより3個多くリンゴを持っていて、合わせて11個」など)の場合は、\
+            それを表す式を、未知数を文字にして書いてください。JSONのみで返答してください: \
+            {"is_math": true または false, \
             "kind": "arithmetic"（未知数のない純粋な数値式）, "equation"（解くべき未知数がある）, \
             または "none"（数学ではない）, \
             "expression": "<解析可能な平文形式。例: 2*x + 3 = 11。数学でなければ ''>", \

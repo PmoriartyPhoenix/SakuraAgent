@@ -88,6 +88,8 @@ struct InstallActivityBarView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
             }
+            // The console follows the newest line on its own, so it needs no scrollbar.
+            .scrollIndicators(.hidden)
             .onChange(of: lines.count) { _, _ in
                 proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
             }

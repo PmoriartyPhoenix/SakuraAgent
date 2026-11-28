@@ -60,6 +60,13 @@ final class UpdateCheckCoordinator {
         }
     }
 
+    /// Acknowledges a failed update or install and returns to the starting
+    /// state, so the user can move on without re-running the check.
+    func dismissFailure() {
+        guard case .failed = phase else { return }
+        phase = .idle
+    }
+
     func cancelCurrentAction() {
         runningTask?.cancel()
     }

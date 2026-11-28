@@ -12,29 +12,44 @@ struct KeywordGraphView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            SpriteView(scene: scene, options: [.allowsTransparency])
-                .frame(minHeight: 220)
-                .accessibilityHidden(true)
-                .onAppear {
-                    scene.onKeywordTapped = { keywordID in
-                        store.activateKeyword(keywordID)
-                    }
-                    scene.load(store.graph)
-                    scene.applyHighlight(focused: store.focusedKeywordID, highlighted: store.highlightedKeywordIDs)
+            // The graph spreads out to its natural size and may run past the visible area;
+            // the canvas scrolls both ways instead of squeezing every node into the space.
+            GeometryReader { viewport in
+                let canvasSize = Self.canvasSize(nodeCount: store.graph.nodes.count, viewport: viewport.size)
+                ScrollView([.horizontal, .vertical]) {
+                    SpriteView(scene: scene, options: [.allowsTransparency])
+                        .frame(width: canvasSize.width, height: canvasSize.height)
+                        .accessibilityHidden(true)
                 }
-                .onChange(of: store.graphRevision) { _, _ in
-                    scene.load(store.graph)
-                    scene.applyHighlight(focused: store.focusedKeywordID, highlighted: store.highlightedKeywordIDs)
+            }
+            .frame(minHeight: 220)
+            .onAppear {
+                scene.onKeywordTapped = { keywordID in
+                    store.activateKeyword(keywordID)
                 }
-                .onChange(of: store.focusedKeywordID) { _, newValue in
-                    scene.applyHighlight(focused: newValue, highlighted: store.highlightedKeywordIDs)
-                }
-                .onChange(of: store.highlightedKeywordIDs) { _, newValue in
-                    scene.applyHighlight(focused: store.focusedKeywordID, highlighted: newValue)
-                }
+                scene.load(store.graph)
+                scene.applyHighlight(focused: store.focusedKeywordID, highlighted: store.highlightedKeywordIDs)
+            }
+            .onChange(of: store.graphRevision) { _, _ in
+                scene.load(store.graph)
+                scene.applyHighlight(focused: store.focusedKeywordID, highlighted: store.highlightedKeywordIDs)
+            }
+            .onChange(of: store.focusedKeywordID) { _, newValue in
+                scene.applyHighlight(focused: newValue, highlighted: store.highlightedKeywordIDs)
+            }
+            .onChange(of: store.highlightedKeywordIDs) { _, newValue in
+                scene.applyHighlight(focused: store.focusedKeywordID, highlighted: newValue)
+            }
 
             keywordChipRow
         }
+    }
+
+    /// Room each node needs to stay readable: the canvas grows with the node count and is never
+    /// smaller than the visible area.
+    static func canvasSize(nodeCount: Int, viewport: CGSize) -> CGSize {
+        let side = max(CGFloat(nodeCount).squareRoot() * 190, 0)
+        return CGSize(width: max(viewport.width, side), height: max(viewport.height, side))
     }
 
     private var keywordChipRow: some View {

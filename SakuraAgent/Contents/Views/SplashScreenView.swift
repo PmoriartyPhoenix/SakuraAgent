@@ -339,11 +339,17 @@ struct SplashScreenView: View {
             }
 
         case .failed(let message):
+            // The install stops here; the user chooses between trying again and moving on.
             VStack(spacing: 8) {
+                Text(String(localized: "The install has errors."))
+                    .font(.headline)
                 Text(message)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
-                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                HStack {
+                    Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                    Button(String(localized: "Continue")) { onReady() }
+                }
             }
 
         case .ready:
@@ -362,6 +368,10 @@ struct SplashScreenView: View {
             EmptyView()
         } else {
             VStack(spacing: 8) {
+                if coordinator.checklist.hasFailure {
+                    Text(String(localized: "The install has errors."))
+                        .font(.headline)
+                }
                 if !coordinator.optionalModelNamesAvailable.isEmpty {
                     Text("Optional models available")
                         .font(.headline)

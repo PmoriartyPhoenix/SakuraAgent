@@ -52,7 +52,9 @@ struct EnsemblePanelTests {
         let reporter = EnsembleStatusReporter()
 
         let result = await panel.run(
-            question: "what does sakura look like",
+            // "right now" is a freshness cue, so the planner includes the web agent;
+            // a plain short question is "simple" and gets one model and no web search.
+            question: "what does sakura look like right now",
             mode: .generalHelper,
             language: .english,
             answeringModelName: "main",

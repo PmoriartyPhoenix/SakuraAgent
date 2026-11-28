@@ -7,10 +7,11 @@ import Foundation
 /// every other store here (`EnsembleSettingsStore`, `WebSearchSettingsStore`).
 /// Built-in triggers (`ChatTrigger.builtIns`) are never stored here — they're
 /// fixed in code and always present.
-nonisolated struct ChatTriggerSettingsStore {
+nonisolated struct ChatTriggerSettingsStore: Sendable {
     private static let key = "SakuraAgent.ChatTriggers.Custom"
 
-    private let defaults: UserDefaults
+    // `UserDefaults` is documented thread-safe but not annotated `Sendable` in this SDK.
+    private nonisolated(unsafe) let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
