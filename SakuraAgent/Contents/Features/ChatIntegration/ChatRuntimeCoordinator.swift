@@ -55,6 +55,16 @@ final class ChatRuntimeCoordinator {
     private(set) var inFlightPanelNotes: [EnsembleAgentNote] = []
     private var panelNotesByAssistantMessageID: [UUID: [EnsembleAgentNote]] = [:]
     private(set) var isPanelTurnInFlight = false
+
+    /// The message the user just sent, shown in the transcript while the agent panel works —
+    /// ManifoldKit only adds it to the conversation once the main model's turn starts.
+    /// `baselineMessageCount` is how many messages existed then, so the draft bubble steps
+    /// aside the moment the real one appears.
+    struct PendingUserMessage: Equatable {
+        let text: String
+        let baselineMessageCount: Int
+    }
+    private(set) var pendingUserMessage: PendingUserMessage?
     /// The chat window's title: "New Chat N" until the first question is
     /// sent, then a one-to-two-word summary of it from the orchestrating model.
     private(set) var windowTitle = String(localized: "New Chat 1")
@@ -468,6 +478,12 @@ final class ChatRuntimeCoordinator {
         // mode that doesn't allow cloud, go back to local before anything is sent.
         enforceCloudMainStillAllowed()
 
+        // Show the message in the transcript and empty the input box right away; the box
+        // is refilled just before the real send, which reads its text from there.
+        let draftText = viewModel.inputText
+        pendingUserMessage = PendingUserMessage(text: question, baselineMessageCount: viewModel.messages.count)
+        viewModel.inputText = ""
+
         // A trigger phrase ("status check", "translate to japanese: …") is a command for a
         // deterministic tool, so the orchestrating model is told which one to call and the
         // agent panel is skipped. Custom modes have no tools, so they never get this.
@@ -526,7 +542,9 @@ final class ChatRuntimeCoordinator {
         }
         updateDetectedGrade(from: question)
         showEquationIfRecognized(in: question)
+        if viewModel.inputText.isEmpty { viewModel.inputText = draftText }
         await viewModel.sendMessage()
+        pendingUserMessage = nil
         // Named once the reply is done: asking Ollama for a title while the main model is
         // still generating makes the one-shot call time out, leaving "New Chat N" in place.
         nameWindowAfterFirstQuestion(question)

@@ -2,6 +2,7 @@ import SwiftUI
 import ManifoldKit
 import AppKit
 import UniformTypeIdentifiers
+import MarkdownUI
 
 /// The app's own chat screen, replacing ManifoldKit's `ChatView` — which
 /// always draws its own Send button and can't be told to route sends through
@@ -26,7 +27,6 @@ struct PanelChatView<EmptyState: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             transcript
-            EnsembleThinkingView(reporter: coordinator.ensembleStatusReporter)
             // Not dismissable: while a cloud model is the main model, every message goes to it.
             if let mainService = coordinator.activeCloudMainService {
                 HStack(spacing: 6) {
@@ -71,7 +71,17 @@ struct PanelChatView<EmptyState: View>: View {
                     ForEach(visibleMessages) { message in
                         bubble(for: message)
                     }
-                    if isWaitingForReply {
+                    if let pending = coordinator.pendingUserMessage, viewModel.messages.count <= pending.baselineMessageCount {
+                        MessageBubbleView(
+                            message: ChatMessage(role: .user, content: pending.text, sessionID: viewModel.activeSession?.id ?? UUID()),
+                            isStreaming: false,
+                            isPinned: false
+                        )
+                    }
+                    // The panel's live progress sits in the conversation, under the message it answers;
+                    // the dots cover the wait before and after it.
+                    EnsembleThinkingView(reporter: coordinator.ensembleStatusReporter)
+                    if isWaitingForReply, !coordinator.ensembleStatusReporter.isPanelRunning {
                         BouncingEllipsisView()
                     }
                     Color.clear.frame(height: 1).id(Self.bottomAnchorID)
@@ -81,12 +91,24 @@ struct PanelChatView<EmptyState: View>: View {
                 .padding(.horizontal, Self.transcriptHorizontalMargin)
                 .padding(.vertical, 8)
             }
-            .onChange(of: viewModel.messages.last?.content) { _, _ in
-                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
-            }
-            .onChange(of: viewModel.messages.count) { _, _ in
-                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
-            }
+            // Follows the conversation to the bottom: the sent message, the waiting dots, and
+            // every streamed update. The scroll is repeated a moment later because the new
+            // content (a Markdown reply especially) only reaches its full height after layout.
+            .onChange(of: viewModel.messages.last?.content) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: viewModel.messages.count) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: coordinator.pendingUserMessage) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: isWaitingForReply) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: coordinator.ensembleStatusReporter.isPanelRunning) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: coordinator.ensembleStatusReporter.panelNotes.count) { _, _ in scrollToBottom(proxy) }
+            .onChange(of: viewModel.isGenerating) { _, _ in scrollToBottom(proxy) }
+        }
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy) {
+        proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
         }
     }
 
@@ -102,7 +124,11 @@ struct PanelChatView<EmptyState: View>: View {
         )
         let cloudTransmissions = CloudTransmission.derive(from: coordinator.panelNotes(for: message))
         return VStack(alignment: .leading, spacing: 2) {
-            MessageBubbleView(message: displayed, isStreaming: isStreaming, isPinned: false)
+            if displayed.role == .assistant {
+                assistantContent(for: displayed, isStreaming: isStreaming)
+            } else {
+                MessageBubbleView(message: displayed, isStreaming: isStreaming, isPinned: false)
+            }
             // Hidden entirely when everything ran locally.
             CloudTransmissionSummaryView(transmissions: cloudTransmissions)
         }
@@ -119,6 +145,40 @@ struct PanelChatView<EmptyState: View>: View {
             }
     }
 
+    /// An assistant reply. ManifoldKit draws reply text through SwiftUI's `Text`, which
+    /// ignores Markdown block structure (lists, headings, paragraph breaks) and so runs
+    /// them together. The text is drawn here with MarkdownUI instead; everything else in
+    /// the message (the Thinking block, tool calls) still goes through ManifoldKit's bubble.
+    @ViewBuilder
+    private func assistantContent(for message: ChatMessage, isStreaming: Bool) -> some View {
+        let replyText = message.contentParts.compactMap { part -> String? in
+            if case .text(let text) = part { return text }
+            return nil
+        }.joined(separator: "\n\n")
+        let otherParts = Self.messageWithoutText(message)
+        if !otherParts.contentParts.isEmpty {
+            MessageBubbleView(message: otherParts, isStreaming: isStreaming, isPinned: false)
+        }
+        if !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Markdown(replyText)
+                .markdownTheme(.basic)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    /// `message` with its text parts removed — the Thinking block, tool calls and the like.
+    private static func messageWithoutText(_ message: ChatMessage) -> ChatMessage {
+        var stripped = message
+        stripped.contentParts = message.contentParts.filter { part in
+            if case .text = part { return false }
+            return true
+        }
+        return stripped
+    }
+
     /// What to draw for `message`: equation text prettified, the panel
     /// agents' notes shown as a Thinking block above the answer, and — while
     /// a panel reply is still streaming — only that Thinking block, so the
@@ -127,9 +187,7 @@ struct PanelChatView<EmptyState: View>: View {
         var displayed = message
         var parts = message.contentParts.map { part -> MessagePart in
             guard case .text(let text) = part else { return part }
-            let prettified = EquationTextPrettifier.prettify(text, role: message.role)
-            // Replies keep the line structure the model wrote when drawn as Markdown.
-            return .text(message.role == .assistant ? ReplyLineBreakFormatter.format(prettified) : prettified)
+            return .text(EquationTextPrettifier.prettify(text, role: message.role))
         }
         if !panelNotes.isEmpty, message.role == .assistant {
             if isStreaming {

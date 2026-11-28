@@ -225,6 +225,7 @@ struct SakuraAgentSettingsView: View {
             ensembleSettings.setIsEnabled(newValue)
             onSettingsChanged()
         }
+        .onChange(of: installedModelNames) { _, _ in clampEnsemblePanelModelCount() }
         .onChange(of: ensemblePanelModelCount) { _, newValue in
             ensembleSettings.setPanelModelCount(newValue)
             onSettingsChanged()
@@ -389,20 +390,36 @@ struct SakuraAgentSettingsView: View {
         .padding(.horizontal, Self.sectionMargin)
     }
 
-    /// Every configured model (local and cloud) plus the web agent.
+    /// The agents that can fill panel slots right now: models other than the answering one,
+    /// ready cloud models, and the web agent when search is on for any mode.
     private var maximumEnsemblePanelAgentCount: Int {
-        let configured = installedModelNames.count + ConnectorAvailability().enabledReadyCloudServices().count + 1
-        return max(configured, EnsembleSettingsStore.minimumPanelAgentCount, ensemblePanelModelCount)
+        EnsembleSettingsStore.maximumPanelAgentCount(
+            localModelCount: installedModelNames.count,
+            cloudModelCount: ConnectorAvailability().enabledReadyCloudServices().count,
+            isWebSearchAvailable: AssistantMode.allCases.contains { webSearchSettings.isEnabled(for: $0) }
+        )
+    }
+
+    /// The stepper's range: normally 3 or more, but never above what's available.
+    private var ensemblePanelAgentRange: ClosedRange<Int> {
+        let upper = max(maximumEnsemblePanelAgentCount, 1)
+        return min(EnsembleSettingsStore.minimumPanelAgentCount, upper)...upper
+    }
+
+    /// Pulls a saved count back down when fewer agents are available than it asks for.
+    private func clampEnsemblePanelModelCount() {
+        let limit = ensemblePanelAgentRange.upperBound
+        if ensemblePanelModelCount > limit { ensemblePanelModelCount = limit }
     }
 
     private var ensembleForm: some View {
         VStack(alignment: .leading, spacing: 16) {
             Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
             Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
-            Stepper(value: $ensemblePanelModelCount, in: EnsembleSettingsStore.minimumPanelAgentCount...maximumEnsemblePanelAgentCount) {
+            Stepper(value: $ensemblePanelModelCount, in: ensemblePanelAgentRange) {
                 Text(String(localized: "Agents on the panel: \(ensemblePanelModelCount)"))
             }
-            .help(String(localized: "How many agents (local models, cloud models and the web agent) answer each question before the final reply. The maximum is every configured model plus the web agent. More agents is slower. Math solved by Python skips the panel."))
+            .help(String(localized: "How many agents answer each question before the final reply. The maximum is the models that can answer (other than the main one), cloud models, and the web agent when search is on. Math, dictionary and translation agents answer on their own and take no slot. More agents is slower. Math solved by Python skips the panel."))
             MathToolsRow()
             Divider()
             EnsembleKeywordsSettingsView()

@@ -19,6 +19,13 @@ struct KeywordGraphView: View {
                 ScrollView([.horizontal, .vertical]) {
                     SpriteView(scene: scene, options: [.allowsTransparency])
                         .frame(width: canvasSize.width, height: canvasSize.height)
+                        .onAppear { scene.centerFromTopLeft = Self.graphCenter(viewport: viewport.size, canvas: canvasSize) }
+                        .onChange(of: viewport.size) { _, newSize in
+                            scene.centerFromTopLeft = Self.graphCenter(viewport: newSize, canvas: canvasSize)
+                        }
+                        .onChange(of: canvasSize) { _, newCanvas in
+                            scene.centerFromTopLeft = Self.graphCenter(viewport: viewport.size, canvas: newCanvas)
+                        }
                         .accessibilityHidden(true)
                 }
             }
@@ -45,11 +52,19 @@ struct KeywordGraphView: View {
         }
     }
 
+    /// The graph's center on first open: a bit left of the visible area's middle (and never past the
+    /// canvas's own middle), so the nodes that spread to the right have room to show.
+    static func graphCenter(viewport: CGSize, canvas: CGSize) -> CGPoint {
+        CGPoint(x: min(max(viewport.width * 0.25, 110), canvas.width / 2), y: min(viewport.height / 2, canvas.height / 2))
+    }
+
     /// Room each node needs to stay readable: the canvas grows with the node count and is never
     /// smaller than the visible area.
     static func canvasSize(nodeCount: Int, viewport: CGSize) -> CGSize {
         let side = max(CGFloat(nodeCount).squareRoot() * 190, 0)
-        return CGSize(width: max(viewport.width, side), height: max(viewport.height, side))
+        // Always wider than the visible area, so the nodes that spread right of the left-hand
+        // center have canvas to sit on.
+        return CGSize(width: max(viewport.width * 1.6, side), height: max(viewport.height, side))
     }
 
     private var keywordChipRow: some View {

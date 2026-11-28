@@ -34,12 +34,12 @@ struct EnsembleQuestionPlannerTests {
         #expect(plan("hello, what's the weather in Ann Arbor today?").runsAgents)
     }
 
-    @Test func aPlainQuestionStaysLocalWithOneModel() {
+    @Test func aPlainQuestionGetsTheFullPanelAndTheWebAgent() {
         let result = plan("what is the capital of France")
         #expect(result.runsAgents)
-        #expect(!result.runsWebSearch)
+        #expect(result.runsWebSearch)
         #expect(!result.runsMathCheck)
-        #expect(result.maximumModelMembers == 1)
+        #expect(result.maximumModelMembers == nil)
     }
 
     @Test(arguments: ["what's the latest news on the election", "weather in Tokyo", "今日のニュース"])
@@ -49,6 +49,23 @@ struct EnsembleQuestionPlannerTests {
         #expect(result.maximumModelMembers == nil)
     }
 
+    @Test(arguments: ["who plays Gandalf in the Lord of the Rings", "tell me about Ian McKellen", "what movies is Ian McKellen in", "Tolkien was born where"])
+    func questionsAboutPeopleAndFilmsReachTheWebWithAFullPanel(question: String) {
+        let result = plan(question)
+        #expect(result.runsWebSearch)
+        #expect(result.maximumModelMembers == nil)
+    }
+
+    @Test func anOrdinaryQuestionGetsTheWebAgent() {
+        #expect(plan("how do I make toast").runsWebSearch)
+        #expect(plan("Can I use a pencil").runsWebSearch)
+    }
+
+    @Test(arguments: ["solve x^2 - 4 = 0", "what is 12 * 7"])
+    func aMathQuestionTheSolverSettlesSkipsTheWeb(question: String) {
+        #expect(!plan(question).runsWebSearch)
+    }
+
     @Test(arguments: ["solve x^2 - 4 = 0", "what is 12 * 7", "微分してください"])
     func mathLookingQuestionsRunTheMathCheck(question: String) {
         #expect(plan(question).runsMathCheck)
@@ -56,7 +73,7 @@ struct EnsembleQuestionPlannerTests {
 
     @Test func complexQuestionsKeepTheFullPanel() {
         let result = plan("explain how photosynthesis works")
-        #expect(!result.runsWebSearch)
+        #expect(result.runsWebSearch)
         #expect(result.maximumModelMembers == nil)
     }
 
@@ -102,7 +119,7 @@ struct EnsembleQuestionPlannerTests {
 
     @Test func aLearnedFreshFactsKeywordReachesTheWeb() {
         let question = "what is the GDP of Japan"
-        #expect(!plan(question).runsWebSearch)
+        #expect(plan(question).maximumModelMembers == nil)
         let learned = EnsembleQuestionPlanner.plan(for: question, hasImage: false, keywordRules: [rule("gdp", .freshFacts)])
         #expect(learned.runsWebSearch)
         #expect(learned.maximumModelMembers == nil)
@@ -116,7 +133,7 @@ struct EnsembleQuestionPlannerTests {
     @Test func aLearnedComplexKeywordKeepsTheFullPanel() {
         let learned = EnsembleQuestionPlanner.plan(for: "give me a haiku about rain", hasImage: false, keywordRules: [rule("haiku", .complex)])
         #expect(learned.maximumModelMembers == nil)
-        #expect(!learned.runsWebSearch)
+        #expect(learned.runsWebSearch)
     }
 
     @Test func aLearnedSmallTalkPhraseRunsNoAgents() {

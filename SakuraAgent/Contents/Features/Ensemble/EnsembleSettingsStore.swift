@@ -17,11 +17,17 @@ nonisolated struct EnsembleSettingsStore: @unchecked Sendable {
     private static let isThinkingVisibleKey = "SakuraAgent.Ensemble.IsThinkingVisible"
     private static let panelModelCountKey = "SakuraAgent.Ensemble.PanelModelCount"
     /// The panel always fields at least this many agents (when that many
-    /// exist). There's no fixed upper bound: the practical maximum is every
-    /// configured model (local and cloud) plus the web agent, which the
-    /// settings UI computes from what's available.
+    /// exist). The upper bound is what's available — see `maximumPanelAgentCount`.
     static let minimumPanelAgentCount = 3
     static let defaultPanelModelCount = 3
+
+    /// How many agents can actually fill panel slots: every installed model except the one
+    /// answering the question, every ready cloud model, and the web agent when search is on.
+    /// Math, dictionary and translation agents answer on their own and take no slot.
+    /// This can be below `minimumPanelAgentCount` when too few agents exist.
+    static func maximumPanelAgentCount(localModelCount: Int, cloudModelCount: Int, isWebSearchAvailable: Bool) -> Int {
+        max(localModelCount - 1, 0) + cloudModelCount + (isWebSearchAvailable ? 1 : 0)
+    }
 
     private let defaults: UserDefaults
 

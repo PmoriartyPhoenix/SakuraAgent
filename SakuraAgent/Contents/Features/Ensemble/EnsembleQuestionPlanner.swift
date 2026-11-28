@@ -6,9 +6,9 @@ nonisolated struct EnsembleQuestionPlan: Equatable, Sendable {
     var runsAgents = true
     /// The math extractor is a model call, so it only runs for questions that look mathematical.
     var runsMathCheck = true
-    /// Web search only runs for questions that need fresh or looked-up facts.
+    /// Web search runs for every question except ones the math solver settles on its own.
     var runsWebSearch = true
-    /// Cap on panel members (local + cloud) for simple questions; `nil` leaves the user's setting alone.
+    /// Cap on panel members (local + cloud); `nil` leaves the user's setting alone (at least 3 agents).
     var maximumModelMembers: Int? = nil
     /// Set when the message continues the previous turn ("explain", "how do I look this up?"),
     /// which has its own specialist agent.
@@ -29,8 +29,8 @@ nonisolated enum EnsembleFollowUp: Equatable, Sendable {
 }
 
 /// Picks the agents a question deserves, without a model call: a greeting
-/// needs none, a plain question stays on local models, and only questions
-/// that need current facts reach the web. Errs toward running an agent when
+/// needs none, every other question gets the full panel, and the web agent joins
+/// every question that could use it (everything but pure math). Errs toward running an agent when
 /// a cue is ambiguous — skipping one costs accuracy, running one only time.
 nonisolated enum EnsembleQuestionPlanner {
     private static let freshnessCues = [
@@ -44,20 +44,21 @@ nonisolated enum EnsembleQuestionPlanner {
         "天気予報", "為替", "速報", "営業時間",
     ]
 
+    /// Questions about real people and films are facts a local model may misremember, so they
+    /// get the web agent and a full panel. Stable facts like a capital city stay local.
+    private static let factualLookupCues = [
+        "who is ", "who was ", "who are ", "who plays", "who played", "who stars", "who directed", "who wrote",
+        "actor", "actress", "singer", "author of", "director of", "movie", "movies", "film", "films", "filmography",
+        "biography", "born", "died", "how old is", "tell me about",
+        "誰", "俳優", "女優", "映画", "生まれ",
+    ]
+
     private static let mathCues = [
         "solve", "integral", "integrate", "derivative", "differentiate", "simplify", "factor", "expand",
         "equation", "limit of", "sqrt", "square root", "polynomial", "matrix", "calculate", "∫", "√", "^", "=",
         "percent", "%", "×", "÷", "logarithm", "quadratic", "slope of", "probability", "average of",
         "area of", "perimeter", "volume of",
         "計算", "方程式", "微分", "積分", "因数分解", "確率", "平均", "面積", "割合",
-    ]
-
-    private static let complexCues = [
-        "explain", "why ", "compare", "difference between", "write ", "essay", "analyze", "analyse",
-        "step by step", "code", "implement", "summarize", "summarise", "translate", "pros and cons",
-        "teach me", "how does", "debug", "refactor", "algorithm", "should i", "best way to",
-        "recommend", "draft", "rewrite", "outline", "tutorial", "design",
-        "説明", "なぜ", "比較", "違い", "翻訳", "要約", "教えて", "書いて", "作って", "どうやって",
     ]
 
     private static let explainCues = [
@@ -71,7 +72,6 @@ nonisolated enum EnsembleQuestionPlanner {
         "調べ方", "引き方", "部首", "画数", "どうやって調べ", "どうやって引",
     ]
 
-    private static let longQuestionWordCount = 30
     /// Follow-ups are short; a long message that says "explain" is a fresh question.
     private static let maximumFollowUpCharacters = 80
 
@@ -103,19 +103,27 @@ nonisolated enum EnsembleQuestionPlanner {
             )
         }
 
-        let wantsWeb = contains(freshnessCues + (userKeywords[.freshFacts] ?? []), in: lowercased)
+        let hasWebCue = contains(freshnessCues + (userKeywords[.freshFacts] ?? []), in: lowercased)
+            || asksAboutNamedThing(question, lowercased: lowercased)
         let wantsMath = looksMathematical(lowercased) || contains(userKeywords[.math] ?? [], in: lowercased)
-        let isComplex = contains(complexCues + (userKeywords[.complex] ?? []), in: lowercased)
-            || lowercased.split(whereSeparator: \.isWhitespace).count > longQuestionWordCount
 
-        // A short, plain question is one local model's job.
-        let isSimple = !wantsWeb && !wantsMath && !isComplex
+        // The web agent joins any question it could help with — which is any question the Python
+        // math solver won't settle on its own. A clear web cue still searches a math-looking question.
+        let wantsWeb = hasWebCue || !wantsMath
+
         return EnsembleQuestionPlan(
             runsAgents: true,
             runsMathCheck: wantsMath,
             runsWebSearch: wantsWeb,
-            maximumModelMembers: isSimple ? 1 : nil
+            // Every non-deterministic question gets the whole panel (the user's agent count, at least 3).
+            maximumModelMembers: nil
         )
+    }
+
+    /// A question about a real person or film ("who plays Gandalf", "tell me about Ian McKellen"):
+    /// something the web can confirm and a local model may misremember.
+    static func asksAboutNamedThing(_ question: String, lowercased: String) -> Bool {
+        contains(factualLookupCues, in: lowercased)
     }
 
     /// Digits, math words or math symbols. Cheap and generous — the solver has the final say.

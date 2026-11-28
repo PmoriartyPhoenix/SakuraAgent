@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shown above the input box while the Ensemble panel is working, before
+/// Shown in the conversation, under the message being answered, while the Ensemble panel is working, before
 /// the main model starts answering: a pulsing "Thinking…" line plus one
 /// muted line per agent as it finishes. Shows five lines at a time and
 /// scrolls to the newest; "Show all" opens every note in full.
@@ -32,7 +32,6 @@ struct EnsembleThinkingView: View {
                 notesList
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
             .padding(.vertical, 4)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(String(localized: "Thinking"))

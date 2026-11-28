@@ -2,42 +2,38 @@ import SpriteKit
 import AppKit
 import ForceGraph
 
-/// One keyword node: a circle sized by `relevance`, with a labeled pill
-/// anchored below it so the label stays readable regardless of circle size.
+/// One keyword node: just its label. Relevance shows in the label's size and weight —
+/// the most relevant keywords are the biggest and boldest.
 final class KeywordNodeSprite: SKNode {
     let keywordID: String
-    private let circle: SKShapeNode
-    private let labelBackground: SKShapeNode
+    private let label: SKLabelNode
+    /// How much room the label takes up, so the layout keeps neighbors from overlapping it.
+    let collisionRadius: CGFloat
 
-    init(node: KeywordNode, radius: CGFloat) {
+    private static let minimumFontSize: CGFloat = 11
+    private static let maximumFontSize: CGFloat = 30
+
+    init(node: KeywordNode) {
         self.keywordID = node.id
 
-        circle = SKShapeNode(circleOfRadius: radius)
-        circle.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.35 + 0.5 * CGFloat(node.sizeScore))
-        circle.strokeColor = NSColor.labelColor.withAlphaComponent(0.3)
-        circle.lineWidth = 1
-        circle.zPosition = 2
+        let relevance = CGFloat(min(max(node.sizeScore, 0), 1))
+        let fontSize = Self.minimumFontSize + (Self.maximumFontSize - Self.minimumFontSize) * relevance
+        // Lightest for the least relevant keyword, heaviest for the most.
+        let weights: [NSFont.Weight] = [.light, .regular, .medium, .semibold, .bold, .heavy, .black]
+        let weight = weights[min(Int(relevance * CGFloat(weights.count)), weights.count - 1)]
 
-        let fontSize = 12 + (15 - 12) * CGFloat(node.sizeScore)
-        let label = SKLabelNode(text: node.label)
+        label = SKLabelNode(text: node.label)
         label.fontSize = fontSize
-        label.fontName = NSFont.systemFont(ofSize: fontSize, weight: .semibold).fontName
+        label.fontName = NSFont.systemFont(ofSize: fontSize, weight: weight).fontName
         label.fontColor = .labelColor
         label.verticalAlignmentMode = .center
         label.horizontalAlignmentMode = .center
-        label.zPosition = 4
+        label.zPosition = 2
 
-        let backgroundSize = CGSize(width: label.frame.width + 14, height: label.frame.height + 8)
-        labelBackground = SKShapeNode(rectOf: backgroundSize, cornerRadius: backgroundSize.height / 2)
-        labelBackground.fillColor = NSColor.windowBackgroundColor.withAlphaComponent(0.9)
-        labelBackground.strokeColor = .clear
-        labelBackground.zPosition = 3
-        labelBackground.position = CGPoint(x: 0, y: -(radius + backgroundSize.height / 2 + 4))
+        collisionRadius = max(label.frame.width / 2, label.frame.height) + 6
 
         super.init()
-        addChild(circle)
-        labelBackground.addChild(label)
-        addChild(labelBackground)
+        addChild(label)
     }
 
     required init?(coder: NSCoder) {
@@ -45,15 +41,8 @@ final class KeywordNodeSprite: SKNode {
     }
 
     func setFocused(_ isFocused: Bool) {
-        if isFocused {
-            circle.strokeColor = .controlAccentColor
-            circle.lineWidth = 3
-            setScale(1.15)
-        } else {
-            circle.strokeColor = NSColor.labelColor.withAlphaComponent(0.3)
-            circle.lineWidth = 1
-            setScale(1.0)
-        }
+        label.fontColor = isFocused ? .controlAccentColor : .labelColor
+        setScale(isFocused ? 1.15 : 1.0)
     }
 }
 
@@ -77,6 +66,25 @@ final class KeywordGraphScene: SKScene {
     private var dragStartLocation: CGPoint = .zero
     private static let dragThreshold: CGFloat = 4
 
+    /// Where the graph's center sits within the canvas, measured from its top-left corner.
+    /// The canvas is bigger than the visible area and starts scrolled to the top-left, so
+    /// keeping the center near that corner leaves the room to the right and below for the
+    /// nodes that spread out from it.
+    var centerFromTopLeft: CGPoint? {
+        didSet { updateAnchorPoint() }
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        updateAnchorPoint()
+    }
+
+    private func updateAnchorPoint() {
+        guard let centerFromTopLeft, size.width > 0, size.height > 0 else { return }
+        // `anchorPoint` is measured from the bottom-left, so the vertical fraction is flipped.
+        anchorPoint = CGPoint(x: centerFromTopLeft.x / size.width, y: 1 - centerFromTopLeft.y / size.height)
+    }
+
     override init(size: CGSize) {
         super.init(size: size)
         scaleMode = .resizeFill
@@ -97,15 +105,14 @@ final class KeywordGraphScene: SKScene {
         let nodeIDs = graph.nodes.map(\.id)
         let simulationEdges = graph.edges.map { GraphEdge($0.sourceID, $0.targetID) }
         var configuration = ForceSimulationConfiguration()
-        configuration.link = .init(distance: 120, strength: .constant(0.25))
-        configuration.manyBody = .init(strength: -140)
-        configuration.position = .init(strength: 0.05)
+        configuration.link = .init(distance: 70, strength: .constant(0.25))
+        configuration.manyBody = .init(strength: -45)
+        configuration.position = .init(strength: 0.2)
         var newSimulation = ForceSimulation(nodes: nodeIDs, edges: simulationEdges, configuration: configuration)
 
         for node in graph.nodes {
-            let radius = 18 + (46 - 18) * CGFloat(node.sizeScore)
-            newSimulation.setRadius(Double(radius), for: node.id)
-            let sprite = KeywordNodeSprite(node: node, radius: radius)
+            let sprite = KeywordNodeSprite(node: node)
+            newSimulation.setRadius(Double(sprite.collisionRadius), for: node.id)
             if let position = newSimulation.position(of: node.id) {
                 sprite.position = position
             }
