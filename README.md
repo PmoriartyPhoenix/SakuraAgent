@@ -1,0 +1,133 @@
+# SakuraAgent
+
+A native macOS SwiftUI assistant that is **Ollama first**: chat, homework help, web-building
+guidance and everyday computer help run on local models by default. Optional cloud connectors
+(Anthropic, OpenAI, Gemini, Kimi) are off by default, clearly flagged when enabled, and are never
+auto-selected as the main chat model.
+
+Built for family use, with English and Japanese support throughout.
+
+> **Documentation:** [`SakuraAgent/Docs/`](SakuraAgent/Docs/)
+> - [User Guide (English / 日本語)](SakuraAgent/Docs/User-Guide.md)
+> - [Application Plan](SakuraAgent/Docs/Architecture/SakuraAgent-Application-Plan.md)
+> - [Architecture decisions](SakuraAgent/Docs/Decisions/)
+> - [Feature plans](SakuraAgent/Docs/Plans/)
+> - [Manual QA script](SakuraAgent/Docs/Manual-QA-Script.md)
+
+## Capabilities
+
+### Assistant modes
+- **General Helper**: everyday questions and computer how-tos. It confirms before describing
+  risky steps (deleting files, changing system settings). It can search the web when it needs
+  current information, with sources cited.
+- **Website Helper**: upload a Markdown task-list plan (for example, building a Wix site). A
+  floating, always-on-top checklist follows you into the browser, with hover guidance on each step
+  and a quick-ask field.
+- **Homework Helper**: escalating hints instead of answers. A guardrail redacts any hint that
+  would leak the final answer, even under direct or manipulative requests.
+- **Custom modes**: define your own assistant modes with single-chain inheritance.
+- **Auto mode detection**: the app classifies each question and routes it to the right mode.
+- **Response tone**: per-mode voice (friendly, formal, playful, concise). Homework Helper blocks
+  tones that could undermine its hint-only behaviour.
+
+### Models and routing
+- **Automatic model routing**: a small router model picks the best installed model per question
+  from a configurable strengths catalog (`Resources/ModelCapabilityCatalog.json`). You can pin a
+  model from the toolbar at any time.
+- **Ensemble verification**: a panel of local (and optionally cloud) models answers in parallel,
+  and an independent second-model check runs after each turn.
+- **Deterministic math**: Python/SymPy verifies arithmetic instead of trusting model output, with
+  optional step-by-step algebra display via [mathsteps](https://github.com/google/mathsteps).
+  "Check my answer" is available for homework.
+- **Cloud connectors** (optional): API keys are stored in the Keychain. A warning and indicator
+  appear whenever cloud is eligible for a send.
+
+### Input
+- **Homework page scan**: import from iPhone (Continuity Camera), use the live camera, or open an
+  image. Vision OCR and a vision model read the page, and you correct the result before sending.
+- **Equation pad**: handwritten and structured math input with LaTeX rendering.
+- **Voice input** and **read-aloud** replies.
+- **Document attachments** with passage search over attached files.
+
+### Learning and language
+- **English / Japanese**: automatic detection with a manual override, a bilingual splash, and a
+  Japanese dictionary (JMdict, JMnedict, KANJIDIC2) with kanji lookup.
+- **Grade-level aware**: kanji and replies adapt to the learner's grade level.
+- **User preference memory**: learns durable facts about how each person likes things explained,
+  and never stores the specifics of the current problem.
+- **Visual search**: keyword graphs and a rich-content viewer for images and results.
+- **Page-pointer overlay**: arrows and labels drawn over Safari to point at things on a page. It
+  uses the Accessibility permission only, and never captures input.
+
+### Safety
+- Prompt-safety checking of custom rules (on-device FoundationModels first, local Ollama
+  fallback), with declared age range awareness.
+- Web content is treated as untrusted data, never instructions. See [SECURITY.md](SECURITY.md).
+- Optional Google Safe Browsing gating on app-initiated URL opens.
+- Self-hosted SearXNG for private web search.
+
+## Requirements
+
+- macOS 27 or later, Apple Silicon.
+- [Ollama](https://ollama.com) (`brew install ollama`). The app detects it at launch and offers to
+  install or start it and pull missing models. Required and optional models are listed in
+  `SakuraAgent/Resources/RequiredModelManifest.json`.
+- Python 3 with [SymPy](https://www.sympy.org) for the deterministic math check.
+- Node.js 18+ (optional) for step-by-step algebra display.
+- Xcode (current) to build from source.
+
+The app is **not sandboxed** because it runs `brew` and `ollama` directly. That rules out Mac App
+Store distribution. See
+[`Sandbox-And-Entitlements.md`](SakuraAgent/Docs/Decisions/Sandbox-And-Entitlements.md).
+
+## Building
+
+```sh
+git clone https://github.com/PmoriartyPhoenix/SakuraAgent.git
+cd SakuraAgent
+open SakuraAgent.xcodeproj
+```
+
+Or from the command line:
+
+| Script | Purpose |
+|---|---|
+| `SakuraAgent/Scripts/build.sh` | Build the app for macOS |
+| `SakuraAgent/Scripts/test.sh` | Run unit tests with coverage |
+| `SakuraAgent/Scripts/coverage_gate.sh` | Fail if changed files have under 90% line coverage |
+| `SakuraAgent/Scripts/lint.sh` | Run SwiftLint |
+| `SakuraAgent/Scripts/package.sh` | Archive the app (ad-hoc signed) |
+| `Scripts/build-dmg.sh` | Build a `.dmg` |
+
+Tests use the Swift Testing framework. Live-Ollama tests are opt-in via
+`SAKURA_AGENT_RUN_LIVE_OLLAMA_TESTS`.
+
+## Project layout
+
+```
+SakuraAgent/
+├── Contents/Features/   one directory per feature (routing, ensemble, safety, dictionary, ...)
+├── Contents/Models/     shared data types
+├── Contents/Utilities/  cross-cutting helpers
+├── Contents/Views/      shared SwiftUI views
+├── Docs/                architecture, decisions, plans, user guide
+└── Resources/           model manifest, capability catalog, licenses
+SakuraAgentTests/        mirrors Contents/ one test file per source file
+```
+
+## Architecture
+
+- Chat UI, conversation runtime, SwiftData persistence and Ollama endpoints come from
+  [ManifoldKit](https://github.com/ManifoldKit/ManifoldKit).
+- Routing, ensemble, safety, web search, the floating checklist and the install/update console are
+  this app's own code, organized by feature under `Contents/Features/`.
+- `OllamaChatManager` is a standalone classify-then-answer chat actor. It is deliberately not wired
+  into the live chat path. See
+  [`Phase11-OllamaChatManager.md`](SakuraAgent/Docs/Decisions/Phase11-OllamaChatManager.md).
+- Real network clients (Ollama, SearXNG) are left untested. Fakes conforming to their protocols
+  test the logic above them.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
