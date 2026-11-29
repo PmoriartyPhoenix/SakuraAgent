@@ -97,10 +97,31 @@ Or from the command line:
 | `SakuraAgent/Scripts/coverage_gate.sh` | Fail if changed files have under 90% line coverage |
 | `SakuraAgent/Scripts/lint.sh` | Run SwiftLint |
 | `SakuraAgent/Scripts/package.sh` | Archive the app (ad-hoc signed) |
-| `Scripts/build-dmg.sh` | Build a `.dmg` |
+| `Scripts/build-dmg.sh` | Build Release and package the drag-to-install `.dmg` |
+| `Scripts/release.sh` | Full release flow: build, package, checksum, optionally publish |
 
 Tests use the Swift Testing framework. Live-Ollama tests are opt-in via
 `SAKURA_AGENT_RUN_LIVE_OLLAMA_TESTS`.
+
+### Packaging a release
+
+```sh
+Scripts/release.sh                # build Release, create the DMG and checksum, tag vX.Y.Z locally
+Scripts/release.sh --publish      # push the tag and create a GitHub release (needs gh)
+Scripts/release.sh --skip-build   # reuse the existing DMG in build/
+```
+
+The version is `<major>.<minor>.<build>`: major.minor come from
+`MARKETING_VERSION` in the Xcode project, and the patch number is the build
+number (git commit count by default; override with `BUILD_NUMBER=n`). The
+project file is not modified. Artifacts land in `build/` as
+`SakuraAgent-<version>.dmg` and `.dmg.sha256`.
+
+The DMG opens with `SakuraAgent.app`, an `Applications` shortcut, and an arrow
+between them for drag-to-install. Styling uses Finder AppleScript, so grant
+your terminal Automation access to Finder (System Settings > Privacy &
+Security > Automation). The app is ad-hoc signed, so other Macs show a
+Gatekeeper warning on first launch.
 
 ## Project layout
 

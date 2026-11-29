@@ -111,8 +111,11 @@ nonisolated struct SpotlightDocumentSearchClient: DocumentSearchClient {
 
             let resumeState = SpotlightQueryResumeState()
 
-            func finish(_ items: [NSMetadataItem]) {
+            // Reads the results itself so callers (including @Sendable
+            // closures) never need to capture the non-Sendable query.
+            func finish() {
                 guard resumeState.tryResume() else { return }
+                let items = (metadataQuery.results as? [NSMetadataItem]) ?? []
                 metadataQuery.disableUpdates()
                 metadataQuery.stop()
                 continuation.resume(returning: items)
@@ -123,14 +126,18 @@ nonisolated struct SpotlightDocumentSearchClient: DocumentSearchClient {
                 object: metadataQuery,
                 queue: .main
             ) { _ in
-                finish((metadataQuery.results as? [NSMetadataItem]) ?? [])
+                // Delivered on the main queue, so it is safe to call `finish`
+                // (which reads the main-actor-confined query) here.
+                MainActor.assumeIsolated {
+                    finish()
+                }
             }
             resumeState.observerToken = observerToken
 
             metadataQuery.start()
 
             DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
-                finish((metadataQuery.results as? [NSMetadataItem]) ?? [])
+                finish()
             }
         }
     }
@@ -139,7 +146,7 @@ nonisolated struct SpotlightDocumentSearchClient: DocumentSearchClient {
 /// Guards against the finish-gathering notification and the timeout both
 /// firing — whichever runs first removes the observer and wins; the other
 /// is a no-op.
-private final class SpotlightQueryResumeState: @unchecked Sendable {
+private nonisolated final class SpotlightQueryResumeState: @unchecked Sendable {
     private let lock = NSLock()
     private var didResume = false
     var observerToken: NSObjectProtocol?
