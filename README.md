@@ -7,6 +7,19 @@ auto-selected as the main chat model.
 
 Built for family use, with English and Japanese support throughout.
 
+## About this project
+
+SakuraAgent was made for my family, and that is its purpose. I've posted it here so anyone who
+wants to can use it too, but it is built around my family's needs first.
+
+**It is unsigned.** I don't have an Apple Developer account, so the app is not code-signed with a
+Developer ID or notarized. macOS will warn you the first time you open it. **Use it at your own
+risk**, and see the [license](LICENSE) for the terms (no warranty).
+
+To open it the first time, drag SakuraAgent to Applications, then right-click the app and choose
+**Open** (or go to System Settings > Privacy & Security and choose **Open Anyway**). Download the
+latest `.dmg` from the [Releases page](https://github.com/PmoriartyPhoenix/SakuraAgent/releases).
+
 > **Documentation:** [`SakuraAgent/Docs/`](SakuraAgent/Docs/)
 > - [User Guide (English / 日本語)](SakuraAgent/Docs/User-Guide.md)
 > - [Application Plan](SakuraAgent/Docs/Architecture/SakuraAgent-Application-Plan.md)
