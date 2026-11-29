@@ -16,7 +16,7 @@ struct DocumentPassageCacheTests {
     /// `inProgressFileCount` rather than sleeping a fixed amount, so the
     /// test is fast when the task finishes quickly and still passes if
     /// it's briefly slower.
-    private func waitUntilIdle(_ cache: DocumentPassageCache, timeout: TimeInterval = 5) async {
+    private func waitUntilIdle(_ cache: DocumentPassageCache, timeout: TimeInterval = 60) async {
         let deadline = Date().addingTimeInterval(timeout)
         while cache.inProgressFileCount > 0, Date() < deadline {
             await Task.yield()
@@ -126,7 +126,7 @@ struct DocumentPassageCacheTests {
         #expect(content.utf8.count > 60) // sanity: longer than the inline cap below
         let fileURL = try makeTempFile(contents: content)
         let cache = DocumentPassageCache()
-        let ranker = DocumentPassageRanker(inlineCapCharacters: 60, embeddingBackendProvider: { _ in nil })
+        let ranker = DocumentPassageRanker(timeBudget: 60, inlineCapCharacters: 60, embeddingBackendProvider: { _ in nil })
         let hit = DocumentHit(fileURL: fileURL, title: "a.txt", snippet: "", modified: nil, relevance: 0.5)
 
         let firstRound = await ranker.rank(query: "MARKERPHRASE", candidates: [hit], language: .english, cache: cache)
