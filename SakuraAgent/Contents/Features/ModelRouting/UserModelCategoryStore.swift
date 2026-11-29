@@ -25,7 +25,7 @@ nonisolated struct UserModelCategoryStore: @unchecked Sendable {
     }
 }
 
-extension ModelCapabilityCatalog {
+nonisolated extension ModelCapabilityCatalog {
     /// This catalog plus the user's hand-assigned strengths (added to an
     /// existing entry, or as a new non-router entry).
     func merged(with assignments: [String: [ModelStrength]]) -> ModelCapabilityCatalog {

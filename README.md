@@ -7,6 +7,19 @@ auto-selected as the main chat model.
 
 Built for family use, with English and Japanese support throughout.
 
+## About this project
+
+SakuraAgent was made for my family, and that is its purpose. I've posted it here so anyone who
+wants to can use it too, but it is built around my family's needs first.
+
+**It is unsigned.** I don't have an Apple Developer account, so the app is not code-signed with a
+Developer ID or notarized. macOS will warn you the first time you open it. **Use it at your own
+risk**, and see the [license](LICENSE) for the terms (no warranty).
+
+To open it the first time, drag SakuraAgent to Applications, then right-click the app and choose
+**Open** (or go to System Settings > Privacy & Security and choose **Open Anyway**). Download the
+latest `.dmg` from the [Releases page](https://github.com/PmoriartyPhoenix/SakuraAgent/releases).
+
 > **Documentation:** [`SakuraAgent/Docs/`](SakuraAgent/Docs/)
 > - [User Guide (English / 日本語)](SakuraAgent/Docs/User-Guide.md)
 > - [Application Plan](SakuraAgent/Docs/Architecture/SakuraAgent-Application-Plan.md)
@@ -97,10 +110,31 @@ Or from the command line:
 | `SakuraAgent/Scripts/coverage_gate.sh` | Fail if changed files have under 90% line coverage |
 | `SakuraAgent/Scripts/lint.sh` | Run SwiftLint |
 | `SakuraAgent/Scripts/package.sh` | Archive the app (ad-hoc signed) |
-| `Scripts/build-dmg.sh` | Build a `.dmg` |
+| `Scripts/build-dmg.sh` | Build Release and package the drag-to-install `.dmg` |
+| `Scripts/release.sh` | Full release flow: build, package, checksum, optionally publish |
 
 Tests use the Swift Testing framework. Live-Ollama tests are opt-in via
 `SAKURA_AGENT_RUN_LIVE_OLLAMA_TESTS`.
+
+### Packaging a release
+
+```sh
+Scripts/release.sh                # build Release, create the DMG and checksum, tag vX.Y.Z locally
+Scripts/release.sh --publish      # push the tag and create a GitHub release (needs gh)
+Scripts/release.sh --skip-build   # reuse the existing DMG in build/
+```
+
+The version is `<major>.<minor>.<build>`: major.minor come from
+`MARKETING_VERSION` in the Xcode project, and the patch number is the build
+number (git commit count by default; override with `BUILD_NUMBER=n`). The
+project file is not modified. Artifacts land in `build/` as
+`SakuraAgent-<version>.dmg` and `.dmg.sha256`.
+
+The DMG opens with `SakuraAgent.app`, an `Applications` shortcut, and an arrow
+between them for drag-to-install. Styling uses Finder AppleScript, so grant
+your terminal Automation access to Finder (System Settings > Privacy &
+Security > Automation). The app is ad-hoc signed, so other Macs show a
+Gatekeeper warning on first launch.
 
 ## Project layout
 
