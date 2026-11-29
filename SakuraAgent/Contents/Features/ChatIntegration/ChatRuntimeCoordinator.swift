@@ -247,6 +247,7 @@ final class ChatRuntimeCoordinator {
                 builder: KeywordGraphBuilder(),
                 getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
                 getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName },
+                getMessages: { @MainActor in viewModelRef.messages },
                 resetRound: { @MainActor [weak self] in await self?.resetVisualSearchRound() }
             ),
         ]

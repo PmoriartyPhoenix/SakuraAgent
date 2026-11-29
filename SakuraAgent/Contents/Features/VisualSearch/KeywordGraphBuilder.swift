@@ -55,12 +55,19 @@ nonisolated struct KeywordGraphBuilder {
         self.maxNodes = maxNodes
     }
 
+    /// `previousKeywords` are the labels of the graph currently on screen (empty
+    /// for the first question). They let the model tell a follow-up from a new
+    /// topic: a follow-up keeps the labels that still apply, with fresh
+    /// relevance, and adds new ones; an unrelated question ignores them, which
+    /// resets the graph.
+    ///
     /// `nil` on any failure (empty input, call failure, malformed JSON, or
-    /// a reply with no usable nodes) — callers should just skip showing a
-    /// graph rather than show a broken one.
+    /// a reply with no usable nodes) — callers must not keep showing the
+    /// previous question's graph in that case.
     func buildGraph(
         query: String,
         items: [PendingResultSummary],
+        previousKeywords: [String] = [],
         modelName: String,
         numCtx: Int = 4096,
         language: SupportedLanguage
@@ -70,11 +77,15 @@ nonisolated struct KeywordGraphBuilder {
             .sorted { $0.index < $1.index }
             .map { "\($0.index + 1). \($0.title)\n\($0.snippet)" }
             .joined(separator: "\n\n")
-        let userPrompt = "Original question: \(query)\n\nResults:\n\(listing)"
+        var userPrompt = "Original question: \(query)\n\nResults:\n\(listing)"
+        if !previousKeywords.isEmpty {
+            userPrompt += "\n\nKeywords of the previous question: \(previousKeywords.joined(separator: ", "))"
+        }
 
         guard
             let raw = try? await client.generateGraph(
-                systemPrompt: Self.systemPrompt(language: language),
+                systemPrompt: Self.systemPrompt(language: language)
+                    + (previousKeywords.isEmpty ? "" : Self.continuityInstruction(language: language)),
                 userPrompt: userPrompt,
                 modelName: modelName,
                 numCtx: numCtx
@@ -143,6 +154,31 @@ nonisolated struct KeywordGraphBuilder {
     private static func clamp(_ value: Double) -> Double {
         guard value.isFinite else { return 0 }
         return min(max(value, 0), 1)
+    }
+
+    /// Appended to the system prompt only when a graph is already on screen.
+    private static func continuityInstruction(language: SupportedLanguage) -> String {
+        switch language {
+        case .english:
+            return """
+
+
+            The user message also lists the keywords of the previous question. If the new question \
+            continues that topic, reuse the exact label of every previous keyword that still applies \
+            (with its relevance updated for the new question) and add the new concepts. If the new \
+            question is about something unrelated, ignore the previous keywords completely and build a \
+            fresh graph.
+            """
+        case .japanese:
+            return """
+
+
+            ユーザーメッセージには、前の質問のキーワードも記載されています。新しい質問がその話題の\
+            続きであれば、引き続き当てはまる前のキーワードは同じラベルのまま再利用し(関連度は新しい\
+            質問に合わせて更新)、新しい概念を追加してください。新しい質問が無関係な話題であれば、\
+            前のキーワードは完全に無視して、新しいグラフを作成してください。
+            """
+        }
     }
 
     private static func systemPrompt(language: SupportedLanguage) -> String {

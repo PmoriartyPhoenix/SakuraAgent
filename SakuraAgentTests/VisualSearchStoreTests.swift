@@ -168,6 +168,45 @@ struct VisualSearchStoreTests {
         #expect(store.isolatedKeywordIDs.isEmpty)
         #expect(store.textFilter.isEmpty)
     }
+
+    @Test func resetGraphClearsTheGraphResultsAndFiltersAndRedrawsTheView() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.capture(webResults: [makeWebResult("A")], query: "q", ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [0: (["n1"], 0.8)])
+        store.isolatedKeywordIDs = ["n1"]
+        let revisionBeforeReset = store.graphRevision
+
+        store.resetGraph(ownerID: ownerID)
+
+        #expect(store.graph.nodes.isEmpty)
+        #expect(store.items.isEmpty)
+        #expect(store.isolatedKeywordIDs.isEmpty)
+        #expect(store.hasUnseenResults == false)
+        #expect(store.graphRevision != revisionBeforeReset)
+    }
+
+    @Test func resetGraphIgnoresAnotherWindow() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [:])
+
+        store.resetGraph(ownerID: UUID())
+
+        #expect(store.hasGraph)
+    }
+
+    @Test func currentKeywordLabelsOnlyComeFromTheWindowThatPublishedThem() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [:])
+
+        #expect(store.currentKeywordLabels(ownerID: ownerID) == ["Alpha", "Beta"])
+        #expect(store.currentKeywordLabels(ownerID: UUID()).isEmpty)
+    }
 }
 
 @MainActor
