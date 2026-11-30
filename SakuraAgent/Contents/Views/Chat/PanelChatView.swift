@@ -14,7 +14,8 @@ struct PanelChatView<EmptyState: View>: View {
     let coordinator: ChatRuntimeCoordinator
     /// Called with a picked text/Markdown file; the host reads, sanitizes and
     /// adds it to the draft (images are handled here, as draft attachments).
-    let onAttachDocument: (Result<URL, Error>) -> Void
+    /// Opens the window's attach picker, the same one the toolbar's attach button opens.
+    let onRequestAttachment: () -> Void
     @ViewBuilder let emptyState: () -> EmptyState
 
     @Environment(ChatViewModel.self) private var viewModel
@@ -239,13 +240,9 @@ struct PanelChatView<EmptyState: View>: View {
         }
     }
 
-    private static var attachableContentTypes: [UTType] {
-        AttachedDocumentTextReader.pickerContentTypes
-    }
-
     private var attachButton: some View {
         Button {
-            presentAttachmentPicker()
+            onRequestAttachment()
         } label: {
             Image(systemName: "paperclip").font(.title2).foregroundStyle(.secondary)
         }
@@ -279,43 +276,6 @@ struct PanelChatView<EmptyState: View>: View {
                         }
                     }
                 }
-            }
-        }
-    }
-
-    /// Opens the attach picker with `NSOpenPanel` rather than SwiftUI's `.fileImporter`: the
-    /// main window already applies a `.fileImporter` (the Website Helper plan importer) higher
-    /// in the same view tree, and SwiftUI does not reliably present two of them, so the
-    /// paperclip did nothing.
-    private func presentAttachmentPicker() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = Self.attachableContentTypes
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            handleAttachmentPick(.success([url]))
-        }
-    }
-
-    /// Images become draft attachments on the view model; text and Markdown
-    /// go to the host, which folds them into the draft as untrusted text.
-    private func handleAttachmentPick(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result, let url = urls.first else {
-            if case .failure(let error) = result { onAttachDocument(.failure(error)) }
-            return
-        }
-        let contentType = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
-            ?? UTType(filenameExtension: url.pathExtension)
-        guard let contentType, contentType.conforms(to: .image), let mimeType = contentType.preferredMIMEType else {
-            onAttachDocument(.success(url))
-            return
-        }
-        let accessed = url.startAccessingSecurityScopedResource()
-        Task {
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? await Task.detached(priority: .userInitiated, operation: { try Data(contentsOf: url) }).value {
-                viewModel.attachImage(data, mimeType: mimeType)
             }
         }
     }

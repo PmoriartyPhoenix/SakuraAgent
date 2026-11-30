@@ -135,13 +135,15 @@ struct MainChatWindowView: View {
                 )
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
+                // The same picker and the same rules as the composer's paperclip.
                 Button {
-                    presentDocumentAttachmentPicker()
+                    presentAttachmentPicker()
                 } label: {
-                    Label(String(localized: "Attach Document"), systemImage: "doc.badge.plus")
+                    Label(String(localized: "Attach a file"), systemImage: "doc.badge.plus")
                 }
-                .help(String(localized: "Attach a document the assistant can read"))
-                .accessibilityLabel(String(localized: "Attach Document"))
+                .disabled(coordinator.viewModel.isGenerating || coordinator.isPanelTurnInFlight)
+                .help(String(localized: "Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
+                .accessibilityLabel(String(localized: "Attach a file"))
                 if selectedMode == .websiteHelper {
                     Button {
                         presentPlanPicker()
@@ -384,7 +386,7 @@ struct MainChatWindowView: View {
         NavigationStack {
             PanelChatView(
                 coordinator: coordinator,
-                onAttachDocument: { result in handleDocumentAttachmentImport(result) },
+                onRequestAttachment: { presentAttachmentPicker() },
                 emptyState: { emptySessionPlaceholder }
             )
         }
@@ -986,10 +988,26 @@ struct MainChatWindowView: View {
     /// Both file pickers use `NSOpenPanel` rather than SwiftUI's `.fileImporter`: SwiftUI does not
     /// reliably present several importers in one view tree (the chat composer has its own), and
     /// the buttons silently did nothing.
-    private func presentDocumentAttachmentPicker() {
-        // Documents only: images are attached from the composer's paperclip.
-        let documentTypes = AttachedDocumentTextReader.pickerContentTypes.filter { !$0.conforms(to: .image) }
-        presentOpenPanel(allowedContentTypes: documentTypes, onPick: { handleDocumentAttachmentImport(.success($0)) })
+    /// The one attach picker, opened by both the composer's paperclip and the toolbar button.
+    private func presentAttachmentPicker() {
+        presentOpenPanel(allowedContentTypes: AttachedDocumentTextReader.pickerContentTypes, onPick: { attachPickedFile($0) })
+    }
+
+    /// Images are staged on the draft; anything else is read as a document (see `PickedAttachment`).
+    private func attachPickedFile(_ url: URL) {
+        switch PickedAttachment.classify(url) {
+        case .document:
+            handleDocumentAttachmentImport(.success(url))
+        case .image(let mimeType):
+            let viewModel = coordinator.viewModel
+            let accessed = url.startAccessingSecurityScopedResource()
+            Task {
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? await Task.detached(priority: .userInitiated, operation: { try Data(contentsOf: url) }).value {
+                    viewModel.attachImage(data, mimeType: mimeType)
+                }
+            }
+        }
     }
 
     private func presentPlanPicker() {
