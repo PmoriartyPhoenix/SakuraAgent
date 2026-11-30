@@ -55,7 +55,6 @@ struct MainChatWindowView: View {
     /// The one panel showing as the slide-out; `nil` = none open by default.
     @State private var slideOutPanel: SupportPanel?
     @State private var selectedMode: AssistantMode = .generalHelper
-    @State private var isShowingPlanImporter = false
     @State private var documentAttachmentAlertMessage: String?
     @State private var isShowingSettings = false
     /// Re-read from `kanjiGradeLevelStore` whenever Settings closes, so the
@@ -137,12 +136,19 @@ struct MainChatWindowView: View {
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
                 Button {
-                    isShowingPlanImporter = true
+                    presentDocumentAttachmentPicker()
                 } label: {
-                    Label(String(localized: "Upload Plan"), systemImage: "doc.badge.plus")
+                    Label(String(localized: "Attach Document"), systemImage: "doc.badge.plus")
                 }
-                .accessibilityLabel(String(localized: "Upload Plan"))
+                .help(String(localized: "Attach a document the assistant can read"))
+                .accessibilityLabel(String(localized: "Attach Document"))
                 if selectedMode == .websiteHelper {
+                    Button {
+                        presentPlanPicker()
+                    } label: {
+                        Label(String(localized: "Upload Plan"), systemImage: "list.bullet.clipboard")
+                    }
+                    .accessibilityLabel(String(localized: "Upload Plan"))
                     Button {
                         floatingChecklistController.toggleVisibility()
                     } label: {
@@ -286,9 +292,6 @@ struct MainChatWindowView: View {
                 await coordinator.switchToSession(newSession)
                 isShowingChatHistory = false
             }
-        }
-        .fileImporter(isPresented: $isShowingPlanImporter, allowedContentTypes: [markdownContentType]) { result in
-            handlePlanImportResult(result)
         }
         .sheet(isPresented: $isShowingSettings) {
             SakuraAgentSettingsView(
@@ -980,6 +983,30 @@ struct MainChatWindowView: View {
         UTType(filenameExtension: "md") ?? .plainText
     }
 
+    /// Both file pickers use `NSOpenPanel` rather than SwiftUI's `.fileImporter`: SwiftUI does not
+    /// reliably present several importers in one view tree (the chat composer has its own), and
+    /// the buttons silently did nothing.
+    private func presentDocumentAttachmentPicker() {
+        // Documents only: images are attached from the composer's paperclip.
+        let documentTypes = AttachedDocumentTextReader.pickerContentTypes.filter { !$0.conforms(to: .image) }
+        presentOpenPanel(allowedContentTypes: documentTypes, onPick: { handleDocumentAttachmentImport(.success($0)) })
+    }
+
+    private func presentPlanPicker() {
+        presentOpenPanel(allowedContentTypes: [markdownContentType], onPick: { handlePlanImportResult(.success($0)) })
+    }
+
+    private func presentOpenPanel(allowedContentTypes: [UTType], onPick: @escaping (URL) -> Void) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = allowedContentTypes
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            onPick(url)
+        }
+    }
+
     @ViewBuilder
     private var modelPickerMenu: some View {
         Menu {
@@ -1081,7 +1108,7 @@ struct MainChatWindowView: View {
     private func shouldSendOnReturnKeyPress(_ event: NSEvent) -> Bool {
         guard event.keyCode == 36 else { return false } // Return
         guard event.modifierFlags.intersection([.shift, .option, .command, .control]).isEmpty else { return false }
-        guard !isShowingSettings, !isShowingPlanImporter, !isShowingCheckMyAnswerPopup, !isShowingChatHistory else { return false }
+        guard !isShowingSettings, !isShowingCheckMyAnswerPopup, !isShowingChatHistory else { return false }
         guard NSApp.keyWindow?.firstResponder is NSTextView else { return false }
         let viewModel = coordinator.viewModel
         return viewModel.activeSession != nil
@@ -1127,6 +1154,9 @@ struct MainChatWindowView: View {
             // rather than reference material, `PlanDocumentToolSource`
             // parses this exact text through `MarkdownPlanImporter`.
             coordinator.attachedPlanCandidateStore.setLatestAttachment(fileName: url.lastPathComponent, text: text)
+            // The full text goes to the store so the model can read all of it with its document tools;
+            // the draft below only carries an excerpt.
+            Task { await coordinator.attachDocument(fileName: url.lastPathComponent, text: text) }
             let formatted = DocumentAttachmentSanitizer().formatForModel(
                 text: text,
                 fileName: url.lastPathComponent,

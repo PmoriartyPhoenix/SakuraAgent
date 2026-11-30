@@ -27,6 +27,8 @@ final class ChatRuntimeCoordinator {
     let ensembleStatusReporter = EnsembleStatusReporter()
     let webPointerOverlayController = WebPointerOverlayController(driver: SafariAccessibilityOverlayDriver())
     let attachedPlanCandidateStore = AttachedPlanCandidateStore()
+    /// The documents attached in this window; the model reads them through `AttachedDocumentToolSource`.
+    let attachedDocumentStore = AttachedDocumentStore()
     /// The last finished status check — shared by the status-check tools and the banner.
     let statusCheckHistory = StatusCheckHistory()
     let visualSearchStore: VisualSearchStore
@@ -280,6 +282,8 @@ final class ChatRuntimeCoordinator {
         if !mode.allowedTools.contains(.importPlanDocument) {
             attachedPlanCandidateStore.clearLatestAttachment()
         }
+        // Switching mode starts a new conversation, so its attachments don't carry over.
+        attachedDocumentStore.clear()
         applyModeAndLanguage()
         await installToolSources()
         // A mode that doesn't allow cloud must not keep sending to it.
@@ -299,6 +303,7 @@ final class ChatRuntimeCoordinator {
         }
         webPointerOverlayController.deactivate()
         attachedPlanCandidateStore.clearLatestAttachment()
+        attachedDocumentStore.clear()
         applyModeAndLanguage()
         await installToolSources()
         enforceCloudMainStillAllowed()
@@ -678,6 +683,12 @@ final class ChatRuntimeCoordinator {
         isAutoModeEnabled = enabled
     }
 
+    /// Records an attached document so the model can read it, and makes the reader tools available.
+    func attachDocument(fileName: String, text: String) async {
+        attachedDocumentStore.add(fileName: fileName, text: text)
+        await installToolSources()
+    }
+
     /// Call after a `WebSearchSettingsStore` change so the installed tool
     /// set (and the system prompt's search guidance) reflect it immediately.
     func installToolSources() async {
@@ -705,6 +716,13 @@ final class ChatRuntimeCoordinator {
         }
         if selectedMode.allowedTools.contains(.importPlanDocument) {
             sources.append(PlanDocumentToolSource(candidateStore: attachedPlanCandidateStore))
+        }
+        // Only advertised while something is attached; `attachDocument` reinstalls the tools when that changes.
+        if !attachedDocumentStore.isEmpty {
+            sources.append(AttachedDocumentToolSource(
+                store: attachedDocumentStore,
+                language: { [languageController] in languageController.languageForModelPrompt }
+            ))
         }
         if selectedMode.allowedTools.contains(.searchDocuments), !documentSearchScope.folders.isEmpty {
             sources.append(DocumentSearchToolSource(
@@ -785,6 +803,9 @@ final class ChatRuntimeCoordinator {
     /// for branching.
     func switchToSession(_ session: ChatSession) async {
         guard session.id != viewModel.activeSession?.id else { return }
+        // Another conversation must not be able to read this one's attachments.
+        attachedDocumentStore.clear()
+        await installToolSources()
         await viewModel.switchToSession(session)
         if session.title == "New Chat" {
             windowTitle = String(localized: "New Chat \(newChatNumber)")

@@ -32,7 +32,8 @@ nonisolated struct DocumentAttachmentSanitizer {
 
     private func trim(_ text: String) -> String {
         guard text.count > maxCharacters else { return text }
-        return String(text.prefix(maxCharacters)) + "\n…(truncated)"
+        // Names the reader tool so the model knows the rest of the document is still reachable.
+        return String(text.prefix(maxCharacters)) + "\n…(truncated — read the rest with the \(AttachedDocumentToolSource.readToolName) tool)"
     }
 
     static func untrustedContentPreamble(language: SupportedLanguage) -> String {
