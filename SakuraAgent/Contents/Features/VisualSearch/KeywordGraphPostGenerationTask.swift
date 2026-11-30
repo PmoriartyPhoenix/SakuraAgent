@@ -36,9 +36,11 @@ nonisolated struct KeywordGraphPostGenerationTask: PostGenerationTask {
             return
         }
 
-        var query = snapshot.query
-        var items = snapshot.items
-        if items.isEmpty {
+        // Constants (assigned once below) so the main-actor closure that publishes the graph
+        // captures values, not mutable variables.
+        let query: String
+        let items: [PendingResultSummary]
+        if snapshot.items.isEmpty {
             // Nothing was searched this turn (a plain chat answer): the exchange itself is the source.
             guard let exchange = await questionAndReply(for: message) else {
                 await resetRound()
@@ -46,6 +48,9 @@ nonisolated struct KeywordGraphPostGenerationTask: PostGenerationTask {
             }
             query = exchange.question
             items = [PendingResultSummary(index: 0, title: exchange.question, snippet: String(exchange.reply.prefix(Self.maximumReplyCharacters)))]
+        } else {
+            query = snapshot.query
+            items = snapshot.items
         }
 
         let language = await getCurrentLanguage()
