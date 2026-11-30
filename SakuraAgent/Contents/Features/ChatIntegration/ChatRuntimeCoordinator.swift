@@ -388,7 +388,7 @@ final class ChatRuntimeCoordinator {
         // Attached documents are reference material the model reads with its tools, not text in the
         // chat. Custom modes install no tools, so they are not told about any.
         if selectedCustomModeID == nil,
-           let attachedDocumentsNote = AttachedDocumentToolSource.systemPromptNote(for: attachedDocumentStore.documents) {
+           let attachedDocumentsNote = AttachedDocumentToolSource.systemPromptNote(for: attachedDocumentStore.documents, purpose: attachedDocumentPurpose) {
             prompt += "\n\n\(attachedDocumentsNote)"
         }
         let customAddition = chatGenerationSettings.customSystemPromptAddition
@@ -709,6 +709,19 @@ final class ChatRuntimeCoordinator {
         await installToolSources()
     }
 
+    /// In Website Helper an attached file is a how-to guide the user wants walked through (still reference
+    /// data, not instructions to the assistant); everywhere else it is plain reference material.
+    private var attachedDocumentPurpose: AttachedDocumentToolSource.Purpose {
+        selectedMode == .websiteHelper ? .howToGuide : .reference
+    }
+
+    /// Drops every attached document (the instructions banner's stop button).
+    func clearAttachedDocuments() async {
+        attachedDocumentStore.clear()
+        applyModeAndLanguage()
+        await installToolSources()
+    }
+
     /// Drops one attached document (the chip's remove button) and updates the prompt and tools to match.
     func removeAttachedDocument(fileName: String) async {
         attachedDocumentStore.remove(fileName: fileName)
@@ -750,6 +763,7 @@ final class ChatRuntimeCoordinator {
         if !attachedDocumentStore.isEmpty {
             sources.append(AttachedDocumentToolSource(
                 store: attachedDocumentStore,
+                purpose: attachedDocumentPurpose,
                 language: { [languageController] in languageController.languageForModelPrompt }
             ))
         }

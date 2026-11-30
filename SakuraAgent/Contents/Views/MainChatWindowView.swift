@@ -390,8 +390,14 @@ struct MainChatWindowView: View {
             PanelChatView(
                 coordinator: coordinator,
                 onRequestAttachment: { presentAttachmentPicker() },
-                instructionsFileName: selectedMode == .websiteHelper ? planProgressController.activePlan?.fileName : nil,
-                onClearInstructions: { planProgressController.setActivePlan(nil) },
+                // In Website Helper the plan, or else the latest attached file, is what the assistant follows.
+                instructionsFileName: selectedMode == .websiteHelper
+                    ? (planProgressController.activePlan?.fileName ?? coordinator.attachedDocumentStore.documents.last?.fileName)
+                    : nil,
+                onClearInstructions: {
+                    planProgressController.setActivePlan(nil)
+                    Task { await coordinator.clearAttachedDocuments() }
+                },
                 emptyState: { emptySessionPlaceholder }
             )
         }
