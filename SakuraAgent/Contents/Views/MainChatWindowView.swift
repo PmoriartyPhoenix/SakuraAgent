@@ -387,6 +387,8 @@ struct MainChatWindowView: View {
             PanelChatView(
                 coordinator: coordinator,
                 onRequestAttachment: { presentAttachmentPicker() },
+                instructionsFileName: selectedMode == .websiteHelper ? planProgressController.activePlan?.fileName : nil,
+                onClearInstructions: { planProgressController.setActivePlan(nil) },
                 emptyState: { emptySessionPlaceholder }
             )
         }
@@ -1011,7 +1013,7 @@ struct MainChatWindowView: View {
     }
 
     private func presentPlanPicker() {
-        presentOpenPanel(allowedContentTypes: [markdownContentType], onPick: { handlePlanImportResult(.success($0)) })
+        presentOpenPanel(allowedContentTypes: [markdownContentType, .plainText], onPick: { handlePlanImportResult(.success($0)) })
     }
 
     private func presentOpenPanel(allowedContentTypes: [UTType], onPick: @escaping (URL) -> Void) {
@@ -1136,14 +1138,30 @@ struct MainChatWindowView: View {
             && !viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Uploads a plan file for the Website Helper. Every failure is reported in an alert; nothing is
+    /// dropped silently.
     private func handlePlanImportResult(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
-        guard url.startAccessingSecurityScopedResource() else { return }
-        defer { url.stopAccessingSecurityScopedResource() }
-        guard
-            let text = try? String(contentsOf: url, encoding: .utf8),
-            let plan = try? MarkdownPlanImporter().importPlan(markdownText: text, fileName: url.lastPathComponent)
-        else { return }
+        switch result {
+        case .failure(let error):
+            documentAttachmentAlertMessage = error.localizedDescription
+        case .success(let url):
+            guard url.startAccessingSecurityScopedResource() else {
+                documentAttachmentAlertMessage = String(localized: "Couldn't access that file.")
+                return
+            }
+            defer { url.stopAccessingSecurityScopedResource() }
+            switch WebsitePlanFileLoader().loadPlan(from: url) {
+            case .success(let plan):
+                applyPlan(plan)
+            case .failure(let error):
+                documentAttachmentAlertMessage = error.message
+            }
+        }
+    }
+
+    /// Makes `plan` the checklist the Website Helper follows. The "Using this file for instructions"
+    /// line above the composer reflects it.
+    private func applyPlan(_ plan: WebsitePlan) {
         planProgressController.setActivePlan(plan)
         updateFloatingChecklistVisibility()
     }
@@ -1171,6 +1189,12 @@ struct MainChatWindowView: View {
             // The document is reference material, not chat text: the full text goes to the store, the
             // system prompt names it, and the model reads it with its document tools on demand.
             Task { await coordinator.attachDocument(fileName: url.lastPathComponent, text: text) }
+            // In the Website Helper a file that is laid out as a plan (headings with - [ ] steps) is
+            // the user's instructions, the same as Upload Plan; any other file stays reference material.
+            if selectedMode == .websiteHelper,
+               case .success(let plan) = WebsitePlanFileLoader().loadPlan(fromText: text, fileName: url.lastPathComponent) {
+                applyPlan(plan)
+            }
         }
     }
 }

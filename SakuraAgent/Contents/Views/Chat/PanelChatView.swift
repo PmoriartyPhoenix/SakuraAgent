@@ -16,6 +16,10 @@ struct PanelChatView<EmptyState: View>: View {
     /// adds it to the draft (images are handled here, as draft attachments).
     /// Opens the window's attach picker, the same one the toolbar's attach button opens.
     let onRequestAttachment: () -> Void
+    /// The file the Website Helper is currently following as its plan, or `nil`. Shown as a line
+    /// above the composer so it is always clear a file is being used for instructions.
+    let instructionsFileName: String?
+    let onClearInstructions: () -> Void
     @ViewBuilder let emptyState: () -> EmptyState
 
     @Environment(ChatViewModel.self) private var viewModel
@@ -218,6 +222,7 @@ struct PanelChatView<EmptyState: View>: View {
     private var composer: some View {
         @Bindable var bindableViewModel = viewModel
         return VStack(alignment: .leading, spacing: 6) {
+            instructionsBanner
             draftAttachmentStrip
             HStack(alignment: .bottom, spacing: 8) {
                 attachButton
@@ -281,6 +286,30 @@ struct PanelChatView<EmptyState: View>: View {
                     }
                 }
             }
+        }
+    }
+
+    /// "Using this file for instructions": shown while a plan file drives the Website Helper's checklist.
+    @ViewBuilder
+    private var instructionsBanner: some View {
+        if let instructionsFileName {
+            HStack(spacing: 6) {
+                Image(systemName: "checklist")
+                Text(String(localized: "Using this file for instructions")).fontWeight(.semibold)
+                Text(instructionsFileName).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Button {
+                    onClearInstructions()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "Stop using this file for instructions"))
+            }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
