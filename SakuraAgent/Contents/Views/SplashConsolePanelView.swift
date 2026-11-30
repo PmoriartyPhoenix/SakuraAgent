@@ -27,15 +27,15 @@ struct SplashConsolePanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(String(localized: "Console"))
+                Text(appString("Console"))
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(String(localized: "Copy")) {
+                Button(appString("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
                 }
-                .help(String(localized: "Copy the console output"))
+                .help(appString("Copy the console output"))
                 .buttonStyle(.plain)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -49,7 +49,7 @@ struct SplashConsolePanelView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         if lines.isEmpty {
-                            Text(String(localized: "No output yet."))
+                            Text(appString("No output yet."))
                                 .foregroundStyle(.tertiary)
                         }
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in

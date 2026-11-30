@@ -11,12 +11,12 @@ struct ReferencesPanelView: View {
         let references = store.rankedReferences
         let maximumPrevalence = max(references.map(\.prevalence).max() ?? 0, 0.0001)
         VStack(alignment: .leading, spacing: 0) {
-            Text(String(localized: "References by prevalence"))
+            Text(appString("References by prevalence"))
                 .font(.headline)
                 .padding(10)
             if references.isEmpty {
                 ContentUnavailableView(
-                    String(localized: "No References Yet"),
+                    appString("No References Yet"),
                     systemImage: "list.number",
                     description: Text("Ask something that triggers a web or document search.")
                 )
@@ -38,7 +38,7 @@ struct ReferencesPanelView: View {
                                 .controlSize(.small)
                         }
                     }
-                    .help(String(localized: "Show only results from this source"))
+                    .help(appString("Show only results from this source"))
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("\(reference.source), \(reference.resultCount) results"))
                 }

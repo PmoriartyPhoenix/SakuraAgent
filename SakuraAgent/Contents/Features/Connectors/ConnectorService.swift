@@ -14,7 +14,7 @@ nonisolated enum ConnectorService: String, CaseIterable, Identifiable, Sendable,
 
     var displayName: String {
         switch self {
-        case .local: return String(localized: "This Mac (Ollama)")
+        case .local: return appString("This Mac (Ollama)")
         case .anthropic: return "Anthropic"
         case .openAI: return "OpenAI"
         case .gemini: return "Google Gemini"
@@ -25,7 +25,7 @@ nonisolated enum ConnectorService: String, CaseIterable, Identifiable, Sendable,
     /// Short label for badges.
     var shortName: String {
         switch self {
-        case .local: return String(localized: "Local")
+        case .local: return appString("Local")
         case .anthropic: return "Anthropic"
         case .openAI: return "OpenAI"
         case .gemini: return "Gemini"

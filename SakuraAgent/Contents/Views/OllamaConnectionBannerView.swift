@@ -10,15 +10,15 @@ struct OllamaConnectionBannerView: View {
             HStack {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(.yellow)
-                Text(String(localized: "Ollama stopped responding."))
+                Text(appString("Ollama stopped responding."))
                 Spacer()
                 if monitor.isRestarting {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(String(localized: "Restart")) {
+                    Button(appString("Restart")) {
                         Task { await monitor.restart() }
                     }
-                    .help(String(localized: "Restart the Ollama service"))
+                    .help(appString("Restart the Ollama service"))
                 }
             }
             .padding(8)

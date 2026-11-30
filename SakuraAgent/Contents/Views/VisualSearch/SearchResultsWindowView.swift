@@ -35,21 +35,21 @@ struct SearchResultsWindowView: View {
         .toolbar {
             ToolbarItemGroup {
                 Toggle(isOn: $isShowingReferences) {
-                    Label(String(localized: "References"), systemImage: "list.number")
+                    Label(appString("References"), systemImage: "list.number")
                 }
                 if !store.isolatedKeywordIDs.isEmpty || !store.textFilter.isEmpty || store.focusedKeywordID != nil {
-                    Button(String(localized: "Clear Filters")) {
+                    Button(appString("Clear Filters")) {
                         store.clearFilters()
                     }
-                    .help(String(localized: "Remove all filters and show every result"))
+                    .help(appString("Remove all filters and show every result"))
                 }
             }
         }
         .alert(
-            String(localized: "This page was blocked"),
+            appString("This page was blocked"),
             isPresented: Binding(get: { safeBrowsingWarning != nil }, set: { if !$0 { safeBrowsingWarning = nil } })
         ) {
-            Button(String(localized: "OK"), role: .cancel) {}
+            Button(appString("OK"), role: .cancel) {}
         } message: {
             Text(safeBrowsingWarning ?? "")
         }
@@ -60,7 +60,7 @@ struct SearchResultsWindowView: View {
     private var content: some View {
         if store.items.isEmpty {
             ContentUnavailableView(
-                String(localized: "No Results Yet"),
+                appString("No Results Yet"),
                 systemImage: "list.bullet.rectangle",
                 description: Text("Ask something that triggers a web or document search.")
             )
@@ -73,24 +73,24 @@ struct SearchResultsWindowView: View {
 
     private var resultsTable: some View {
         Table(store.visibleItems, sortOrder: $tableSortOrder) {
-            TableColumn(String(localized: "Result"), value: \.title) { item in
+            TableColumn(appString("Result"), value: \.title) { item in
                 resultCell(for: item)
             }
             .width(min: 220, ideal: 320)
 
-            TableColumn(String(localized: "Source"), value: \.sourceLabel) { item in
+            TableColumn(appString("Source"), value: \.sourceLabel) { item in
                 Text(item.sourceLabel)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .width(min: 100, ideal: 160)
 
-            TableColumn(String(localized: "Relevance"), value: \.relevance) { item in
+            TableColumn(appString("Relevance"), value: \.relevance) { item in
                 RelevanceGaugeView(relevance: item.relevance)
             }
             .width(100)
 
-            TableColumn(String(localized: "Keywords")) { item in
+            TableColumn(appString("Keywords")) { item in
                 keywordTags(for: item)
             }
             .width(min: 120, ideal: 200)
@@ -106,10 +106,10 @@ struct SearchResultsWindowView: View {
         }
         .contextMenu(forSelectionType: SearchResultItem.ID.self) { selectedIDs in
             if let id = selectedIDs.first, let item = store.items.first(where: { $0.id == id }), case .document(let fileURL) = item.kind {
-                Button(String(localized: "Reveal in Finder")) {
+                Button(appString("Reveal in Finder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([fileURL])
                 }
-                .help(String(localized: "Show this file in Finder"))
+                .help(appString("Show this file in Finder"))
             }
         } primaryAction: { selectedIDs in
             guard let id = selectedIDs.first, let item = store.items.first(where: { $0.id == id }) else { return }
@@ -195,7 +195,7 @@ struct SearchResultsWindowView: View {
                 break
             case .blockedBySafeBrowsing(let threatTypes):
                 let threatList = threatTypes.joined(separator: ", ")
-                safeBrowsingWarning = String(localized: "Google Safe Browsing flagged this page (\(threatList)), so it wasn't opened.")
+                safeBrowsingWarning = appString("Google Safe Browsing flagged this page (\(threatList)), so it wasn't opened.")
             }
         case .document(let fileURL):
             guard FileManager.default.fileExists(atPath: fileURL.path) else { return }

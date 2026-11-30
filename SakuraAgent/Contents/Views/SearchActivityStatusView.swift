@@ -14,11 +14,11 @@ struct SearchActivityStatusView: View {
         case .idle:
             EmptyView()
         case .searching(let query):
-            statusLine(String(localized: "Searching the web for: \(query)"))
+            statusLine(appString("Searching the web for: \(query)"))
         case .readingResults(let siteNames):
-            statusLine(String(localized: "Reading results from \(siteNames.joined(separator: ", "))"))
+            statusLine(appString("Reading results from \(siteNames.joined(separator: ", "))"))
         case .writingAnswer:
-            statusLine(String(localized: "Writing the answer"))
+            statusLine(appString("Writing the answer"))
         case .collapsed(let sources):
             collapsedLine(sources)
         }
@@ -34,7 +34,7 @@ struct SearchActivityStatusView: View {
 
     private func collapsedLine(_ sources: [SearchResult]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(String(localized: "Searched the web"))
+            Text(appString("Searched the web"))
                 .font(.caption)
                 .italic()
                 .foregroundStyle(.secondary)

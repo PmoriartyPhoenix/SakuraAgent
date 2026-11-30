@@ -13,12 +13,12 @@ enum InstallActivitySummary {
         isUpgrading: Bool,
         isSearchSetupRunning: Bool
     ) -> String? {
-        if isStartupInstallRunning { return String(localized: "Installing…") }
-        if let optionalModelPullName { return String(localized: "Downloading \(optionalModelPullName)…") }
-        if isSympyInstalling { return String(localized: "Installing equation solving (sympy)…") }
-        if isMathStepsInstalling { return String(localized: "Installing step-by-step algebra…") }
-        if isUpgrading { return String(localized: "Upgrading…") }
-        if isSearchSetupRunning { return String(localized: "Setting up search engine…") }
+        if isStartupInstallRunning { return appString("Installing…") }
+        if let optionalModelPullName { return appString("Downloading \(optionalModelPullName)…") }
+        if isSympyInstalling { return appString("Installing equation solving (sympy)…") }
+        if isMathStepsInstalling { return appString("Installing step-by-step algebra…") }
+        if isUpgrading { return appString("Upgrading…") }
+        if isSearchSetupRunning { return appString("Setting up search engine…") }
         return nil
     }
 }
@@ -49,12 +49,12 @@ struct InstallActivityBarView: View {
                     isConsoleExpanded.toggle()
                 } label: {
                     Label(
-                        isConsoleExpanded ? String(localized: "Hide output") : String(localized: "Show output"),
+                        isConsoleExpanded ? appString("Hide output") : appString("Show output"),
                         systemImage: isConsoleExpanded ? "chevron.down" : "chevron.up"
                     )
                     .font(.caption)
                 }
-                .help(String(localized: "Show or hide the install output"))
+                .help(appString("Show or hide the install output"))
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
             }
@@ -75,7 +75,7 @@ struct InstallActivityBarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if lines.isEmpty {
-                        Text(String(localized: "No output yet."))
+                        Text(appString("No output yet."))
                             .foregroundStyle(.tertiary)
                     }
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in

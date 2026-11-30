@@ -15,18 +15,18 @@ struct SearxngPythonHelpView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(String(localized: "Web search needs Python 3.10 or newer"), systemImage: "exclamationmark.triangle")
+            Label(appString("Web search needs Python 3.10 or newer"), systemImage: "exclamationmark.triangle")
                 .font(.callout.bold())
             HStack {
                 if isHomebrewAvailable {
-                    Button(String(localized: "Install Python with Homebrew"), action: onInstallWithHomebrew)
-                    .help(String(localized: "Install Python using Homebrew"))
+                    Button(appString("Install Python with Homebrew"), action: onInstallWithHomebrew)
+                    .help(appString("Install Python using Homebrew"))
                 }
-                Button(String(localized: "How to get Python")) { isShowingHowTo.toggle() }
+                Button(appString("How to get Python")) { isShowingHowTo.toggle() }
                     .popover(isPresented: $isShowingHowTo) { howToContent }
             }
             if !isHomebrewAvailable {
-                Text(String(localized: "Homebrew isn't installed, so the one-click option isn't available."))
+                Text(appString("Homebrew isn't installed, so the one-click option isn't available."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -35,21 +35,21 @@ struct SearxngPythonHelpView: View {
 
     private var howToContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Get Python 3.10 or newer")).font(.headline)
-            Text(String(localized: "Option 1 — the official installer"))
+            Text(appString("Get Python 3.10 or newer")).font(.headline)
+            Text(appString("Option 1 — the official installer"))
                 .font(.subheadline.bold())
-            Link(String(localized: "Download Python for macOS (python.org)"), destination: Self.pythonDownloadURL)
-                .help(String(localized: "Open the download page in your browser"))
-            Text(String(localized: "Option 2 — Homebrew, in Terminal"))
+            Link(appString("Download Python for macOS (python.org)"), destination: Self.pythonDownloadURL)
+                .help(appString("Open the download page in your browser"))
+            Text(appString("Option 2 — Homebrew, in Terminal"))
                 .font(.subheadline.bold())
             HStack {
                 Text(Self.homebrewCommand).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                Button(String(localized: "Copy")) {
+                Button(appString("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(Self.homebrewCommand, forType: .string)
                 }
             }
-            Text(String(localized: "Apple's built-in python3 is often older than 3.10. When Python is installed, press Retry (or Run checks again in Settings) to finish setting up search."))
+            Text(appString("Apple's built-in python3 is often older than 3.10. When Python is installed, press Retry (or Run checks again in Settings) to finish setting up search."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

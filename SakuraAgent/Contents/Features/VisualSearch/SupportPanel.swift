@@ -22,11 +22,11 @@ nonisolated enum SupportPanel: String, CaseIterable, Identifiable, Equatable, Se
 
     var title: String {
         switch self {
-        case .map: String(localized: "Map")
-        case .links: String(localized: "Links and References")
-        case .graph: String(localized: "Search Graph")
-        case .math: String(localized: "Math Steps")
-        case .folders: String(localized: "Document Folders")
+        case .map: appString("Map")
+        case .links: appString("Links and References")
+        case .graph: appString("Search Graph")
+        case .math: appString("Math Steps")
+        case .folders: appString("Document Folders")
         }
     }
 

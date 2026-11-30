@@ -6,14 +6,14 @@ nonisolated enum PadOperation: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .solve: String(localized: "Solve")
-        case .expand: String(localized: "Expand")
-        case .factor: String(localized: "Factor")
-        case .simplify: String(localized: "Simplify")
-        case .derivative: String(localized: "Derivative")
-        case .integral: String(localized: "Integral")
-        case .limit: String(localized: "Limit")
-        case .graph: String(localized: "Graph")
+        case .solve: appString("Solve")
+        case .expand: appString("Expand")
+        case .factor: appString("Factor")
+        case .simplify: appString("Simplify")
+        case .derivative: appString("Derivative")
+        case .integral: appString("Integral")
+        case .limit: appString("Limit")
+        case .graph: appString("Graph")
         }
     }
 
@@ -37,11 +37,11 @@ nonisolated enum PadMathError: Error, Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .nothingWritten: String(localized: "Write or draw something first.")
-        case .needsEquals: String(localized: "Add an = to solve for the letter.")
-        case .expectsExpression: String(localized: "This needs an expression, not an equation.")
-        case .noVariable: String(localized: "There is no letter to work with.")
-        case .badRange: String(localized: "The graph range needs a smaller number first, then a bigger one.")
+        case .nothingWritten: appString("Write or draw something first.")
+        case .needsEquals: appString("Add an = to solve for the letter.")
+        case .expectsExpression: appString("This needs an expression, not an equation.")
+        case .noVariable: appString("There is no letter to work with.")
+        case .badRange: appString("The graph range needs a smaller number first, then a bigger one.")
         }
     }
 }

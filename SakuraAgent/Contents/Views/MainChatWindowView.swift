@@ -139,26 +139,26 @@ struct MainChatWindowView: View {
                 Button {
                     presentAttachmentPicker()
                 } label: {
-                    Label(String(localized: "Attach a file"), systemImage: "doc.badge.plus")
+                    Label(appString("Attach a file"), systemImage: "doc.badge.plus")
                 }
                 .disabled(coordinator.viewModel.isGenerating || coordinator.isPanelTurnInFlight)
-                .help(String(localized: "Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
-                .accessibilityLabel(String(localized: "Attach a file"))
+                .help(appString("Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
+                .accessibilityLabel(appString("Attach a file"))
                 if selectedMode == .websiteHelper {
                     Button {
                         presentPlanPicker()
                     } label: {
-                        Label(String(localized: "Upload Plan"), systemImage: "list.bullet.clipboard")
+                        Label(appString("Upload Plan"), systemImage: "list.bullet.clipboard")
                     }
-                    .help(String(localized: "Use a checklist file as your instructions for this site"))
-                    .accessibilityLabel(String(localized: "Upload Plan"))
+                    .help(appString("Use a checklist file as your instructions for this site"))
+                    .accessibilityLabel(appString("Upload Plan"))
                     Button {
                         floatingChecklistController.toggleVisibility()
                     } label: {
-                        Label(String(localized: "Checklist"), systemImage: "checklist")
+                        Label(appString("Checklist"), systemImage: "checklist")
                     }
-                    .help(String(localized: "Show or hide the floating step-by-step checklist"))
-                    .accessibilityLabel(String(localized: "Toggle floating checklist"))
+                    .help(appString("Show or hide the floating step-by-step checklist"))
+                    .accessibilityLabel(appString("Toggle floating checklist"))
                 }
                 if selectedMode == .websiteHelper || selectedMode == .generalHelper {
                     pagePointerButton
@@ -173,10 +173,10 @@ struct MainChatWindowView: View {
                 Button {
                     isShowingSettings = true
                 } label: {
-                    Label(String(localized: "Settings"), systemImage: "gear")
+                    Label(appString("Settings"), systemImage: "gear")
                 }
-                .help(String(localized: "Open settings"))
-                .accessibilityLabel(String(localized: "Settings"))
+                .help(appString("Open settings"))
+                .accessibilityLabel(appString("Settings"))
             }
         }
         .task {
@@ -337,40 +337,40 @@ struct MainChatWindowView: View {
             AccessibilityPermissionPromptView(controller: coordinator.webPointerOverlayController)
         }
         .alert(
-            String(localized: "Open this page in Safari?"),
+            appString("Open this page in Safari?"),
             isPresented: isShowingPendingSafariNavigation,
             presenting: coordinator.webPointerOverlayController.pendingNavigation
         ) { _ in
-            Button(String(localized: "Open")) {
+            Button(appString("Open")) {
                 Task { await coordinator.webPointerOverlayController.confirmPendingNavigation() }
             }
-            Button(String(localized: "Cancel"), role: .cancel) { coordinator.webPointerOverlayController.denyPendingNavigation() }
+            Button(appString("Cancel"), role: .cancel) { coordinator.webPointerOverlayController.denyPendingNavigation() }
         } message: { pending in
             Text("\(pending.url.absoluteString) — \(pending.reason)")
         }
         .alert(
-            String(localized: "This page was blocked"),
+            appString("This page was blocked"),
             isPresented: isShowingBlockedNavigationWarning
         ) {
-            Button(String(localized: "OK"), role: .cancel) {}
+            Button(appString("OK"), role: .cancel) {}
         } message: {
             Text(coordinator.webPointerOverlayController.blockedNavigationWarning ?? "")
         }
         .alert(
-            String(localized: "Voice input isn't available"),
+            appString("Voice input isn't available"),
             isPresented: Binding(get: { voiceInputAlertMessage != nil }, set: { if !$0 { voiceInputAlertMessage = nil } }),
             presenting: voiceInputAlertMessage
         ) { _ in
-            Button(String(localized: "OK")) { voiceInputAlertMessage = nil }
+            Button(appString("OK")) { voiceInputAlertMessage = nil }
         } message: { message in
             Text(message)
         }
         .alert(
-            String(localized: "Couldn't attach that document"),
+            appString("Couldn't attach that document"),
             isPresented: Binding(get: { documentAttachmentAlertMessage != nil }, set: { if !$0 { documentAttachmentAlertMessage = nil } }),
             presenting: documentAttachmentAlertMessage
         ) { _ in
-            Button(String(localized: "OK")) { documentAttachmentAlertMessage = nil }
+            Button(appString("OK")) { documentAttachmentAlertMessage = nil }
         } message: { message in
             Text(message)
         }
@@ -447,14 +447,14 @@ struct MainChatWindowView: View {
             }
         } label: {
             Label(
-                String(localized: "Page Pointer"),
+                appString("Page Pointer"),
                 systemImage: coordinator.webPointerOverlayController.isActive ? "hand.point.up.left.fill" : "hand.point.up.left"
             )
         }
-        .accessibilityLabel(String(localized: "Toggle page-pointer overlay"))
+        .accessibilityLabel(appString("Toggle page-pointer overlay"))
         .help(coordinator.webPointerOverlayController.isActive
-            ? String(localized: "Turn off page pointer")
-            : String(localized: "Turn on page pointer"))
+            ? appString("Turn off page pointer")
+            : appString("Turn on page pointer"))
     }
 
     /// Extracted to a separately-type-checked computed property — inlining
@@ -516,8 +516,8 @@ struct MainChatWindowView: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Chat history"))
-        .help(String(localized: "Chat history"))
+        .accessibilityLabel(appString("Chat history"))
+        .help(appString("Chat history"))
     }
 
     /// Toggles `ReadAloudSettingsStore` (default off) — when on, each
@@ -533,10 +533,10 @@ struct MainChatWindowView: View {
                 .foregroundStyle(coordinator.isReadAloudEnabled ? Color.accentColor : Color.secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Read responses aloud"))
+        .accessibilityLabel(appString("Read responses aloud"))
         .help(coordinator.isReadAloudEnabled
-            ? String(localized: "Stop reading responses aloud")
-            : String(localized: "Read responses aloud"))
+            ? appString("Stop reading responses aloud")
+            : appString("Read responses aloud"))
     }
 
     /// Dictates in whichever language the toolbar's language selector is
@@ -553,8 +553,8 @@ struct MainChatWindowView: View {
                 .symbolEffect(.pulse, isActive: voiceInputCoordinator.isListening)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Voice input"))
-        .help(voiceInputCoordinator.isListening ? String(localized: "Stop dictation") : String(localized: "Start dictation"))
+        .accessibilityLabel(appString("Voice input"))
+        .help(voiceInputCoordinator.isListening ? appString("Stop dictation") : appString("Start dictation"))
     }
 
     /// Opens the Equation Pad: draw math on the trackpad with a finger, or
@@ -572,8 +572,8 @@ struct MainChatWindowView: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Scan homework page"))
-        .help(String(localized: "Scan a homework page with the camera or an iPhone and read its equations"))
+        .accessibilityLabel(appString("Scan homework page"))
+        .help(appString("Scan a homework page with the camera or an iPhone and read its equations"))
     }
 
     private var isHomeworkHelperActive: Bool {
@@ -592,10 +592,10 @@ struct MainChatWindowView: View {
                 .foregroundStyle(equationInputCoordinator.isPadOpen ? Color.accentColor : Color.secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Equation input"))
+        .accessibilityLabel(appString("Equation input"))
         .help(equationInputCoordinator.isPadOpen
-            ? String(localized: "Close equation pad")
-            : String(localized: "Open equation pad"))
+            ? appString("Close equation pad")
+            : appString("Open equation pad"))
     }
 
     /// Opens the standalone word/kanji lookup window — a plain reference
@@ -610,8 +610,8 @@ struct MainChatWindowView: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "Look up a word or kanji"))
-        .help(String(localized: "Look up a word or kanji"))
+        .accessibilityLabel(appString("Look up a word or kanji"))
+        .help(appString("Look up a word or kanji"))
     }
 
     /// Opens the standalone window for viewing, adding, and editing what
@@ -627,8 +627,8 @@ struct MainChatWindowView: View {
                 .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "View learned preferences"))
-        .help(String(localized: "View learned preferences"))
+        .accessibilityLabel(appString("View learned preferences"))
+        .help(appString("View learned preferences"))
     }
 
     /// A thin, bottom-right status line showing which mode Auto actually
@@ -648,7 +648,7 @@ struct MainChatWindowView: View {
                 Text(resolvedTitle)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
-                    .accessibilityLabel(String(localized: "Auto picked \(resolvedTitle)"))
+                    .accessibilityLabel(appString("Auto picked \(resolvedTitle)"))
             }
             .padding(.trailing, 10)
             .padding(.bottom, 4)
@@ -677,12 +677,12 @@ struct MainChatWindowView: View {
     private var checkMyAnswerBanner: some View {
         if detectedCheckMyAnswerSplit != nil {
             HStack {
-                Text(String(localized: "This looks like a problem with an answer."))
+                Text(appString("This looks like a problem with an answer."))
                 Spacer()
-                Button(String(localized: "Check it")) {
+                Button(appString("Check it")) {
                     isShowingCheckMyAnswerPopup = true
                 }
-                .help(String(localized: "Check your answer against the problem"))
+                .help(appString("Check your answer against the problem"))
             }
             .font(.callout)
             .padding(8)
@@ -709,17 +709,17 @@ struct MainChatWindowView: View {
     private var mathNotationBanner: some View {
         if let detectedMathNotation {
             HStack {
-                Text(String(localized: "This looks like a math problem:"))
+                Text(appString("This looks like a math problem:"))
                 Text(detectedMathNotation)
                     .font(.callout.monospaced())
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer()
-                Button(String(localized: "Convert")) {
+                Button(appString("Convert")) {
                     coordinator.viewModel.inputText = detectedMathNotation
                     self.detectedMathNotation = nil
                 }
-                .help(String(localized: "Replace your text with the math notation"))
+                .help(appString("Replace your text with the math notation"))
             }
             .font(.callout)
             .padding(8)
@@ -765,10 +765,10 @@ struct MainChatWindowView: View {
                 Text(promptSafetyWarning)
                     .font(.callout)
                 Spacer()
-                Button(String(localized: "Dismiss")) {
+                Button(appString("Dismiss")) {
                     self.promptSafetyWarning = nil
                 }
-                .help(String(localized: "Hide this warning"))
+                .help(appString("Hide this warning"))
             }
             .padding(8)
             .background(.orange.opacity(0.12))
@@ -789,7 +789,7 @@ struct MainChatWindowView: View {
             guard !Task.isCancelled else { return }
             if let verdict, !verdict.isSafe {
                 promptSafetyWarning = verdict.reason.isEmpty
-                    ? String(localized: "This message may not be appropriate — consider rephrasing before sending.")
+                    ? appString("This message may not be appropriate — consider rephrasing before sending.")
                     : verdict.reason
             } else {
                 promptSafetyWarning = nil
@@ -814,13 +814,13 @@ struct MainChatWindowView: View {
                         .controlSize(.small)
                 } else {
                     if chatTriggerFailed {
-                        Text(String(localized: "Couldn't do that."))
+                        Text(appString("Couldn't do that."))
                             .foregroundStyle(.secondary)
                     }
-                    Button(chatTriggerFailed ? String(localized: "Retry") : bannerButtonTitle(for: detectedChatTrigger)) {
+                    Button(chatTriggerFailed ? appString("Retry") : bannerButtonTitle(for: detectedChatTrigger)) {
                         Task { await runChatTrigger(detectedChatTrigger) }
                     }
-                    .help(chatTriggerFailed ? String(localized: "Try the action again") : bannerButtonHelp(for: detectedChatTrigger))
+                    .help(chatTriggerFailed ? appString("Try the action again") : bannerButtonHelp(for: detectedChatTrigger))
                 }
             }
             .font(.callout)
@@ -834,11 +834,11 @@ struct MainChatWindowView: View {
         case .lastResponse(let trigger) where trigger.kind == .statusCheck || trigger.kind == .statusCheckResults:
             return trigger.action.summary
         case .lastResponse(let trigger) where trigger.kind == .custom:
-            return String(localized: "\(trigger.action.summary) — put the prompt in")
+            return appString("\(trigger.action.summary) — put the prompt in")
         case .specificText(let trigger, let text) where trigger.kind == .custom:
             return "\(trigger.action.summary): \"\(text)\""
         case .lastResponse(let trigger):
-            return String(localized: "\(trigger.action.summary) — last response")
+            return appString("\(trigger.action.summary) — last response")
         case .specificText(let trigger, let text):
             return "\(trigger.action.summary): \"\(text)\""
         }
@@ -846,24 +846,24 @@ struct MainChatWindowView: View {
 
     private func bannerButtonTitle(for match: ChatTriggerMatch) -> String {
         switch match {
-        case .lastResponse(let trigger) where trigger.kind == .statusCheck: return String(localized: "Run")
-        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults: return String(localized: "Show")
-        case .lastResponse(let trigger) where trigger.kind == .custom: return String(localized: "Insert")
-        case .specificText(let trigger, _) where trigger.kind == .custom: return String(localized: "Insert")
-        case .lastResponse: return String(localized: "Show")
-        case .specificText: return String(localized: "Convert")
+        case .lastResponse(let trigger) where trigger.kind == .statusCheck: return appString("Run")
+        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults: return appString("Show")
+        case .lastResponse(let trigger) where trigger.kind == .custom: return appString("Insert")
+        case .specificText(let trigger, _) where trigger.kind == .custom: return appString("Insert")
+        case .lastResponse: return appString("Show")
+        case .specificText: return appString("Convert")
         }
     }
 
     /// The tooltip for the trigger banner's button, matching `bannerButtonTitle(for:)`.
     private func bannerButtonHelp(for match: ChatTriggerMatch) -> String {
         switch match {
-        case .lastResponse(let trigger) where trigger.kind == .statusCheck: return String(localized: "Run the status check")
-        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults: return String(localized: "Show the result in a pop-up")
-        case .lastResponse(let trigger) where trigger.kind == .custom: return String(localized: "Insert the saved text into your message")
-        case .specificText(let trigger, _) where trigger.kind == .custom: return String(localized: "Insert the saved text into your message")
-        case .lastResponse: return String(localized: "Show the result in a pop-up")
-        case .specificText: return String(localized: "Convert your text as suggested")
+        case .lastResponse(let trigger) where trigger.kind == .statusCheck: return appString("Run the status check")
+        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults: return appString("Show the result in a pop-up")
+        case .lastResponse(let trigger) where trigger.kind == .custom: return appString("Insert the saved text into your message")
+        case .specificText(let trigger, _) where trigger.kind == .custom: return appString("Insert the saved text into your message")
+        case .lastResponse: return appString("Show the result in a pop-up")
+        case .specificText: return appString("Convert your text as suggested")
         }
     }
 
@@ -922,7 +922,7 @@ struct MainChatWindowView: View {
             }
 
         case .lastResponse(let trigger):
-            if trigger.kind == .kanjiLookup, case .teachLookupMethod(let prompt) = KanjiLookupModeBehavior.behavior(for: selectedMode, lookupSubject: String(localized: "the kanji in my last message")) {
+            if trigger.kind == .kanjiLookup, case .teachLookupMethod(let prompt) = KanjiLookupModeBehavior.behavior(for: selectedMode, lookupSubject: appString("the kanji in my last message")) {
                 coordinator.viewModel.inputText = prompt
                 detectedChatTrigger = nil
                 return
@@ -992,11 +992,11 @@ struct MainChatWindowView: View {
         }
         switch voiceInputCoordinator.state {
         case .permissionDenied:
-            voiceInputAlertMessage = String(localized: "SakuraAgent needs microphone and speech recognition access. Enable it in System Settings > Privacy & Security.")
+            voiceInputAlertMessage = appString("SakuraAgent needs microphone and speech recognition access. Enable it in System Settings > Privacy & Security.")
         case .unavailable:
-            voiceInputAlertMessage = String(localized: "Speech recognition isn't available right now. Check your internet connection and try again.")
+            voiceInputAlertMessage = appString("Speech recognition isn't available right now. Check your internet connection and try again.")
         case .failed(let message):
-            voiceInputAlertMessage = String(localized: "Voice input stopped unexpectedly: \(message)")
+            voiceInputAlertMessage = appString("Voice input stopped unexpectedly: \(message)")
         case .idle, .requestingPermission, .listening:
             break
         }
@@ -1049,7 +1049,7 @@ struct MainChatWindowView: View {
     @ViewBuilder
     private var modelPickerMenu: some View {
         Menu {
-            modelPickerRow(title: String(localized: "Auto"), isSelected: coordinator.pinnedModelName == nil && coordinator.activeCloudMainService == nil) {
+            modelPickerRow(title: appString("Auto"), isSelected: coordinator.pinnedModelName == nil && coordinator.activeCloudMainService == nil) {
                 coordinator.pinModel(nil)
             }
             ForEach(installedModelNames, id: \.self) { name in
@@ -1061,7 +1061,7 @@ struct MainChatWindowView: View {
             // mode allows cloud; picking one is always an explicit choice.
             if !coordinator.cloudMainModelChoices.isEmpty {
                 Divider()
-                Section(String(localized: "Cloud — sends your chat off this Mac")) {
+                Section(appString("Cloud — sends your chat off this Mac")) {
                     ForEach(coordinator.cloudMainModelChoices) { service in
                         modelPickerRow(title: service.displayName, isSelected: coordinator.activeCloudMainService == service) {
                             coordinator.selectCloudMainModel(service)
@@ -1073,11 +1073,11 @@ struct MainChatWindowView: View {
             if let cloudService = coordinator.activeCloudMainService {
                 Label(cloudService.shortName, systemImage: cloudService.symbolName).foregroundStyle(.orange)
             } else {
-                Label(coordinator.pinnedModelName ?? String(localized: "Auto"), systemImage: "cpu")
+                Label(coordinator.pinnedModelName ?? appString("Auto"), systemImage: "cpu")
             }
         }
-        .help(String(localized: "Choose which AI model answers your messages"))
-        .accessibilityLabel(String(localized: "Model"))
+        .help(appString("Choose which AI model answers your messages"))
+        .accessibilityLabel(appString("Model"))
     }
 
     private func modelPickerRow(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -1166,7 +1166,7 @@ struct MainChatWindowView: View {
             documentAttachmentAlertMessage = error.localizedDescription
         case .success(let url):
             guard url.startAccessingSecurityScopedResource() else {
-                documentAttachmentAlertMessage = String(localized: "Couldn't access that file.")
+                documentAttachmentAlertMessage = appString("Couldn't access that file.")
                 return
             }
             defer { url.stopAccessingSecurityScopedResource() }
@@ -1194,12 +1194,12 @@ struct MainChatWindowView: View {
             documentAttachmentAlertMessage = error.localizedDescription
         case .success(let url):
             guard url.startAccessingSecurityScopedResource() else {
-                documentAttachmentAlertMessage = String(localized: "Couldn't access that file.")
+                documentAttachmentAlertMessage = appString("Couldn't access that file.")
                 return
             }
             defer { url.stopAccessingSecurityScopedResource() }
             guard let text = AttachedDocumentTextReader().readText(from: url) else {
-                documentAttachmentAlertMessage = String(localized: "Couldn't read text from that file. Supported: text, Markdown, Pages, Word, RTF, PDF, HTML, code and math documents.")
+                documentAttachmentAlertMessage = appString("Couldn't read text from that file. Supported: text, Markdown, Pages, Word, RTF, PDF, HTML, code and math documents.")
                 return
             }
             // Kept for Website Helper: if the model decides (via `import_attached_document_as_plan`)

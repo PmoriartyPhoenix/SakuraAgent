@@ -14,13 +14,13 @@ nonisolated enum WebsitePlanFileError: Error, Equatable {
     var message: String {
         switch self {
         case .unreadable:
-            String(localized: "Couldn't read text from that file. Use a text or Markdown file.")
+            appString("Couldn't read text from that file. Use a text or Markdown file.")
         case .empty:
-            String(localized: "That file is empty.")
+            appString("That file is empty.")
         case .noHeadings:
-            String(localized: "That file has no headings, so it can't be used as a plan. Start each section with a # heading and list its steps as - [ ] items.")
+            appString("That file has no headings, so it can't be used as a plan. Start each section with a # heading and list its steps as - [ ] items.")
         case .noSteps:
-            String(localized: "That file has no checklist steps, so it can't be used as a plan. List the steps as - [ ] items under each heading.")
+            appString("That file has no checklist steps, so it can't be used as a plan. List the steps as - [ ] items under each heading.")
         }
     }
 }

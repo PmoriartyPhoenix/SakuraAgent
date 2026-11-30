@@ -43,7 +43,7 @@ struct TranslatedResponsePopupView: View {
                         .font(.body)
                         .textSelection(.enabled)
                 } else if didFail {
-                    Text(String(localized: "Couldn't do that — try again."))
+                    Text(appString("Couldn't do that — try again."))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -51,18 +51,18 @@ struct TranslatedResponsePopupView: View {
 
             HStack {
                 if result != nil {
-                    Button(String(localized: "Copy"), action: copyResult)
-                    .help(String(localized: "Copy the translation"))
+                    Button(appString("Copy"), action: copyResult)
+                    .help(appString("Copy the translation"))
                         .buttonStyle(.plain)
                 }
                 Spacer()
                 if didFail {
-                    Button(String(localized: "Try Again")) {
+                    Button(appString("Try Again")) {
                         Task { await run() }
                     }
                 }
-                Button(String(localized: "Done"), action: onDismiss)
-                .help(String(localized: "Close this window"))
+                Button(appString("Done"), action: onDismiss)
+                .help(appString("Close this window"))
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }

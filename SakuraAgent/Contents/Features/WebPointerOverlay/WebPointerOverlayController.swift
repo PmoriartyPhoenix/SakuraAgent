@@ -134,7 +134,7 @@ final class WebPointerOverlayController {
     }
 
     private static func blockedWarningMessage(threatTypes: [String]) -> String {
-        String(localized: "Google Safe Browsing flagged this page (\(threatTypes.joined(separator: ", "))), so it wasn't opened.")
+        appString("Google Safe Browsing flagged this page (\(threatTypes.joined(separator: ", "))), so it wasn't opened.")
     }
 
     func denyPendingNavigation() {

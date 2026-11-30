@@ -21,16 +21,16 @@ nonisolated enum GradeLevelSetting: Int, CaseIterable, Sendable, Equatable {
 
     var displayName: String {
         switch self {
-        case .grade1: String(localized: "Grade 1")
-        case .grade2: String(localized: "Grade 2")
-        case .grade3: String(localized: "Grade 3")
-        case .grade4: String(localized: "Grade 4")
-        case .grade5: String(localized: "Grade 5")
-        case .grade6: String(localized: "Grade 6")
-        case .middleSchool: String(localized: "Middle school")
-        case .highSchool: String(localized: "High school")
-        case .allLevels: String(localized: "All levels")
-        case .auto: String(localized: "Auto")
+        case .grade1: appString("Grade 1")
+        case .grade2: appString("Grade 2")
+        case .grade3: appString("Grade 3")
+        case .grade4: appString("Grade 4")
+        case .grade5: appString("Grade 5")
+        case .grade6: appString("Grade 6")
+        case .middleSchool: appString("Middle school")
+        case .highSchool: appString("High school")
+        case .allLevels: appString("All levels")
+        case .auto: appString("Auto")
         }
     }
 

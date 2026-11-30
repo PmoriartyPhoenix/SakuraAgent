@@ -21,7 +21,7 @@ struct RichContentViewerWindowView: View {
             ImageResultsGridView(query: query, results: results)
         case nil:
             ContentUnavailableView(
-                String(localized: "No results yet"),
+                appString("No results yet"),
                 systemImage: "photo.on.rectangle"
             )
         }
@@ -69,7 +69,7 @@ private struct ImageResultsGridView: View {
                         Button(result.pageURL.host ?? result.pageURL.absoluteString) {
                             Task { await open(result.pageURL) }
                         }
-                        .help(String(localized: "Open this page in your browser"))
+                        .help(appString("Open this page in your browser"))
                         .buttonStyle(.link)
                         .font(.caption2)
                     }
@@ -77,12 +77,12 @@ private struct ImageResultsGridView: View {
             }
             .padding()
         }
-        .navigationTitle(String(localized: "Images: \(query)"))
+        .navigationTitle(appString("Images: \(query)"))
         .alert(
-            String(localized: "This page was blocked"),
+            appString("This page was blocked"),
             isPresented: Binding(get: { safeBrowsingWarning != nil }, set: { if !$0 { safeBrowsingWarning = nil } })
         ) {
-            Button(String(localized: "OK"), role: .cancel) {}
+            Button(appString("OK"), role: .cancel) {}
         } message: {
             Text(safeBrowsingWarning ?? "")
         }
@@ -94,7 +94,7 @@ private struct ImageResultsGridView: View {
             break
         case .blockedBySafeBrowsing(let threatTypes):
             let threatList = threatTypes.joined(separator: ", ")
-            safeBrowsingWarning = String(localized: "Google Safe Browsing flagged this page (\(threatList)), so it wasn't opened.")
+            safeBrowsingWarning = appString("Google Safe Browsing flagged this page (\(threatList)), so it wasn't opened.")
         }
     }
 }

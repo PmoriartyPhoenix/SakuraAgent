@@ -51,9 +51,9 @@ struct HomeworkScanWindowView: View {
                         .overlay { highlightOverlay }
                 } else {
                     ContentUnavailableView(
-                        String(localized: "No page yet"),
+                        appString("No page yet"),
                         systemImage: "doc.viewfinder",
-                        description: Text(String(localized: "Import from an iPhone, use the camera, or open or drop an image of the page."))
+                        description: Text(appString("Import from an iPhone, use the camera, or open or drop an image of the page."))
                     )
                 }
             }
@@ -65,17 +65,17 @@ struct HomeworkScanWindowView: View {
     private var captureButtons: some View {
         HStack {
             Button { continuityHandle.showImportMenu() } label: {
-                Label(String(localized: "Import from iPhone"), systemImage: "iphone")
+                Label(appString("Import from iPhone"), systemImage: "iphone")
             }
-            .help(String(localized: "Import a photo of the page from your iPhone"))
+            .help(appString("Import a photo of the page from your iPhone"))
             Button { isShowingCamera.toggle() } label: {
-                Label(isShowingCamera ? String(localized: "Close Camera") : String(localized: "Camera"), systemImage: "camera")
+                Label(isShowingCamera ? appString("Close Camera") : appString("Camera"), systemImage: "camera")
             }
-            .help(isShowingCamera ? String(localized: "Turn the camera off") : String(localized: "Use the camera to photograph the page"))
+            .help(isShowingCamera ? appString("Turn the camera off") : appString("Use the camera to photograph the page"))
             Button { isShowingFileImporter = true } label: {
-                Label(String(localized: "Open Image…"), systemImage: "photo")
+                Label(appString("Open Image…"), systemImage: "photo")
             }
-            .help(String(localized: "Open an image file of the page"))
+            .help(appString("Open an image file of the page"))
             Spacer()
         }
     }
@@ -84,10 +84,10 @@ struct HomeworkScanWindowView: View {
     private var cameraView: some View {
         switch camera.status {
         case .denied:
-            ContentUnavailableView(String(localized: "Camera access is off"), systemImage: "camera.badge.ellipsis",
-                                   description: Text(String(localized: "Allow SakuraAgent in System Settings → Privacy & Security → Camera.")))
+            ContentUnavailableView(appString("Camera access is off"), systemImage: "camera.badge.ellipsis",
+                                   description: Text(appString("Allow SakuraAgent in System Settings → Privacy & Security → Camera.")))
         case .unavailable:
-            ContentUnavailableView(String(localized: "No camera found"), systemImage: "camera")
+            ContentUnavailableView(appString("No camera found"), systemImage: "camera")
         case .stopped:
             ProgressView()
         case .running:
@@ -101,9 +101,9 @@ struct HomeworkScanWindowView: View {
                             }
                         }
                     } label: {
-                        Label(String(localized: "Take Photo"), systemImage: "camera.circle.fill").font(.title3)
+                        Label(appString("Take Photo"), systemImage: "camera.circle.fill").font(.title3)
                     }
-                    .help(String(localized: "Capture the page now"))
+                    .help(appString("Capture the page now"))
                     .buttonStyle(.borderedProminent)
                     .padding()
                 }
@@ -134,9 +134,9 @@ struct HomeworkScanWindowView: View {
                 Button {
                     Task { await coordinator.scan() }
                 } label: {
-                    Label(String(localized: "Read Page"), systemImage: "text.viewfinder")
+                    Label(appString("Read Page"), systemImage: "text.viewfinder")
                 }
-                .help(String(localized: "Read the text and equations on the page"))
+                .help(appString("Read the text and equations on the page"))
                 .disabled(coordinator.pageImageData == nil || coordinator.phase == .reading)
                 if coordinator.phase == .reading { ProgressView().controlSize(.small) }
                 Spacer()
@@ -152,11 +152,11 @@ struct HomeworkScanWindowView: View {
             }
             Spacer(minLength: 0)
             HStack {
-                Text(String(localized: "Check each equation — a misread one would be taught wrong."))
+                Text(appString("Check each equation — a misread one would be taught wrong."))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(String(localized: "Insert into Chat")) { coordinator.insertAcceptedEquations() }
-                .help(String(localized: "Put the recognized text into the chat message"))
+                Button(appString("Insert into Chat")) { coordinator.insertAcceptedEquations() }
+                .help(appString("Put the recognized text into the chat message"))
                     .buttonStyle(.borderedProminent)
                     .disabled(!coordinator.candidates.contains { $0.isIncluded })
             }
@@ -171,12 +171,12 @@ struct HomeworkScanWindowView: View {
                 HStack {
                     Toggle("", isOn: $candidate.isIncluded).labelsHidden()
                     if let number = candidate.problemNumber { Text(number).font(.caption.bold()) }
-                    TextField(String(localized: "Equation"), text: $candidate.plainText)
+                    TextField(appString("Equation"), text: $candidate.plainText)
                         .textFieldStyle(.roundedBorder)
                     if candidate.needsReview {
                         Image(systemName: "exclamationmark.circle.fill")
                             .foregroundStyle(.orange)
-                            .help(String(localized: "The two readers disagreed (or only one was available). Check this one."))
+                            .help(appString("The two readers disagreed (or only one was available). Check this one."))
                     }
                 }
                 if !candidate.latex.isEmpty {

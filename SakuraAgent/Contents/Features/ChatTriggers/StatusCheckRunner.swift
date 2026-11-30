@@ -76,38 +76,38 @@ nonisolated struct StatusCheckRunner: Sendable {
         // 1. Is the chat model already working on something? Skipped when the
         // check is run by the model itself mid-reply, where the answer is always "yes".
         if includesChatActivityStep { await record(StatusCheckStep(
-            title: String(localized: "Chat model activity"),
+            title: appString("Chat model activity"),
             outcome: isChatBusy ? .warning : .ok,
             detail: isChatBusy
-                ? String(localized: "Busy — it is answering a message right now")
-                : String(localized: "Idle and ready for a message")
+                ? appString("Busy — it is answering a message right now")
+                : appString("Idle and ready for a message")
         )) }
 
         // 2–3. The local Ollama server, then the models it has installed.
         let installed = await probe.installedLocalModels()
         await record(StatusCheckStep(
-            title: String(localized: "Local server (Ollama)"),
+            title: appString("Local server (Ollama)"),
             outcome: installed == nil ? .failed : .ok,
             detail: installed == nil
-                ? String(localized: "Not reachable — Ollama may not be running")
-                : String(localized: "Reachable on this Mac")
+                ? appString("Not reachable — Ollama may not be running")
+                : appString("Reachable on this Mac")
         ))
         if let installed {
             await record(StatusCheckStep(
-                title: String(localized: "Local models installed"),
+                title: appString("Local models installed"),
                 outcome: installed.isEmpty ? .failed : .ok,
                 detail: installed.isEmpty
-                    ? String(localized: "None installed")
-                    : String(localized: "\(installed.count) installed: \(installed.prefix(6).joined(separator: ", "))")
+                    ? appString("None installed")
+                    : appString("\(installed.count) installed: \(installed.prefix(6).joined(separator: ", "))")
             ))
             // 4. Which of them are loaded (ready to answer now) versus cold.
             let loaded = await probe.loadedLocalModels() ?? []
             await record(StatusCheckStep(
-                title: String(localized: "Local models in memory"),
+                title: appString("Local models in memory"),
                 outcome: .ok,
                 detail: loaded.isEmpty
-                    ? String(localized: "None loaded yet — the first reply will take a moment to start")
-                    : String(localized: "Loaded and ready: \(loaded.joined(separator: ", "))")
+                    ? appString("None loaded yet — the first reply will take a moment to start")
+                    : appString("Loaded and ready: \(loaded.joined(separator: ", "))")
             ))
         }
 
@@ -118,26 +118,26 @@ nonisolated struct StatusCheckRunner: Sendable {
         }
         if cloudServices.isEmpty {
             await record(StatusCheckStep(
-                title: String(localized: "Cloud models"),
+                title: appString("Cloud models"),
                 outcome: .ok,
-                detail: String(localized: "None in use — everything stays on this Mac")
+                detail: appString("None in use — everything stays on this Mac")
             ))
         }
 
         // 6–7. The internet, then the search engine that depends on it.
         let isOnline = await probe.isInternetReachable()
         await record(StatusCheckStep(
-            title: String(localized: "Internet connection"),
+            title: appString("Internet connection"),
             outcome: isOnline ? .ok : .failed,
-            detail: isOnline ? String(localized: "Online") : String(localized: "No connection — web search and cloud models won't work")
+            detail: isOnline ? appString("Online") : appString("No connection — web search and cloud models won't work")
         ))
         let searchResponds = await probe.searchEngineResponds()
         await record(StatusCheckStep(
-            title: String(localized: "Web search engine"),
+            title: appString("Web search engine"),
             outcome: searchResponds ? (isWebSearchAllowedInMode ? .ok : .warning) : .failed,
             detail: searchResponds
-                ? (isWebSearchAllowedInMode ? String(localized: "Running and ready") : String(localized: "Running, but switched off in this mode"))
-                : String(localized: "Not responding")
+                ? (isWebSearchAllowedInMode ? appString("Running and ready") : appString("Running, but switched off in this mode"))
+                : appString("Not responding")
         ))
         return steps
     }
@@ -146,17 +146,17 @@ nonisolated struct StatusCheckRunner: Sendable {
     /// (rate-limited or overloaded), or rejecting the key — each is a
     /// different fix for the user.
     private func cloudStep(for service: ConnectorService) async -> StatusCheckStep {
-        let title = String(localized: "Cloud: \(service.displayName)")
+        let title = appString("Cloud: \(service.displayName)")
         do {
             let modelCount = try await probe.cloudModelCount(for: service)
-            return StatusCheckStep(title: title, outcome: .ok, detail: String(localized: "Reachable, \(modelCount) models available"), service: service)
+            return StatusCheckStep(title: title, outcome: .ok, detail: appString("Reachable, \(modelCount) models available"), service: service)
         } catch let error as CloudChatError {
             return StatusCheckStep(title: title, outcome: Self.outcome(for: error), detail: Self.detail(for: error), service: service)
         } catch {
             return StatusCheckStep(
                 title: title,
                 outcome: .failed,
-                detail: String(localized: "Can't connect — check your internet connection"),
+                detail: appString("Can't connect — check your internet connection"),
                 service: service
             )
         }
@@ -171,14 +171,14 @@ nonisolated struct StatusCheckRunner: Sendable {
         switch error {
         case .requestFailed(let statusCode, _):
             switch statusCode {
-            case 401, 403: return String(localized: "Reachable, but the API key was rejected")
-            case 429: return String(localized: "Busy — the provider is rate-limiting requests")
-            case 503, 529: return String(localized: "Busy — the provider is overloaded right now")
-            case 0: return String(localized: "Can't connect — check your internet connection")
-            default: return String(localized: "Reachable, but it returned an error (HTTP \(statusCode))")
+            case 401, 403: return appString("Reachable, but the API key was rejected")
+            case 429: return appString("Busy — the provider is rate-limiting requests")
+            case 503, 529: return appString("Busy — the provider is overloaded right now")
+            case 0: return appString("Can't connect — check your internet connection")
+            default: return appString("Reachable, but it returned an error (HTTP \(statusCode))")
             }
         case .unreadableResponse:
-            return String(localized: "Reachable, but its reply couldn't be read")
+            return appString("Reachable, but its reply couldn't be read")
         }
     }
 
@@ -187,12 +187,12 @@ nonisolated struct StatusCheckRunner: Sendable {
         let failedCount = steps.filter { $0.outcome == .failed }.count
         let warningCount = steps.filter { $0.outcome == .warning }.count
         if failedCount > 0 {
-            return (.failed, String(localized: "\(failedCount) of \(steps.count) checks failed"))
+            return (.failed, appString("\(failedCount) of \(steps.count) checks failed"))
         }
         if warningCount > 0 {
-            return (.warning, String(localized: "Working, with \(warningCount) to note"))
+            return (.warning, appString("Working, with \(warningCount) to note"))
         }
-        return (.ok, String(localized: "Everything checked is working"))
+        return (.ok, appString("Everything checked is working"))
     }
 }
 

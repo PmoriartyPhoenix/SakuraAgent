@@ -11,7 +11,7 @@ struct ChatTriggerSettingsSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(String(localized: "Built-in"))
+            Text(appString("Built-in"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             ForEach(ChatTrigger.builtIns) { trigger in
@@ -21,15 +21,15 @@ struct ChatTriggerSettingsSectionView: View {
             Divider()
 
             HStack {
-                Text(String(localized: "Custom"))
+                Text(appString("Custom"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(String(localized: "Add…")) { isShowingAddSheet = true }
-                .help(String(localized: "Add a custom trigger phrase"))
+                Button(appString("Add…")) { isShowingAddSheet = true }
+                .help(appString("Add a custom trigger phrase"))
             }
             if customTriggers.isEmpty {
-                Text(String(localized: "No custom triggers yet."))
+                Text(appString("No custom triggers yet."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -72,7 +72,7 @@ struct ChatTriggerSettingsSectionView: View {
                 } label: {
                     Image(systemName: "trash")
                 }
-                .help(String(localized: "Delete this trigger"))
+                .help(appString("Delete this trigger"))
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }

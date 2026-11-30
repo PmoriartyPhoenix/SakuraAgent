@@ -26,14 +26,14 @@ struct HomeworkAnswerCheckPopupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Check my answer"))
+            Text(appString("Check my answer"))
                 .font(.headline)
 
             typesetPreview
 
-            TextField(String(localized: "Problem"), text: $problemText, axis: .vertical)
+            TextField(appString("Problem"), text: $problemText, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
-            TextField(String(localized: "Your answer"), text: $answerText)
+            TextField(appString("Your answer"), text: $answerText)
                 .textFieldStyle(.roundedBorder)
 
             if let result {
@@ -41,11 +41,11 @@ struct HomeworkAnswerCheckPopupView: View {
             }
 
             HStack {
-                Button(String(localized: "Cancel"), action: onDismiss)
-                .help(String(localized: "Close without checking"))
+                Button(appString("Cancel"), action: onDismiss)
+                .help(appString("Close without checking"))
                     .buttonStyle(.plain)
                 Spacer()
-                Button(String(localized: "Check")) {
+                Button(appString("Check")) {
                     Task { await runCheck() }
                 }
                 .disabled(problemText.isEmpty || answerText.isEmpty || isChecking)
@@ -84,14 +84,14 @@ struct HomeworkAnswerCheckPopupView: View {
                 Image(systemName: result.verdict == .correct ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .foregroundStyle(result.verdict == .correct ? .green : .red)
                 if result.verdict == .correct {
-                    Text(String(localized: "Correct!"))
+                    Text(appString("Correct!"))
                         .fontWeight(.semibold)
                         .foregroundStyle(.green)
                 } else {
                     Text(answerText)
                         .strikethrough(color: .red)
                         .foregroundStyle(.red)
-                    Text(String(localized: "Incorrect"))
+                    Text(appString("Incorrect"))
                         .fontWeight(.semibold)
                         .foregroundStyle(.red)
                 }
@@ -101,7 +101,7 @@ struct HomeworkAnswerCheckPopupView: View {
                     .foregroundStyle(.primary)
             }
             if !result.isConfident {
-                Text(String(localized: "(not fully sure)"))
+                Text(appString("(not fully sure)"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

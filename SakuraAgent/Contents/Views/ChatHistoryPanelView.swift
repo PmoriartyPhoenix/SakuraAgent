@@ -14,11 +14,11 @@ struct ChatHistoryPanelView: View {
         NavigationStack {
             SessionListView()
                 .environment(coordinator.sessionManager)
-                .navigationTitle(String(localized: "Chat History"))
+                .navigationTitle(appString("Chat History"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(String(localized: "Done")) { isPresented = false }
-                        .help(String(localized: "Close the chat history"))
+                        Button(appString("Done")) { isPresented = false }
+                        .help(appString("Close the chat history"))
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
@@ -27,10 +27,10 @@ struct ChatHistoryPanelView: View {
                                 isPresented = false
                             }
                         } label: {
-                            Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
+                            Label(appString("New Chat"), systemImage: "square.and.pencil")
                         }
-                        .help(String(localized: "Start a new chat"))
-                        .accessibilityLabel(String(localized: "New chat"))
+                        .help(appString("Start a new chat"))
+                        .accessibilityLabel(appString("New chat"))
                     }
                 }
         }

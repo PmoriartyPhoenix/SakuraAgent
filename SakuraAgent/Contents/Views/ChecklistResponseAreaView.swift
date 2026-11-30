@@ -25,10 +25,10 @@ struct ChecklistResponseAreaView: View {
             }
 
             HStack {
-                TextField(String(localized: "Ask about this step..."), text: $questionText)
+                TextField(appString("Ask about this step..."), text: $questionText)
                     .onSubmit(ask)
-                Button(String(localized: "Ask"), action: ask)
-                .help(String(localized: "Ask the assistant this question about the step"))
+                Button(appString("Ask"), action: ask)
+                .help(appString("Ask the assistant this question about the step"))
                     .disabled(questionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

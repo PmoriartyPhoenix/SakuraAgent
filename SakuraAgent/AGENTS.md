@@ -35,6 +35,7 @@ SakuraAgent/
 6. when setting up a project make sure that the build, tests, and pacakge are included in the plan.
 7. **mandatory** never call a deprecated API. Replace it with the current non-deprecated option, even if that requires extra conversion code (e.g. copying between incompatible buffer/data types). Only leave a deprecated call in place if no non-deprecated replacement exists at all, and document why directly above the call.
 8. **mandatory** after every build, check the project's issues (Xcode's Issue Navigator, e.g. `XcodeListNavigatorIssues` at warning severity, not just the build result) and fix every warning and error in this project's code before moving on. A build that "succeeds" with warnings is not done. Warnings that come from third-party packages are the exception: report them, don't edit the package.
+9. **mandatory** user-visible text built in code uses `appString("…")`, never `String(localized:)`. `appString` looks the string up in the app's chosen language (see `AppLanguage`) and lets SwiftUI refresh the view when that language changes, so the whole interface switches live. SwiftUI's own `Text("…")`/`Label("…")` literals already follow it through `.interfaceLocale()` on each window. Add every new string to `Resources/Localizable.xcstrings` with a Japanese translation.
 
 # planning standards
 

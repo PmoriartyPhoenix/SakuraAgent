@@ -35,12 +35,12 @@ struct PanelChatView<EmptyState: View>: View {
             if let mainService = coordinator.activeCloudMainService {
                 HStack(spacing: 6) {
                     CloudServiceBadge(service: mainService)
-                    Text(String(localized: "is answering — your messages and attachments are sent to \(mainService.displayName)."))
+                    Text(appString("is answering — your messages and attachments are sent to \(mainService.displayName)."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button(String(localized: "Use Local Model")) { coordinator.returnToLocalModel() }
-                    .help(String(localized: "Switch back to a local model on this Mac"))
+                    Button(appString("Use Local Model")) { coordinator.returnToLocalModel() }
+                    .help(appString("Switch back to a local model on this Mac"))
                         .buttonStyle(.borderless)
                         .font(.caption)
                 }
@@ -138,16 +138,16 @@ struct PanelChatView<EmptyState: View>: View {
             CloudTransmissionSummaryView(transmissions: cloudTransmissions)
         }
             .contextMenu {
-                Button(String(localized: "Copy")) {
+                Button(appString("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message.content, forType: .string)
                 }
-                .help(String(localized: "Copy this reply"))
+                .help(appString("Copy this reply"))
                 if message.role == .assistant, message.id == viewModel.messages.last?.id, !viewModel.isGenerating {
-                    Button(String(localized: "Regenerate")) {
+                    Button(appString("Regenerate")) {
                         Task { await viewModel.regenerateLastResponse() }
                     }
-                    .help(String(localized: "Ask for a new answer to the same question"))
+                    .help(appString("Ask for a new answer to the same question"))
                 }
             }
     }
@@ -216,7 +216,7 @@ struct PanelChatView<EmptyState: View>: View {
             }
         }
         if !isStreaming, message.role == .assistant, !message.hasVisibleContent, !hasToolPart {
-            parts.append(.text(String(localized: "The model finished thinking but didn't write an answer. Right-click this message and choose Regenerate to try again.")))
+            parts.append(.text(appString("The model finished thinking but didn't write an answer. Right-click this message and choose Regenerate to try again.")))
         }
         displayed.contentParts = parts
         return displayed
@@ -244,7 +244,7 @@ struct PanelChatView<EmptyState: View>: View {
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel(String(localized: "Message"))
+                .accessibilityLabel(appString("Message"))
         }
     }
 
@@ -256,8 +256,8 @@ struct PanelChatView<EmptyState: View>: View {
         }
         .buttonStyle(.plain)
         .disabled(viewModel.isGenerating || coordinator.isPanelTurnInFlight)
-        .accessibilityLabel(String(localized: "Attach a file"))
-        .help(String(localized: "Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
+        .accessibilityLabel(appString("Attach a file"))
+        .help(appString("Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
     }
 
     /// Thumbnails of images staged for the next message, each removable.
@@ -282,10 +282,10 @@ struct PanelChatView<EmptyState: View>: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.white, .black.opacity(0.7))
                             }
-                            .help(String(localized: "Remove this image from the message"))
+                            .help(appString("Remove this image from the message"))
                             .buttonStyle(.plain)
                             .offset(x: 5, y: -5)
-                            .accessibilityLabel(String(localized: "Remove attachment"))
+                            .accessibilityLabel(appString("Remove attachment"))
                         }
                     }
                 }
@@ -299,7 +299,7 @@ struct PanelChatView<EmptyState: View>: View {
         if let instructionsFileName {
             HStack(spacing: 6) {
                 Image(systemName: "checklist")
-                Text(String(localized: "Using this file for instructions")).fontWeight(.semibold)
+                Text(appString("Using this file for instructions")).fontWeight(.semibold)
                 Text(instructionsFileName).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
                 Button {
@@ -307,9 +307,9 @@ struct PanelChatView<EmptyState: View>: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
-                .help(String(localized: "Stop using this file for instructions"))
+                .help(appString("Stop using this file for instructions"))
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Stop using this file for instructions"))
+                .accessibilityLabel(appString("Stop using this file for instructions"))
             }
             .font(.callout)
             .padding(.horizontal, 10)
@@ -329,9 +329,9 @@ struct PanelChatView<EmptyState: View>: View {
             } label: {
                 Image(systemName: "xmark.circle.fill")
             }
-            .help(String(localized: "Remove this document"))
+            .help(appString("Remove this document"))
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Remove attachment"))
+            .accessibilityLabel(appString("Remove attachment"))
         }
         .font(.callout)
         .padding(.horizontal, 8)
@@ -355,20 +355,20 @@ struct PanelChatView<EmptyState: View>: View {
             } label: {
                 Image(systemName: "stop.circle.fill").font(.title)
             }
-            .help(String(localized: "Stop the reply"))
+            .help(appString("Stop the reply"))
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Stop"))
+            .accessibilityLabel(appString("Stop"))
         } else {
             Button {
                 Task { await coordinator.sendWithPanel() }
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
-            .help(String(localized: "Send your message"))
+            .help(appString("Send your message"))
             .buttonStyle(.plain)
             .disabled(!canSend)
             .keyboardShortcut(.return, modifiers: .command)
-            .accessibilityLabel(String(localized: "Send"))
+            .accessibilityLabel(appString("Send"))
         }
     }
 }

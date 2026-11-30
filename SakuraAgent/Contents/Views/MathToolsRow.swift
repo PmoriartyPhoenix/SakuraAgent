@@ -9,20 +9,20 @@ struct MathToolsRow: View {
     @State private var isSympyAvailable = false
 
     var body: some View {
-        LabeledContent(String(localized: "Equation solving (sympy)")) {
+        LabeledContent(appString("Equation solving (sympy)")) {
             if isChecking {
                 ProgressView()
                     .controlSize(.small)
             } else if isSympyAvailable {
                 Label {
-                    Text(String(localized: "Available"))
+                    Text(appString("Available"))
                         .foregroundStyle(.secondary)
                 } icon: {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 }
             } else {
-                Text(String(localized: "Not installed — offered at next launch"))
+                Text(appString("Not installed — offered at next launch"))
                     .foregroundStyle(.secondary)
             }
         }

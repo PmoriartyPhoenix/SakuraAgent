@@ -28,8 +28,8 @@ struct MapPanelView: View {
                     Text(place.address).font(.caption).foregroundStyle(.secondary)
                 }
                 .contextMenu {
-                    Button(String(localized: "Open in Maps")) { openInMaps(place) }
-                    .help(String(localized: "Open this place in the Maps app"))
+                    Button(appString("Open in Maps")) { openInMaps(place) }
+                    .help(appString("Open this place in the Maps app"))
                 }
             }
             .frame(minHeight: 120)

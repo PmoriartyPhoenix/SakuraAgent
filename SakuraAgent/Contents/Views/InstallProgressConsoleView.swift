@@ -25,10 +25,10 @@ struct InstallProgressConsoleView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
 
             if isRunning {
-                Button(String(localized: "Cancel"), role: .destructive) {
+                Button(appString("Cancel"), role: .destructive) {
                     coordinator.cancelCurrentAction()
                 }
-                .help(String(localized: "Stop the installation in progress"))
+                .help(appString("Stop the installation in progress"))
             }
         }
         .padding()

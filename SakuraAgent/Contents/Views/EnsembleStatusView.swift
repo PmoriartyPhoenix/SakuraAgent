@@ -17,13 +17,13 @@ struct EnsembleStatusView: View {
         case .idle:
             EmptyView()
         case .thinking:
-            activeLine(String(localized: "Ensemble: thinking..."))
+            activeLine(appString("Ensemble: thinking..."))
         case .checkingMath:
-            activeLine(String(localized: "Ensemble: checking math with Python..."))
+            activeLine(appString("Ensemble: checking math with Python..."))
         case .searchingWeb(let query):
-            activeLine(String(localized: "Ensemble: checking the web for: \(query)"))
+            activeLine(appString("Ensemble: checking the web for: \(query)"))
         case .verifyingWithSecondModel:
-            activeLine(String(localized: "Ensemble: verifying with a second model..."))
+            activeLine(appString("Ensemble: verifying with a second model..."))
         case .confirmed:
             confirmedLine
         case .disputed(let message):
@@ -52,7 +52,7 @@ struct EnsembleStatusView: View {
     }
 
     private var confirmedLine: some View {
-        Label(String(localized: "Checked"), systemImage: "checkmark.circle")
+        Label(appString("Checked"), systemImage: "checkmark.circle")
             .font(.caption)
             .foregroundStyle(.secondary)
     }
@@ -67,6 +67,6 @@ struct EnsembleStatusView: View {
         .foregroundStyle(.orange)
         .padding(8)
         .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityLabel(String(localized: "Ensemble correction: \(message)"))
+        .accessibilityLabel(appString("Ensemble correction: \(message)"))
     }
 }

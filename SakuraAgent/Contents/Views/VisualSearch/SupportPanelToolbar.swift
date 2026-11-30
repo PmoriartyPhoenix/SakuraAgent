@@ -28,8 +28,8 @@ struct SupportPanelToolbarButton: View {
         .disabled(!isAvailable && !isOpen)
         .help(panel.title)
         .accessibilityLabel(isOpen
-            ? String(localized: "Close \(panel.title) panel")
-            : String(localized: "Open \(panel.title) panel"))
+            ? appString("Close \(panel.title) panel")
+            : appString("Open \(panel.title) panel"))
     }
 }
 

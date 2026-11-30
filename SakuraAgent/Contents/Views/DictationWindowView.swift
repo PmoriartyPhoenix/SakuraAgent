@@ -87,10 +87,10 @@ struct DictationWindowView: View {
             coordinator.stopListening()
             dismiss()
         } label: {
-            Label(String(localized: "Done"), systemImage: "checkmark.circle.fill")
+            Label(appString("Done"), systemImage: "checkmark.circle.fill")
                 .font(.title3)
         }
-        .help(String(localized: "Stop dictating and close this window"))
+        .help(appString("Stop dictating and close this window"))
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
     }
@@ -98,7 +98,7 @@ struct DictationWindowView: View {
     @ViewBuilder
     private var transcriptView: some View {
         ScrollView {
-            Text(coordinator.transcript.isEmpty ? String(localized: "Listening…") : coordinator.transcript)
+            Text(coordinator.transcript.isEmpty ? appString("Listening…") : coordinator.transcript)
                 .font(.title3)
                 .foregroundStyle(coordinator.transcript.isEmpty ? .secondary : .primary)
                 .multilineTextAlignment(.center)

@@ -3,11 +3,11 @@ import SwiftUI
 extension EnsembleKeywordClassification {
     var title: String {
         switch self {
-        case .smallTalk: return String(localized: "Small talk")
-        case .status: return String(localized: "Status check")
-        case .freshFacts: return String(localized: "Fresh facts")
-        case .math: return String(localized: "Math")
-        case .complex: return String(localized: "Needs depth")
+        case .smallTalk: return appString("Small talk")
+        case .status: return appString("Status check")
+        case .freshFacts: return appString("Fresh facts")
+        case .math: return appString("Math")
+        case .complex: return appString("Needs depth")
         }
     }
 
@@ -15,15 +15,15 @@ extension EnsembleKeywordClassification {
     var agentsDescription: String {
         switch self {
         case .smallTalk:
-            return String(localized: "Runs no agents. When the whole message is this phrase, only your main local model answers — no panel, no math check, no web search.")
+            return appString("Runs no agents. When the whole message is this phrase, only your main local model answers — no panel, no math check, no web search.")
         case .status:
-            return String(localized: "Runs only the status agent. When the whole message is this phrase (\"how are you?\"), the reply reports the app's real status — the main model, installed local models, web search and the panel — instead of running the panel or searching the web.")
+            return appString("Runs only the status agent. When the whole message is this phrase (\"how are you?\"), the reply reports the app's real status — the main model, installed local models, web search and the panel — instead of running the panel or searching the web.")
         case .freshFacts:
-            return String(localized: "Runs the web search agent (where web search is allowed for the current mode) together with the full model panel. Use for news, prices, weather and anything that changes.")
+            return appString("Runs the web search agent (where web search is allowed for the current mode) together with the full model panel. Use for news, prices, weather and anything that changes.")
         case .math:
-            return String(localized: "Runs the math agents: the Python (SymPy) solver and step-by-step working. If the problem can't be solved, the full model panel runs instead, with no web search.")
+            return appString("Runs the math agents: the Python (SymPy) solver and step-by-step working. If the problem can't be solved, the full model panel runs instead, with no web search.")
         case .complex:
-            return String(localized: "Runs the full panel of local models (and enabled cloud models) instead of just one, with no web search. Use for explanations, comparisons, writing and code.")
+            return appString("Runs the full panel of local models (and enabled cloud models) instead of just one, with no web search. Use for explanations, comparisons, writing and code.")
         }
     }
 }
@@ -45,16 +45,16 @@ struct EnsembleKeywordsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Question keywords"))
+            Text(appString("Question keywords"))
                 .font(.headline)
-            Text(String(localized: "Words and phrases that tell Ensemble which agents a question needs. Built-in keywords always apply; add your own below. Hover a classification to see what it runs."))
+            Text(appString("Words and phrases that tell Ensemble which agents a question needs. Built-in keywords always apply; add your own below. Hover a classification to see what it runs."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
             legend
 
             if rules.isEmpty {
-                Text(String(localized: "No keywords added yet."))
+                Text(appString("No keywords added yet."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -84,7 +84,7 @@ struct EnsembleKeywordsSettingsView: View {
         HStack {
             Text(rule.keyword)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Picker(String(localized: "Classification"), selection: classificationBinding(for: rule)) {
+            Picker(appString("Classification"), selection: classificationBinding(for: rule)) {
                 ForEach(EnsembleKeywordClassification.allCases) { classification in
                     Text(classification.title).tag(classification)
                 }
@@ -99,17 +99,17 @@ struct EnsembleKeywordsSettingsView: View {
                 Image(systemName: "trash")
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(String(localized: "Remove keyword \(rule.keyword)"))
-            .help(String(localized: "Remove this keyword"))
+            .accessibilityLabel(appString("Remove keyword \(rule.keyword)"))
+            .help(appString("Remove this keyword"))
         }
     }
 
     private var addRow: some View {
         HStack {
-            TextField(String(localized: "Keyword or phrase"), text: $newKeyword)
+            TextField(appString("Keyword or phrase"), text: $newKeyword)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(addKeyword)
-            Picker(String(localized: "Classification"), selection: $newClassification) {
+            Picker(appString("Classification"), selection: $newClassification) {
                 ForEach(EnsembleKeywordClassification.allCases) { classification in
                     Text(classification.title).tag(classification)
                 }
@@ -117,8 +117,8 @@ struct EnsembleKeywordsSettingsView: View {
             .labelsHidden()
             .fixedSize()
             .help(newClassification.agentsDescription)
-            Button(String(localized: "Add"), action: addKeyword)
-            .help(String(localized: "Add this keyword to the list"))
+            Button(appString("Add"), action: addKeyword)
+            .help(appString("Add this keyword to the list"))
                 .disabled(EnsembleKeywordStore.normalized(newKeyword).isEmpty)
         }
     }

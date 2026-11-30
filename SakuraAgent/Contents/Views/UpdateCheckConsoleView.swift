@@ -65,36 +65,36 @@ struct UpdateCheckConsoleView: View {
         VStack(alignment: .leading, spacing: 12) {
             switch coordinator.phase {
             case .idle:
-                Button(String(localized: "Check for updates")) {
+                Button(appString("Check for updates")) {
                     Task { await coordinator.checkForUpdates() }
                 }
-                .help(String(localized: "Look for newer versions of Ollama and the models"))
+                .help(appString("Look for newer versions of Ollama and the models"))
 
             case .checking:
-                ProgressView(String(localized: "Checking..."))
+                ProgressView(appString("Checking..."))
 
             case .upToDate:
-                Text(String(localized: "Everything is up to date."))
-                Button(String(localized: "Check for updates")) {
+                Text(appString("Everything is up to date."))
+                Button(appString("Check for updates")) {
                     Task { await coordinator.checkForUpdates() }
                 }
-                .help(String(localized: "Look for newer versions of Ollama and the models"))
+                .help(appString("Look for newer versions of Ollama and the models"))
 
             case .updatesAvailable(let ollamaUpdateAvailable, let modelNamesToRecheck):
                 if ollamaUpdateAvailable {
-                    Text(String(localized: "An Ollama update is available."))
+                    Text(appString("An Ollama update is available."))
                 }
                 ForEach(coordinator.runtimeUpdates) { update in
                     Text("\(update.title): \(update.detail)")
                         .font(.callout)
                 }
                 if !modelNamesToRecheck.isEmpty {
-                    Text(String(localized: "Models to re-check: \(modelNamesToRecheck.joined(separator: ", "))"))
+                    Text(appString("Models to re-check: \(modelNamesToRecheck.joined(separator: ", "))"))
                 }
-                Button(String(localized: "Download updates")) {
+                Button(appString("Download updates")) {
                     coordinator.applyUpdates(modelNames: modelNamesToRecheck)
                 }
-                .help(String(localized: "Download and install the available updates"))
+                .help(appString("Download and install the available updates"))
 
             case .applyingUpdates:
                 InstallStepChecklistView(checklist: coordinator.checklist)
@@ -109,32 +109,32 @@ struct UpdateCheckConsoleView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(minHeight: 100, maxHeight: 160)
-                Button(String(localized: "Cancel"), role: .destructive) {
+                Button(appString("Cancel"), role: .destructive) {
                     coordinator.cancelCurrentAction()
                 }
-                .help(String(localized: "Stop the update in progress"))
+                .help(appString("Stop the update in progress"))
 
             case .cancelled:
-                Text(String(localized: "Cancelled."))
-                Button(String(localized: "Check for updates")) {
+                Text(appString("Cancelled."))
+                Button(appString("Check for updates")) {
                     Task { await coordinator.checkForUpdates() }
                 }
-                .help(String(localized: "Look for newer versions of Ollama and the models"))
+                .help(appString("Look for newer versions of Ollama and the models"))
 
             case .failed(let message):
-                Text(String(localized: "The update has errors."))
+                Text(appString("The update has errors."))
                     .font(.headline)
                 Text(message)
                     .foregroundStyle(.red)
                 HStack {
-                    Button(String(localized: "Check for updates")) {
+                    Button(appString("Check for updates")) {
                         Task { await coordinator.checkForUpdates() }
                     }
-                    .help(String(localized: "Look for newer versions of Ollama and the models"))
-                    Button(String(localized: "Continue")) {
+                    .help(appString("Look for newer versions of Ollama and the models"))
+                    Button(appString("Continue")) {
                         coordinator.dismissFailure()
                     }
-                    .help(String(localized: "Close this and continue"))
+                    .help(appString("Close this and continue"))
                 }
             }
         }

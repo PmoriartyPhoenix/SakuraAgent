@@ -12,7 +12,7 @@ struct CloudServiceBadge: View {
             .padding(.vertical, 2)
             .background(Capsule().fill(Color.orange.opacity(0.18)))
             .foregroundStyle(.orange)
-            .accessibilityLabel(String(localized: "Cloud service: \(service.displayName)"))
+            .accessibilityLabel(appString("Cloud service: \(service.displayName)"))
     }
 }
 
@@ -26,8 +26,8 @@ struct CloudTransmissionSummaryView: View {
                 ForEach(transmissions, id: \.service) { transmission in
                     CloudServiceBadge(service: transmission.service)
                     Text(transmission.includedImage
-                         ? String(localized: "received your question and an image")
-                         : String(localized: "received your question"))
+                         ? appString("received your question and an image")
+                         : appString("received your question"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -56,10 +56,10 @@ struct CloudEligibilityBanner: View {
         if !services.isEmpty {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
-                Text(String(localized: "Your next question may be sent to:")).font(.caption)
+                Text(appString("Your next question may be sent to:")).font(.caption)
                 ForEach(services) { CloudServiceBadge(service: $0) }
                 Spacer()
-                Button(String(localized: "Dismiss"), action: onDismiss).help(String(localized: "Hide this notice")).buttonStyle(.borderless).font(.caption)
+                Button(appString("Dismiss"), action: onDismiss).help(appString("Hide this notice")).buttonStyle(.borderless).font(.caption)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)

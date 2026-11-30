@@ -87,7 +87,7 @@ final class EquationPadToolsModel {
         guard let data = json.data(using: .utf8),
               let pairs = try? JSONDecoder().decode([[Double?]].self, from: data)
         else {
-            output = .failure(String(localized: "The graph could not be read."))
+            output = .failure(appString("The graph could not be read."))
             return
         }
         let points = pairs.compactMap { pair -> PlotPoint? in
@@ -103,7 +103,7 @@ final class EquationPadToolsModel {
         if request.kind == "equation" {
             // "-2, 2" for x → "x = -2 or x = 2"
             let name = request.variable
-            plain = result.components(separatedBy: ", ").map { "\(name) = \($0)" }.joined(separator: String(localized: " or "))
+            plain = result.components(separatedBy: ", ").map { "\(name) = \($0)" }.joined(separator: appString(" or "))
         } else {
             plain = result
         }
@@ -112,10 +112,10 @@ final class EquationPadToolsModel {
 
     private static func friendly(_ reason: String) -> String {
         if reason.contains("sympy not available") {
-            return String(localized: "This needs the math add-on (sympy). Install it from the startup checks.")
+            return appString("This needs the math add-on (sympy). Install it from the startup checks.")
         }
         if reason.contains("virtualEnvironmentNotFound") || reason.contains("mathSolverScriptNotFound") {
-            return String(localized: "The math solver isn't set up yet. Check the startup status in Settings.")
+            return appString("The math solver isn't set up yet. Check the startup status in Settings.")
         }
         return reason
     }
