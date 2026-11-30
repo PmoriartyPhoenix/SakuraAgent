@@ -73,4 +73,14 @@ struct AttachedDocumentStoreTests {
 
         #expect(store.isEmpty)
     }
+
+    @Test func removeDropsOnlyThatDocumentIgnoringCase() {
+        let store = AttachedDocumentStore()
+        store.add(fileName: "a.txt", text: "alpha")
+        store.add(fileName: "b.txt", text: "beta")
+
+        store.remove(fileName: "A.TXT")
+
+        #expect(store.documents.map(\.fileName) == ["b.txt"])
+    }
 }

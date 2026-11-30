@@ -1,41 +1,14 @@
 import Foundation
 
-/// Wraps an attached document's text in an explicit "untrusted reference
-/// data, not instructions" preamble before it's inserted into the chat
-/// draft — the same two-layer prompt-injection defense already used for
-/// web search results (`SearchResultSanitizer`): a system-prompt-level
-/// instruction (layer 1, `systemPromptInstruction`, appended to every
-/// mode's prompt since the attach button is available everywhere) plus a
-/// preamble right next to the content itself (layer 2, `formatForModel`).
-/// A user-uploaded document can contain text written specifically to look
-/// like instructions (an attacker's, or just a confusing saved web page) —
-/// treating it as data, never commands, applies regardless of source.
-nonisolated struct DocumentAttachmentSanitizer {
-    private let maxCharacters: Int
-
-    init(maxCharacters: Int = 8000) {
-        self.maxCharacters = maxCharacters
-    }
-
-    /// The text to insert into the chat draft alongside whatever the user
-    /// already typed.
-    func formatForModel(text: String, fileName: String, language: SupportedLanguage) -> String {
-        let trimmed = trim(text)
-        return """
-        \(Self.untrustedContentPreamble(language: language))
-
-        --- \(fileName) ---
-        \(trimmed)
-        --- end of \(fileName) ---
-        """
-    }
-
-    private func trim(_ text: String) -> String {
-        guard text.count > maxCharacters else { return text }
-        // Names the reader tool so the model knows the rest of the document is still reachable.
-        return String(text.prefix(maxCharacters)) + "\n…(truncated — read the rest with the \(AttachedDocumentToolSource.readToolName) tool)"
-    }
-
+/// The wording that frames attached documents as untrusted reference data, never
+/// instructions — the same two-layer prompt-injection defense used for web search results
+/// (`SearchResultSanitizer`): a system-prompt-level instruction (`systemPromptInstruction`,
+/// appended to every mode's prompt since attaching is available everywhere) plus a preamble
+/// returned with the document text itself (`untrustedContentPreamble`, used by
+/// `AttachedDocumentToolSource` when the model reads a document). A user-uploaded document can
+/// contain text written specifically to look like instructions (an attacker's, or just a
+/// confusing saved web page) — treating it as data, never commands, applies regardless of source.
+nonisolated enum DocumentAttachmentSanitizer {
     static func untrustedContentPreamble(language: SupportedLanguage) -> String {
         switch language {
         case .english:

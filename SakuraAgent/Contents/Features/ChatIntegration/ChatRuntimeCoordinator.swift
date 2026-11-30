@@ -381,6 +381,12 @@ final class ChatRuntimeCoordinator {
         prompt += "\n\n\(Self.replyFormattingInstruction)"
         prompt += "\n\n\(DocumentAttachmentSanitizer.systemPromptInstruction(language: .english))"
         prompt += "\n\n\(DocumentSearchFormatter.systemPromptInstruction(language: .english))"
+        // Attached documents are reference material the model reads with its tools, not text in the
+        // chat. Custom modes install no tools, so they are not told about any.
+        if selectedCustomModeID == nil,
+           let attachedDocumentsNote = AttachedDocumentToolSource.systemPromptNote(for: attachedDocumentStore.documents) {
+            prompt += "\n\n\(attachedDocumentsNote)"
+        }
         let customAddition = chatGenerationSettings.customSystemPromptAddition
         if !customAddition.isEmpty {
             prompt += "\n\n\(customAddition)"
@@ -686,6 +692,14 @@ final class ChatRuntimeCoordinator {
     /// Records an attached document so the model can read it, and makes the reader tools available.
     func attachDocument(fileName: String, text: String) async {
         attachedDocumentStore.add(fileName: fileName, text: text)
+        applyModeAndLanguage()
+        await installToolSources()
+    }
+
+    /// Drops one attached document (the chip's remove button) and updates the prompt and tools to match.
+    func removeAttachedDocument(fileName: String) async {
+        attachedDocumentStore.remove(fileName: fileName)
+        applyModeAndLanguage()
         await installToolSources()
     }
 
@@ -805,6 +819,7 @@ final class ChatRuntimeCoordinator {
         guard session.id != viewModel.activeSession?.id else { return }
         // Another conversation must not be able to read this one's attachments.
         attachedDocumentStore.clear()
+        applyModeAndLanguage()
         await installToolSources()
         await viewModel.switchToSession(session)
         if session.title == "New Chat" {

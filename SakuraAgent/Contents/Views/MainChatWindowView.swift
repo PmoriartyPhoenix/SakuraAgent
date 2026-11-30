@@ -1148,10 +1148,8 @@ struct MainChatWindowView: View {
         updateFloatingChecklistVisibility()
     }
 
-    /// Reads the picked document's text and appends it — wrapped by
-    /// `DocumentAttachmentSanitizer`, never raw — to the draft, the same
-    /// "insert into whatever's already typed" convention `appendToInputText`
-    /// already applies to dictation and equation-pad output.
+    /// Reads the picked document's text and attaches it as reference material for the model. Nothing
+    /// is added to the draft; the composer shows the file as a chip instead.
     private func handleDocumentAttachmentImport(_ result: Result<URL, Error>) {
         switch result {
         case .failure(let error):
@@ -1166,21 +1164,13 @@ struct MainChatWindowView: View {
                 documentAttachmentAlertMessage = String(localized: "Couldn't read text from that file. Supported: text, Markdown, Pages, Word, RTF, PDF, HTML, code and math documents.")
                 return
             }
-            // Raw text, kept separately from the sanitized copy below — if
-            // the model decides (via `import_attached_document_as_plan`,
-            // Website Helper only) this reads as a checklist of steps
-            // rather than reference material, `PlanDocumentToolSource`
-            // parses this exact text through `MarkdownPlanImporter`.
+            // Kept for Website Helper: if the model decides (via `import_attached_document_as_plan`)
+            // this reads as a checklist of steps rather than reference material,
+            // `PlanDocumentToolSource` parses this exact text through `MarkdownPlanImporter`.
             coordinator.attachedPlanCandidateStore.setLatestAttachment(fileName: url.lastPathComponent, text: text)
-            // The full text goes to the store so the model can read all of it with its document tools;
-            // the draft below only carries an excerpt.
+            // The document is reference material, not chat text: the full text goes to the store, the
+            // system prompt names it, and the model reads it with its document tools on demand.
             Task { await coordinator.attachDocument(fileName: url.lastPathComponent, text: text) }
-            let formatted = DocumentAttachmentSanitizer().formatForModel(
-                text: text,
-                fileName: url.lastPathComponent,
-                language: languageController.languageForModelPrompt
-            )
-            appendToInputText(formatted)
         }
     }
 }

@@ -28,6 +28,10 @@ final class AttachedDocumentStore {
         documents.append(AttachedDocument(fileName: fileName, text: text))
     }
 
+    func remove(fileName: String) {
+        documents.removeAll { $0.fileName.caseInsensitiveCompare(fileName) == .orderedSame }
+    }
+
     func clear() {
         documents = []
     }

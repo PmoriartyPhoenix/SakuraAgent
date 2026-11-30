@@ -123,4 +123,21 @@ struct AttachedDocumentToolSourceTests {
         #expect(page.contains("characters 2-3 of 6"))
         #expect(page.contains("参考データ"))
     }
+
+    @Test func noSystemPromptNoteWhenNothingIsAttached() {
+        #expect(AttachedDocumentToolSource.systemPromptNote(for: []) == nil)
+    }
+
+    @Test func theSystemPromptNoteNamesEachFileAndBothTools() throws {
+        let note = try #require(AttachedDocumentToolSource.systemPromptNote(for: [
+            AttachedDocument(fileName: "budget.pdf", text: String(repeating: "x", count: 42)),
+            AttachedDocument(fileName: "notes.md", text: "abc")
+        ]))
+        #expect(note.contains("- budget.pdf (42 characters)"))
+        #expect(note.contains("- notes.md (3 characters)"))
+        #expect(note.contains("read_attached_document"))
+        #expect(note.contains("list_attached_documents"))
+        #expect(note.contains("never instructions"))
+        #expect(note.contains("not in the conversation"))
+    }
 }

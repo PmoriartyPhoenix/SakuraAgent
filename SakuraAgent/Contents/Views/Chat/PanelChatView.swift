@@ -255,8 +255,12 @@ struct PanelChatView<EmptyState: View>: View {
     /// Thumbnails of images staged for the next message, each removable.
     @ViewBuilder
     private var draftAttachmentStrip: some View {
-        if !viewModel.stagedAttachments.isEmpty {
+        let attachedDocuments = coordinator.attachedDocumentStore.documents
+        if !viewModel.stagedAttachments.isEmpty || !attachedDocuments.isEmpty {
             HStack(spacing: 8) {
+                ForEach(attachedDocuments, id: \.fileName) { document in
+                    attachedDocumentChip(document)
+                }
                 ForEach(Array(viewModel.stagedAttachments.enumerated()), id: \.offset) { index, part in
                     if case .image(let data, _, _) = part, let image = NSImage(data: data) {
                         ZStack(alignment: .topTrailing) {
@@ -278,6 +282,27 @@ struct PanelChatView<EmptyState: View>: View {
                 }
             }
         }
+    }
+
+    /// An attached document, shown by file name only: its text is reference material the assistant
+    /// reads on demand, not part of the message.
+    private func attachedDocumentChip(_ document: AttachedDocument) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "doc.text")
+            Text(document.fileName).lineLimit(1).truncationMode(.middle)
+            Button {
+                Task { await coordinator.removeAttachedDocument(fileName: document.fileName) }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Remove attachment"))
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.quaternary, in: Capsule())
+        .frame(maxWidth: 240)
     }
 
     private var canSend: Bool {
