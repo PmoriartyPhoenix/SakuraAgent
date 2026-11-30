@@ -34,6 +34,7 @@ SakuraAgent/
 5. always make tests for any code you touch.  90% coverage
 6. when setting up a project make sure that the build, tests, and pacakge are included in the plan.
 7. **mandatory** never call a deprecated API. Replace it with the current non-deprecated option, even if that requires extra conversion code (e.g. copying between incompatible buffer/data types). Only leave a deprecated call in place if no non-deprecated replacement exists at all, and document why directly above the call.
+8. **mandatory** after every build, check the project's issues (Xcode's Issue Navigator, e.g. `XcodeListNavigatorIssues` at warning severity, not just the build result) and fix every warning and error in this project's code before moving on. A build that "succeeds" with warnings is not done. Warnings that come from third-party packages are the exception: report them, don't edit the package.
 
 # planning standards
 
