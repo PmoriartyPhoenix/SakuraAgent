@@ -18,7 +18,6 @@ struct PanelChatView<EmptyState: View>: View {
     @ViewBuilder let emptyState: () -> EmptyState
 
     @Environment(ChatViewModel.self) private var viewModel
-    @State private var isShowingAttachmentImporter = false
     @State private var isCloudBannerDismissed = false
 
     private static var bottomAnchorID: String { "panel-chat-bottom" }
@@ -226,13 +225,6 @@ struct PanelChatView<EmptyState: View>: View {
             }
         }
         .padding(12)
-        .fileImporter(
-            isPresented: $isShowingAttachmentImporter,
-            allowedContentTypes: Self.attachableContentTypes,
-            allowsMultipleSelection: false
-        ) { result in
-            handleAttachmentPick(result)
-        }
     }
 
     private func composerTextEditor(text: Binding<String>) -> some View {
@@ -253,7 +245,7 @@ struct PanelChatView<EmptyState: View>: View {
 
     private var attachButton: some View {
         Button {
-            isShowingAttachmentImporter = true
+            presentAttachmentPicker()
         } label: {
             Image(systemName: "paperclip").font(.title2).foregroundStyle(.secondary)
         }
@@ -288,6 +280,21 @@ struct PanelChatView<EmptyState: View>: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Opens the attach picker with `NSOpenPanel` rather than SwiftUI's `.fileImporter`: the
+    /// main window already applies a `.fileImporter` (the Website Helper plan importer) higher
+    /// in the same view tree, and SwiftUI does not reliably present two of them, so the
+    /// paperclip did nothing.
+    private func presentAttachmentPicker() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Self.attachableContentTypes
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            handleAttachmentPick(.success([url]))
         }
     }
 
