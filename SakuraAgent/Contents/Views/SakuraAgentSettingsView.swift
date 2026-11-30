@@ -182,6 +182,7 @@ struct SakuraAgentSettingsView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
+                .help(String(localized: "Close settings"))
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
                 .accessibilityLabel(String(localized: "Close"))
@@ -306,6 +307,7 @@ struct SakuraAgentSettingsView: View {
                 } label: {
                     Label(String(localized: "Open Startup Status"), systemImage: "checklist")
                 }
+                .help(String(localized: "Show the startup checks and install status"))
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
@@ -318,6 +320,7 @@ struct SakuraAgentSettingsView: View {
                 } label: {
                     Label(String(localized: "Search Engines List"), systemImage: "list.bullet")
                 }
+                .help(String(localized: "Show which search engines are available"))
                 .popover(isPresented: $isShowingSearchEnginesPopover) {
                     SearchEnginesPopoverView(webSearchSettings: webSearchSettings, selectedEngines: $selectedEngines)
                 }
@@ -496,6 +499,7 @@ struct SakuraAgentSettingsView: View {
                         ProgressView().controlSize(.small)
                     } else {
                         Button(String(localized: "Save")) { Task { await saveCustomSystemPromptAddition() } }
+                        .help(String(localized: "Save this custom system prompt addition"))
                     }
                     if let customAdditionRejectionReason {
                         Text(customAdditionRejectionReason)
@@ -539,6 +543,7 @@ struct SakuraAgentSettingsView: View {
                     }
                 }
             }
+            .help(String(localized: "Download an optional model"))
         }
     }
 

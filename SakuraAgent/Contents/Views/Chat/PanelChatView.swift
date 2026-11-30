@@ -40,6 +40,7 @@ struct PanelChatView<EmptyState: View>: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button(String(localized: "Use Local Model")) { coordinator.returnToLocalModel() }
+                    .help(String(localized: "Switch back to a local model on this Mac"))
                         .buttonStyle(.borderless)
                         .font(.caption)
                 }
@@ -141,10 +142,12 @@ struct PanelChatView<EmptyState: View>: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message.content, forType: .string)
                 }
+                .help(String(localized: "Copy this reply"))
                 if message.role == .assistant, message.id == viewModel.messages.last?.id, !viewModel.isGenerating {
                     Button(String(localized: "Regenerate")) {
                         Task { await viewModel.regenerateLastResponse() }
                     }
+                    .help(String(localized: "Ask for a new answer to the same question"))
                 }
             }
     }
@@ -279,6 +282,7 @@ struct PanelChatView<EmptyState: View>: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.white, .black.opacity(0.7))
                             }
+                            .help(String(localized: "Remove this image from the message"))
                             .buttonStyle(.plain)
                             .offset(x: 5, y: -5)
                             .accessibilityLabel(String(localized: "Remove attachment"))
@@ -303,6 +307,7 @@ struct PanelChatView<EmptyState: View>: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
+                .help(String(localized: "Stop using this file for instructions"))
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Stop using this file for instructions"))
             }
@@ -324,6 +329,7 @@ struct PanelChatView<EmptyState: View>: View {
             } label: {
                 Image(systemName: "xmark.circle.fill")
             }
+            .help(String(localized: "Remove this document"))
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Remove attachment"))
         }
@@ -349,6 +355,7 @@ struct PanelChatView<EmptyState: View>: View {
             } label: {
                 Image(systemName: "stop.circle.fill").font(.title)
             }
+            .help(String(localized: "Stop the reply"))
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Stop"))
         } else {
@@ -357,6 +364,7 @@ struct PanelChatView<EmptyState: View>: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
+            .help(String(localized: "Send your message"))
             .buttonStyle(.plain)
             .disabled(!canSend)
             .keyboardShortcut(.return, modifiers: .command)

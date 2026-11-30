@@ -24,6 +24,7 @@ struct ChecklistItemHoverGuidanceView: View {
 
             if let onOpenPage {
                 Button(String(localized: "Open this page"), action: onOpenPage)
+                .help(String(localized: "Open the page this step refers to"))
             }
             if let onLookThisUp {
                 Button(String(localized: "Look this up"), action: onLookThisUp)

@@ -57,6 +57,7 @@ struct MissingModelsPromptView: View {
                     Button(otherModelName.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Install suggested") : String(localized: "Install other")) {
                         coordinator.installCustomCoverageModel(named: otherModelName, filling: otherModelCategory)
                     }
+                    .help(otherModelName.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "Install the suggested model for this category") : String(localized: "Install the model whose name you typed"))
                     .disabled(coordinator.modelNameToInstall(typed: otherModelName, filling: otherModelCategory).isEmpty || coordinator.isInstallingCoverageModels)
                 }
                 if let error = coordinator.lastCustomInstallError {
@@ -80,8 +81,10 @@ struct MissingModelsPromptView: View {
             HStack {
                 Spacer()
                 Button(String(localized: "Not now")) { coordinator.declineCoveragePrompt() }
+                .help(String(localized: "Skip this for now and continue without it"))
                     .disabled(coordinator.isInstallingCoverageModels)
                 Button(String(localized: "Install")) { coordinator.installRecommendedCoverageModels() }
+                .help(String(localized: "Install the selected models"))
                     .keyboardShortcut(.defaultAction)
                     .disabled(coordinator.isInstallingCoverageModels || coordinator.recommendedCoverageModelNames.isEmpty)
             }

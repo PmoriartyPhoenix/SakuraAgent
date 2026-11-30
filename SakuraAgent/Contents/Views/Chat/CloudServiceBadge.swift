@@ -59,7 +59,7 @@ struct CloudEligibilityBanner: View {
                 Text(String(localized: "Your next question may be sent to:")).font(.caption)
                 ForEach(services) { CloudServiceBadge(service: $0) }
                 Spacer()
-                Button(String(localized: "Dismiss"), action: onDismiss).buttonStyle(.borderless).font(.caption)
+                Button(String(localized: "Dismiss"), action: onDismiss).help(String(localized: "Hide this notice")).buttonStyle(.borderless).font(.caption)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 4)

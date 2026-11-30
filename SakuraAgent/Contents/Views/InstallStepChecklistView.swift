@@ -66,11 +66,13 @@ struct InstallStepChecklistView: View {
                     if case .failed = step.state {
                         if let onRetry {
                             Button(String(localized: "Retry")) { onRetry(step.id) }
+                            .help(String(localized: "Try this step again"))
                                 .buttonStyle(.plain)
                                 .foregroundStyle(Color.accentColor)
                         }
                         if let onDismiss {
                             Button(String(localized: "Dismiss")) { onDismiss(step.id) }
+                            .help(String(localized: "Hide this step's result"))
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)
                         }

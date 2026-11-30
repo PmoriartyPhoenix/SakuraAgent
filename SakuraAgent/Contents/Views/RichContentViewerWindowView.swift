@@ -69,6 +69,7 @@ private struct ImageResultsGridView: View {
                         Button(result.pageURL.host ?? result.pageURL.absoluteString) {
                             Task { await open(result.pageURL) }
                         }
+                        .help(String(localized: "Open this page in your browser"))
                         .buttonStyle(.link)
                         .font(.caption2)
                     }

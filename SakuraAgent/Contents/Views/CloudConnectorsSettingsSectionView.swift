@@ -60,12 +60,15 @@ struct CloudConnectorsSettingsSectionView: View {
                     model.saveKey(enteredText: enteredKeyText[service] ?? "", for: service)
                     enteredKeyText[service] = nil
                 }
+                .help(String(localized: "Store this API key securely in your Keychain"))
                 .disabled((enteredKeyText[service] ?? "").isEmpty)
                 Button(String(localized: "Remove")) { model.removeKey(for: service) }
+                .help(String(localized: "Delete the saved API key for this service"))
                     .disabled(!model.hasKey(for: service))
             }
             HStack {
                 Button(String(localized: "Test Connection")) { Task { await model.testConnection(for: service) } }
+                .help(String(localized: "Send a small test request to check that the key works"))
                     .disabled(!model.hasKey(for: service))
                 statusLabel(for: service)
             }

@@ -27,6 +27,7 @@ struct CloudWarningSheet: View {
                 Spacer()
                 // Keep Local is the default (Cancel) action, per "Ollama first".
                 Button(String(localized: "Keep Local Only"), action: onCancel)
+                .help(String(localized: "Don't enable this cloud service; keep everything on this Mac"))
                     .keyboardShortcut(.defaultAction)
                 Button(String(localized: "Enable \(service.shortName)"), role: .destructive, action: onConfirm)
             }

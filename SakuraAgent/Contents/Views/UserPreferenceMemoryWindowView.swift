@@ -35,6 +35,7 @@ struct UserPreferenceMemoryWindowView: View {
                 } label: {
                     Label(String(localized: "Add"), systemImage: "plus")
                 }
+                .help(String(localized: "Add a preference for the assistant to remember"))
             }
 
             Group {
@@ -82,6 +83,7 @@ struct UserPreferenceMemoryWindowView: View {
             } label: {
                 Image(systemName: "pencil")
             }
+            .help(String(localized: "Edit this preference"))
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Edit"))
             Button(role: .destructive) {
@@ -89,6 +91,7 @@ struct UserPreferenceMemoryWindowView: View {
             } label: {
                 Image(systemName: "trash")
             }
+            .help(String(localized: "Delete this preference"))
             .buttonStyle(.plain)
             .accessibilityLabel(String(localized: "Delete"))
         }
@@ -143,12 +146,14 @@ private struct PreferenceEditorView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(String(localized: "Cancel")) { dismiss() }
+                .help(String(localized: "Close without saving your changes"))
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(String(localized: "Save")) {
                     onSave(draft)
                     dismiss()
                 }
+                .help(String(localized: "Save this preference"))
                 .disabled(!isValid)
             }
         }

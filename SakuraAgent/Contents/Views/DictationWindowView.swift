@@ -90,6 +90,7 @@ struct DictationWindowView: View {
             Label(String(localized: "Done"), systemImage: "checkmark.circle.fill")
                 .font(.title3)
         }
+        .help(String(localized: "Stop dictating and close this window"))
         .buttonStyle(.borderedProminent)
         .keyboardShortcut(.defaultAction)
     }

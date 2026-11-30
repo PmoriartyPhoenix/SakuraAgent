@@ -35,6 +35,7 @@ struct SplashConsolePanelView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
                 }
+                .help(String(localized: "Copy the console output"))
                 .buttonStyle(.plain)
                 .font(.caption)
                 .foregroundStyle(.secondary)

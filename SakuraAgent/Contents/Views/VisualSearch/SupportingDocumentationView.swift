@@ -35,6 +35,7 @@ struct LinksPanelView: View {
                                 ProgressView(value: reference.prevalence / maximumPrevalence).controlSize(.small)
                             }
                         }
+                        .help(String(localized: "Show only results from this source"))
                         .buttonStyle(.plain)
                     }
                 }
@@ -50,6 +51,7 @@ struct LinksPanelView: View {
                                 Text(link.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                         }
+                        .help(String(localized: "Open this link in your browser"))
                         .buttonStyle(.plain)
                     }
                 }

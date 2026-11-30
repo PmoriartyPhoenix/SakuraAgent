@@ -57,5 +57,6 @@ struct AssistantModeSelector: View {
             }
         }
         .pickerStyle(.menu)
+        .help(String(localized: "Choose how the assistant helps, or let it pick automatically"))
     }
 }

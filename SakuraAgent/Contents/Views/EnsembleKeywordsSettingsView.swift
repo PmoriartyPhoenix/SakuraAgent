@@ -118,6 +118,7 @@ struct EnsembleKeywordsSettingsView: View {
             .fixedSize()
             .help(newClassification.agentsDescription)
             Button(String(localized: "Add"), action: addKeyword)
+            .help(String(localized: "Add this keyword to the list"))
                 .disabled(EnsembleKeywordStore.normalized(newKeyword).isEmpty)
         }
     }

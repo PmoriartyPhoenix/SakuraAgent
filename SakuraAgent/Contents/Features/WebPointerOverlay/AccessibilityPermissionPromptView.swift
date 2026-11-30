@@ -24,14 +24,17 @@ struct AccessibilityPermissionPromptView: View {
                 Button(String(localized: "Cancel")) {
                     controller.cancelPermissionPrompt()
                 }
+                .help(String(localized: "Close this window without turning on page pointing"))
                 Button(String(localized: "Open Accessibility Settings")) {
                     controller.openAccessibilitySettings()
                 }
+                .help(String(localized: "Open System Settings so you can allow SakuraAgent under Accessibility"))
                 .buttonStyle(.borderedProminent)
             }
             Button(String(localized: "I've enabled it — Continue")) {
                 controller.recheckPermissionAndActivateIfGranted()
             }
+            .help(String(localized: "Check that access is on and continue"))
         }
         .padding(24)
         .frame(width: 360)

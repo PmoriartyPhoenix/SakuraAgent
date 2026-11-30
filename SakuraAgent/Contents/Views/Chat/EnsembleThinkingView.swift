@@ -26,6 +26,7 @@ struct EnsembleThinkingView: View {
                     Button(isExpanded ? String(localized: "Show less") : String(localized: "Show all")) {
                         isExpanded.toggle()
                     }
+                    .help(isExpanded ? String(localized: "Show fewer lines of each agent's answer") : String(localized: "Show each agent's full answer"))
                     .buttonStyle(.link)
                     .font(.caption2)
                 }

@@ -26,6 +26,7 @@ struct ChatTriggerSettingsSectionView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button(String(localized: "Add…")) { isShowingAddSheet = true }
+                .help(String(localized: "Add a custom trigger phrase"))
             }
             if customTriggers.isEmpty {
                 Text(String(localized: "No custom triggers yet."))
@@ -71,6 +72,7 @@ struct ChatTriggerSettingsSectionView: View {
                 } label: {
                     Image(systemName: "trash")
                 }
+                .help(String(localized: "Delete this trigger"))
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }

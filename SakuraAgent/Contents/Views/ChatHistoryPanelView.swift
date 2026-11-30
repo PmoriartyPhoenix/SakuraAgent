@@ -18,6 +18,7 @@ struct ChatHistoryPanelView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(String(localized: "Done")) { isPresented = false }
+                        .help(String(localized: "Close the chat history"))
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
@@ -28,6 +29,7 @@ struct ChatHistoryPanelView: View {
                         } label: {
                             Label(String(localized: "New Chat"), systemImage: "square.and.pencil")
                         }
+                        .help(String(localized: "Start a new chat"))
                         .accessibilityLabel(String(localized: "New chat"))
                     }
                 }

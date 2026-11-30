@@ -29,6 +29,7 @@ struct MapPanelView: View {
                 }
                 .contextMenu {
                     Button(String(localized: "Open in Maps")) { openInMaps(place) }
+                    .help(String(localized: "Open this place in the Maps app"))
                 }
             }
             .frame(minHeight: 120)

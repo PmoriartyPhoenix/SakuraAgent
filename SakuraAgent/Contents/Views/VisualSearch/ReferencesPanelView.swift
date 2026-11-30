@@ -38,6 +38,7 @@ struct ReferencesPanelView: View {
                                 .controlSize(.small)
                         }
                     }
+                    .help(String(localized: "Show only results from this source"))
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("\(reference.source), \(reference.resultCount) results"))
                 }

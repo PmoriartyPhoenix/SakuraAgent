@@ -86,6 +86,7 @@ struct DictionarySettingsSectionView: View {
             } else {
                 // "Download" until it has been fetched once, then "Check Now".
                 Button(isDownloaded ? String(localized: "Check Now") : String(localized: "Download"), action: action)
+                .help(isDownloaded ? String(localized: "Check for a newer version of the dictionary") : String(localized: "Download the dictionary so word lookups work offline"))
             }
         }
     }
@@ -111,6 +112,7 @@ struct DictionarySettingsSectionView: View {
                     Button(lastUpdated == nil ? String(localized: "Download") : String(localized: "Check Now")) {
                         Task { await refresh(source) }
                     }
+                    .help(lastUpdated == nil ? String(localized: "Download the dictionary so word lookups work offline") : String(localized: "Check for a newer version of the dictionary"))
                 }
             }
             if isOn.wrappedValue {

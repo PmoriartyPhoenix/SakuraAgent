@@ -69,6 +69,7 @@ struct VisualSearchInspectorView: View {
                 } label: {
                     Label(String(localized: "Add"), systemImage: "plus")
                 }
+                .help(String(localized: "Add a folder to search with your documents"))
                 .accessibilityLabel(String(localized: "Add document search folder"))
             }
             .padding([.horizontal, .top])

@@ -25,6 +25,7 @@ struct NodeSetupHelpView: View {
                         ProgressView().controlSize(.small)
                     } else {
                         Button(String(localized: "Install Node with Homebrew"), action: onInstallWithHomebrew)
+                        .help(String(localized: "Install Node using Homebrew"))
                     }
                 }
                 Button(String(localized: "How to get Node")) { isShowingHowTo.toggle() }
@@ -43,6 +44,7 @@ struct NodeSetupHelpView: View {
             Text(String(localized: "Get Node.js")).font(.headline)
             Text(String(localized: "Option 1 — the official installer")).font(.subheadline.bold())
             Link(String(localized: "Download Node.js (nodejs.org)"), destination: Self.nodeDownloadURL)
+            .help(String(localized: "Open the download page in your browser"))
             Text(String(localized: "Option 2 — Homebrew, in Terminal")).font(.subheadline.bold())
             HStack {
                 Text(Self.homebrewCommand).font(.system(.callout, design: .monospaced)).textSelection(.enabled)

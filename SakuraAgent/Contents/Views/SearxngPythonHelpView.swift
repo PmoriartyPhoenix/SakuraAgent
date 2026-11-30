@@ -20,6 +20,7 @@ struct SearxngPythonHelpView: View {
             HStack {
                 if isHomebrewAvailable {
                     Button(String(localized: "Install Python with Homebrew"), action: onInstallWithHomebrew)
+                    .help(String(localized: "Install Python using Homebrew"))
                 }
                 Button(String(localized: "How to get Python")) { isShowingHowTo.toggle() }
                     .popover(isPresented: $isShowingHowTo) { howToContent }
@@ -38,6 +39,7 @@ struct SearxngPythonHelpView: View {
             Text(String(localized: "Option 1 — the official installer"))
                 .font(.subheadline.bold())
             Link(String(localized: "Download Python for macOS (python.org)"), destination: Self.pythonDownloadURL)
+                .help(String(localized: "Open the download page in your browser"))
             Text(String(localized: "Option 2 — Homebrew, in Terminal"))
                 .font(.subheadline.bold())
             HStack {

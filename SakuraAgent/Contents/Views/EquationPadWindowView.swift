@@ -81,6 +81,7 @@ struct EquationPadWindowView: View {
                     Button(candidate.symbol) {
                         coordinator.selectCandidate(candidate.symbol)
                     }
+                    .help(String(localized: "Insert \(candidate.symbol)"))
                     .buttonStyle(.bordered)
                 }
             }
@@ -133,6 +134,7 @@ struct EquationPadWindowView: View {
                 .help(String(localized: "The value x approaches, for Limit. Use oo for infinity."))
             Spacer()
             Button(PadOperation.graph.title) { run(.graph) }
+            .help(String(localized: "Plot the graph of the equation"))
                 .disabled(isDisabled(.graph))
             TextField("", text: $tools.plotLow)
                 .textFieldStyle(.roundedBorder)
@@ -219,24 +221,29 @@ struct EquationPadWindowView: View {
             Button(String(localized: "Undo")) {
                 coordinator.undoLastSymbol()
             }
+            .help(String(localized: "Undo the last stroke"))
             Button(String(localized: "Clear")) {
                 coordinator.clear()
                 coordinator.tools.clearResults()
             }
+            .help(String(localized: "Clear the whole drawing"))
             Spacer()
             Button(String(localized: "Space")) {
                 coordinator.advanceOrCommit()
             }
+            .help(String(localized: "Insert a space"))
             .keyboardShortcut(.space, modifiers: [])
             Button(String(localized: "Insert")) {
                 coordinator.insert()
             }
+            .help(String(localized: "Insert this equation into the chat message"))
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!coordinator.canInsert)
             Button(String(localized: "Done")) {
                 dismiss()
             }
+            .help(String(localized: "Close the equation pad"))
         }
     }
 }

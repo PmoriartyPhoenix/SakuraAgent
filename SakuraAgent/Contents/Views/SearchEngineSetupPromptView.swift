@@ -32,6 +32,7 @@ struct SearchEngineSetupPromptView: View {
                         HStack {
                             Spacer()
                             Button(String(localized: "Not now")) { coordinator.declineSearchInstall() }
+                            .help(String(localized: "Skip this for now and continue without it"))
                         }
                     } else {
                         actionButtons(installTitle: String(localized: "Install search engine"))
@@ -47,7 +48,9 @@ struct SearchEngineSetupPromptView: View {
         HStack {
             Spacer()
             Button(String(localized: "Not now")) { coordinator.declineSearchInstall() }
+            .help(String(localized: "Skip this for now and continue without it"))
             Button(installTitle) { coordinator.installSearchEngine() }
+            .help(String(localized: "Install the built-in search engine so the assistant can search the web"))
                 .keyboardShortcut(.defaultAction)
         }
     }

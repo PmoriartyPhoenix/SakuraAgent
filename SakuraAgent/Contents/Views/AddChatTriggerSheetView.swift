@@ -54,6 +54,7 @@ struct AddChatTriggerSheetView: View {
                         .textFieldStyle(.roundedBorder)
                     HStack {
                         Button(String(localized: "Suggest")) { Task { await suggest() } }
+                        .help(String(localized: "Ask the assistant to suggest a rule for this phrase"))
                             .disabled(helpDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSuggesting)
                         if isSuggesting { ProgressView().controlSize(.small) }
                         if didFail {
@@ -68,6 +69,7 @@ struct AddChatTriggerSheetView: View {
 
             HStack {
                 Button(String(localized: "Cancel"), action: onDone)
+                .help(String(localized: "Close without saving your changes"))
                     .buttonStyle(.plain)
                 Spacer()
                 Button(String(localized: "Save"), action: save)

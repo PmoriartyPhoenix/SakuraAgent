@@ -28,6 +28,7 @@ struct ChecklistResponseAreaView: View {
                 TextField(String(localized: "Ask about this step..."), text: $questionText)
                     .onSubmit(ask)
                 Button(String(localized: "Ask"), action: ask)
+                .help(String(localized: "Ask the assistant this question about the step"))
                     .disabled(questionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

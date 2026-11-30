@@ -29,6 +29,7 @@ struct WebsitePlanHistoryView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .help(String(localized: "Make this the active plan"))
                 .buttonStyle(.plain)
                 .swipeActions {
                     Button(role: .destructive) {
@@ -36,6 +37,7 @@ struct WebsitePlanHistoryView: View {
                     } label: {
                         Label(String(localized: "Delete"), systemImage: "trash")
                     }
+                    .help(String(localized: "Remove this plan from history"))
                 }
             }
         }

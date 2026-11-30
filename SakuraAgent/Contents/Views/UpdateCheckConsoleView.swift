@@ -68,6 +68,7 @@ struct UpdateCheckConsoleView: View {
                 Button(String(localized: "Check for updates")) {
                     Task { await coordinator.checkForUpdates() }
                 }
+                .help(String(localized: "Look for newer versions of Ollama and the models"))
 
             case .checking:
                 ProgressView(String(localized: "Checking..."))
@@ -77,6 +78,7 @@ struct UpdateCheckConsoleView: View {
                 Button(String(localized: "Check for updates")) {
                     Task { await coordinator.checkForUpdates() }
                 }
+                .help(String(localized: "Look for newer versions of Ollama and the models"))
 
             case .updatesAvailable(let ollamaUpdateAvailable, let modelNamesToRecheck):
                 if ollamaUpdateAvailable {
@@ -92,6 +94,7 @@ struct UpdateCheckConsoleView: View {
                 Button(String(localized: "Download updates")) {
                     coordinator.applyUpdates(modelNames: modelNamesToRecheck)
                 }
+                .help(String(localized: "Download and install the available updates"))
 
             case .applyingUpdates:
                 InstallStepChecklistView(checklist: coordinator.checklist)
@@ -109,12 +112,14 @@ struct UpdateCheckConsoleView: View {
                 Button(String(localized: "Cancel"), role: .destructive) {
                     coordinator.cancelCurrentAction()
                 }
+                .help(String(localized: "Stop the update in progress"))
 
             case .cancelled:
                 Text(String(localized: "Cancelled."))
                 Button(String(localized: "Check for updates")) {
                     Task { await coordinator.checkForUpdates() }
                 }
+                .help(String(localized: "Look for newer versions of Ollama and the models"))
 
             case .failed(let message):
                 Text(String(localized: "The update has errors."))
@@ -125,9 +130,11 @@ struct UpdateCheckConsoleView: View {
                     Button(String(localized: "Check for updates")) {
                         Task { await coordinator.checkForUpdates() }
                     }
+                    .help(String(localized: "Look for newer versions of Ollama and the models"))
                     Button(String(localized: "Continue")) {
                         coordinator.dismissFailure()
                     }
+                    .help(String(localized: "Close this and continue"))
                 }
             }
         }

@@ -54,6 +54,7 @@ struct ModeSettingsSectionView: View {
             } label: {
                 Label(String(localized: "Add Custom Mode…"), systemImage: "plus.circle")
             }
+            .help(String(localized: "Create your own assistant mode"))
         }
         .padding(.horizontal, 24)
         .sheet(item: $editingRulesForMode) { mode in
@@ -160,6 +161,7 @@ struct ModeSettingsSectionView: View {
                     systemImage: "doc.text.badge.plus"
                 )
             }
+            .help(String(localized: "Add or edit extra rules the assistant follows in this mode"))
         }
     }
 
@@ -174,6 +176,7 @@ struct ModeSettingsSectionView: View {
                 } label: {
                     Image(systemName: "pencil")
                 }
+                .help(String(localized: "Edit this custom mode"))
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Edit"))
                 Button(role: .destructive) {
@@ -181,6 +184,7 @@ struct ModeSettingsSectionView: View {
                 } label: {
                     Image(systemName: "trash")
                 }
+                .help(String(localized: "Delete this custom mode"))
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Delete"))
             }
@@ -391,12 +395,14 @@ private struct CustomModeEditorView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(String(localized: "Cancel")) { dismiss() }
+                .help(String(localized: "Close without saving your changes"))
             }
             ToolbarItem(placement: .confirmationAction) {
                 if isChecking {
                     ProgressView()
                 } else {
                     Button(String(localized: "Save")) { Task { await save() } }
+                    .help(String(localized: "Save this mode"))
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -506,12 +512,14 @@ private struct ModeAdditionalRulesEditorView: View {
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(String(localized: "Cancel")) { dismiss() }
+                .help(String(localized: "Close without saving your changes"))
             }
             ToolbarItem(placement: .confirmationAction) {
                 if isChecking {
                     ProgressView()
                 } else {
                     Button(String(localized: "Save")) { Task { await save() } }
+                    .help(String(localized: "Save these rules"))
                 }
             }
         }

@@ -54,6 +54,7 @@ struct InstallActivityBarView: View {
                     )
                     .font(.caption)
                 }
+                .help(String(localized: "Show or hide the install output"))
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
             }

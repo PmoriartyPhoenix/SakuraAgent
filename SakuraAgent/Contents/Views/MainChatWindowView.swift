@@ -150,12 +150,14 @@ struct MainChatWindowView: View {
                     } label: {
                         Label(String(localized: "Upload Plan"), systemImage: "list.bullet.clipboard")
                     }
+                    .help(String(localized: "Use a checklist file as your instructions for this site"))
                     .accessibilityLabel(String(localized: "Upload Plan"))
                     Button {
                         floatingChecklistController.toggleVisibility()
                     } label: {
                         Label(String(localized: "Checklist"), systemImage: "checklist")
                     }
+                    .help(String(localized: "Show or hide the floating step-by-step checklist"))
                     .accessibilityLabel(String(localized: "Toggle floating checklist"))
                 }
                 if selectedMode == .websiteHelper || selectedMode == .generalHelper {
@@ -173,6 +175,7 @@ struct MainChatWindowView: View {
                 } label: {
                     Label(String(localized: "Settings"), systemImage: "gear")
                 }
+                .help(String(localized: "Open settings"))
                 .accessibilityLabel(String(localized: "Settings"))
             }
         }
@@ -679,6 +682,7 @@ struct MainChatWindowView: View {
                 Button(String(localized: "Check it")) {
                     isShowingCheckMyAnswerPopup = true
                 }
+                .help(String(localized: "Check your answer against the problem"))
             }
             .font(.callout)
             .padding(8)
@@ -715,6 +719,7 @@ struct MainChatWindowView: View {
                     coordinator.viewModel.inputText = detectedMathNotation
                     self.detectedMathNotation = nil
                 }
+                .help(String(localized: "Replace your text with the math notation"))
             }
             .font(.callout)
             .padding(8)
@@ -763,6 +768,7 @@ struct MainChatWindowView: View {
                 Button(String(localized: "Dismiss")) {
                     self.promptSafetyWarning = nil
                 }
+                .help(String(localized: "Hide this warning"))
             }
             .padding(8)
             .background(.orange.opacity(0.12))
@@ -814,6 +820,7 @@ struct MainChatWindowView: View {
                     Button(chatTriggerFailed ? String(localized: "Retry") : bannerButtonTitle(for: detectedChatTrigger)) {
                         Task { await runChatTrigger(detectedChatTrigger) }
                     }
+                    .help(chatTriggerFailed ? String(localized: "Try the action again") : bannerButtonHelp(for: detectedChatTrigger))
                 }
             }
             .font(.callout)
@@ -845,6 +852,18 @@ struct MainChatWindowView: View {
         case .specificText(let trigger, _) where trigger.kind == .custom: return String(localized: "Insert")
         case .lastResponse: return String(localized: "Show")
         case .specificText: return String(localized: "Convert")
+        }
+    }
+
+    /// The tooltip for the trigger banner's button, matching `bannerButtonTitle(for:)`.
+    private func bannerButtonHelp(for match: ChatTriggerMatch) -> String {
+        switch match {
+        case .lastResponse(let trigger) where trigger.kind == .statusCheck: return String(localized: "Run the status check")
+        case .lastResponse(let trigger) where trigger.kind == .statusCheckResults: return String(localized: "Show the result in a pop-up")
+        case .lastResponse(let trigger) where trigger.kind == .custom: return String(localized: "Insert the saved text into your message")
+        case .specificText(let trigger, _) where trigger.kind == .custom: return String(localized: "Insert the saved text into your message")
+        case .lastResponse: return String(localized: "Show the result in a pop-up")
+        case .specificText: return String(localized: "Convert your text as suggested")
         }
     }
 
@@ -1057,6 +1076,7 @@ struct MainChatWindowView: View {
                 Label(coordinator.pinnedModelName ?? String(localized: "Auto"), systemImage: "cpu")
             }
         }
+        .help(String(localized: "Choose which AI model answers your messages"))
         .accessibilityLabel(String(localized: "Model"))
     }
 

@@ -74,6 +74,7 @@ struct KeywordGraphView: View {
                     Button(node.label) {
                         store.activateKeyword(node.id)
                     }
+                    .help(String(localized: "Searches again, focused on this keyword"))
                     .buttonStyle(.bordered)
                     .tint(node.id == store.focusedKeywordID ? .accentColor : .secondary)
                     .controlSize(.small)

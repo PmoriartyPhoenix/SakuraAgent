@@ -64,6 +64,7 @@ struct FloatingChecklistContentView: View {
                     Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
                 }
             }
+            .help(String(localized: "Show or hide this section's steps"))
             .buttonStyle(.plain)
         }
     }
@@ -77,6 +78,7 @@ struct FloatingChecklistContentView: View {
                 } label: {
                     Image(systemName: step.isComplete ? "checkmark.square.fill" : "square")
                 }
+                .help(String(localized: "Mark this step done or not done"))
                 .buttonStyle(.plain)
 
                 Text(step.title)

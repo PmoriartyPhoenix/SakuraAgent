@@ -41,6 +41,7 @@ struct SearchResultsWindowView: View {
                     Button(String(localized: "Clear Filters")) {
                         store.clearFilters()
                     }
+                    .help(String(localized: "Remove all filters and show every result"))
                 }
             }
         }
@@ -108,6 +109,7 @@ struct SearchResultsWindowView: View {
                 Button(String(localized: "Reveal in Finder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([fileURL])
                 }
+                .help(String(localized: "Show this file in Finder"))
             }
         } primaryAction: { selectedIDs in
             guard let id = selectedIDs.first, let item = store.items.first(where: { $0.id == id }) else { return }

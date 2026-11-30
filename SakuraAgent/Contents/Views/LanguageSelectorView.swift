@@ -14,6 +14,7 @@ struct LanguageSelectorView: View {
             Text("English").tag(SupportedLanguage?.some(.english))
         }
         .pickerStyle(.menu)
+        .help(String(localized: "Choose the language for replies, or let it detect automatically"))
     }
 
     /// Plain "Auto" previously never changed regardless of what

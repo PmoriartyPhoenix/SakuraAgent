@@ -28,6 +28,7 @@ struct InstallProgressConsoleView: View {
                 Button(String(localized: "Cancel"), role: .destructive) {
                     coordinator.cancelCurrentAction()
                 }
+                .help(String(localized: "Stop the installation in progress"))
             }
         }
         .padding()

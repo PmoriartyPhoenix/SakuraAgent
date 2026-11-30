@@ -37,6 +37,7 @@ struct SearchEnginesPopoverView: View {
                         Button(String(localized: "Retry")) {
                             Task { await fetchConfig() }
                         }
+                        .help(String(localized: "Check the search engines again"))
                     }
                 } else if enginesInCategory.isEmpty {
                     Text("No engines in this category on this instance.")

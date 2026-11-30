@@ -18,6 +18,7 @@ struct OllamaConnectionBannerView: View {
                     Button(String(localized: "Restart")) {
                         Task { await monitor.restart() }
                     }
+                    .help(String(localized: "Restart the Ollama service"))
                 }
             }
             .padding(8)

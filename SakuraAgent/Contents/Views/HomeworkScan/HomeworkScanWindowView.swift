@@ -67,12 +67,15 @@ struct HomeworkScanWindowView: View {
             Button { continuityHandle.showImportMenu() } label: {
                 Label(String(localized: "Import from iPhone"), systemImage: "iphone")
             }
+            .help(String(localized: "Import a photo of the page from your iPhone"))
             Button { isShowingCamera.toggle() } label: {
                 Label(isShowingCamera ? String(localized: "Close Camera") : String(localized: "Camera"), systemImage: "camera")
             }
+            .help(isShowingCamera ? String(localized: "Turn the camera off") : String(localized: "Use the camera to photograph the page"))
             Button { isShowingFileImporter = true } label: {
                 Label(String(localized: "Open Image…"), systemImage: "photo")
             }
+            .help(String(localized: "Open an image file of the page"))
             Spacer()
         }
     }
@@ -100,6 +103,7 @@ struct HomeworkScanWindowView: View {
                     } label: {
                         Label(String(localized: "Take Photo"), systemImage: "camera.circle.fill").font(.title3)
                     }
+                    .help(String(localized: "Capture the page now"))
                     .buttonStyle(.borderedProminent)
                     .padding()
                 }
@@ -132,6 +136,7 @@ struct HomeworkScanWindowView: View {
                 } label: {
                     Label(String(localized: "Read Page"), systemImage: "text.viewfinder")
                 }
+                .help(String(localized: "Read the text and equations on the page"))
                 .disabled(coordinator.pageImageData == nil || coordinator.phase == .reading)
                 if coordinator.phase == .reading { ProgressView().controlSize(.small) }
                 Spacer()
@@ -151,6 +156,7 @@ struct HomeworkScanWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(String(localized: "Insert into Chat")) { coordinator.insertAcceptedEquations() }
+                .help(String(localized: "Put the recognized text into the chat message"))
                     .buttonStyle(.borderedProminent)
                     .disabled(!coordinator.candidates.contains { $0.isIncluded })
             }

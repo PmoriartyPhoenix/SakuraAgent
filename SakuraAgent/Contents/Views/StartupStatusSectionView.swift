@@ -52,6 +52,7 @@ struct StartupStatusSectionView: View {
                             isRerunningChecks = false
                         }
                     }
+                    .help(String(localized: "Run the startup checks again"))
                 }
             }
         }
@@ -69,6 +70,7 @@ struct StartupStatusSectionView: View {
                 Button(String(localized: "Install")) {
                     Task { await searxngService.install() }
                 }
+                .help(String(localized: "Install this missing item"))
             }
         case .installing:
             Text(String(localized: "Installing…"))
@@ -84,6 +86,7 @@ struct StartupStatusSectionView: View {
                 Button(String(localized: "Restart")) {
                     Task { await searxngService.restart() }
                 }
+                .help(String(localized: "Restart the Ollama service"))
             }
         case .failed(let message):
             VStack(alignment: .leading, spacing: 4) {
@@ -94,6 +97,7 @@ struct StartupStatusSectionView: View {
                     Button(String(localized: "Retry")) {
                         Task { await searxngService.restart() }
                     }
+                    .help(String(localized: "Try this step again"))
                 }
             }
         }

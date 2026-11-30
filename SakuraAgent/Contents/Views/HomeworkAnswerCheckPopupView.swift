@@ -42,6 +42,7 @@ struct HomeworkAnswerCheckPopupView: View {
 
             HStack {
                 Button(String(localized: "Cancel"), action: onDismiss)
+                .help(String(localized: "Close without checking"))
                     .buttonStyle(.plain)
                 Spacer()
                 Button(String(localized: "Check")) {

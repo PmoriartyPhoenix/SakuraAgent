@@ -280,9 +280,11 @@ struct SplashScreenView: View {
                 Button(String(localized: "Install Ollama")) {
                     coordinator.userConfirmedInstallOllama()
                 }
+                .help(String(localized: "Install Ollama, which runs the AI models on your Mac"))
                 Button(String(localized: "Not now")) {
                     coordinator.userDeclinedInstallOllama()
                 }
+                .help(String(localized: "Skip this for now and continue without it"))
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }
@@ -294,6 +296,7 @@ struct SplashScreenView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                .help(String(localized: "Run the startup checks again"))
             }
             .multilineTextAlignment(.center)
 
@@ -303,9 +306,11 @@ struct SplashScreenView: View {
                 Button(String(localized: "Start Ollama with Homebrew")) {
                     coordinator.userConfirmedStartOllama()
                 }
+                .help(String(localized: "Start the Ollama service using Homebrew"))
                 Button(String(localized: "Not now")) {
                     coordinator.userDeclinedStartOllama()
                 }
+                .help(String(localized: "Skip this for now and continue without it"))
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }
@@ -317,6 +322,7 @@ struct SplashScreenView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                .help(String(localized: "Run the startup checks again"))
             }
             .multilineTextAlignment(.center)
 
@@ -327,6 +333,7 @@ struct SplashScreenView: View {
                 Button(String(localized: "Download missing models")) {
                     coordinator.userConfirmedPullMissingModels()
                 }
+                .help(String(localized: "Download the AI models SakuraAgent needs"))
             }
 
         case .installingOllama, .startingOllama, .pullingModels:
@@ -336,6 +343,7 @@ struct SplashScreenView: View {
             VStack(spacing: 8) {
                 Text("Cancelled.")
                 Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                .help(String(localized: "Run the startup checks again"))
             }
 
         case .failed(let message):
@@ -348,7 +356,9 @@ struct SplashScreenView: View {
                     .multilineTextAlignment(.center)
                 HStack {
                     Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                    .help(String(localized: "Run the startup checks again"))
                     Button(String(localized: "Continue")) { onReady() }
+                    .help(String(localized: "Continue to the app"))
                 }
             }
 
@@ -385,6 +395,7 @@ struct SplashScreenView: View {
                                 Button(String(localized: "Download")) {
                                     coordinator.userConfirmedPullOptionalModel(modelName)
                                 }
+                                .help(String(localized: "Download this optional model"))
                                 .disabled(coordinator.optionalModelPullInProgress != nil)
                             }
                         }
@@ -400,6 +411,7 @@ struct SplashScreenView: View {
                             Button(String(localized: "Install")) {
                                 coordinator.userConfirmedInstallSympy()
                             }
+                            .help(String(localized: "Install the equation-solving tools"))
                         }
                     }
                 }
@@ -414,6 +426,7 @@ struct SplashScreenView: View {
                             ProgressView().controlSize(.small)
                         } else {
                             Button(String(localized: "Upgrade")) { coordinator.userConfirmedUpgrade() }
+                            .help(String(localized: "Upgrade to the newest versions listed"))
                         }
                     }
                 } else if !coordinator.hasFinishedUpdateCheck {
@@ -421,6 +434,7 @@ struct SplashScreenView: View {
                     Text(String(localized: "Checking for updates…")).font(.caption).foregroundStyle(.secondary)
                 }
                 Button(String(localized: "Continue")) { onReady() }
+                .help(String(localized: "Continue to the app"))
                     .padding(.top, 4)
             }
             .frame(maxWidth: 320)
@@ -445,6 +459,7 @@ struct SplashScreenView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button(String(localized: "Install")) { coordinator.userConfirmedInstallMathSteps() }
+                    .help(String(localized: "Install the step-by-step algebra tools"))
                 }
             }
         }

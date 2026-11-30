@@ -52,6 +52,7 @@ struct TranslatedResponsePopupView: View {
             HStack {
                 if result != nil {
                     Button(String(localized: "Copy"), action: copyResult)
+                    .help(String(localized: "Copy the translation"))
                         .buttonStyle(.plain)
                 }
                 Spacer()
@@ -61,6 +62,7 @@ struct TranslatedResponsePopupView: View {
                     }
                 }
                 Button(String(localized: "Done"), action: onDismiss)
+                .help(String(localized: "Close this window"))
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
