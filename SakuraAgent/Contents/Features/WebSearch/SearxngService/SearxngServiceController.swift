@@ -115,7 +115,7 @@ final class SearxngServiceController {
             guard await checkPythonVersionOK() else {
                 failRunningStage()
                 pythonSetupNeeded = true
-                status = .failed(message: String(localized: "Search needs Python 3.10 or newer, which wasn't found"))
+                status = .failed(message: appString("Search needs Python 3.10 or newer, which wasn't found"))
                 return
             }
             finishStage(.checkPython)
@@ -144,7 +144,7 @@ final class SearxngServiceController {
             await start()
         } catch is CancellationError {
             failRunningStage()
-            status = .failed(message: String(localized: "Installation cancelled"))
+            status = .failed(message: appString("Installation cancelled"))
         } catch {
             failRunningStage()
             status = .failed(message: "\(error)")
@@ -166,7 +166,7 @@ final class SearxngServiceController {
     func installPythonWithHomebrewThenInstall() async {
         guard isHomebrewAvailable else {
             pythonSetupNeeded = true
-            status = .failed(message: String(localized: "Homebrew isn't installed, so Python can't be installed this way"))
+            status = .failed(message: appString("Homebrew isn't installed, so Python can't be installed this way"))
             return
         }
         status = .installing
@@ -174,11 +174,11 @@ final class SearxngServiceController {
         do {
             try await runAndCollect(.installHomebrewPython)
         } catch is CancellationError {
-            status = .failed(message: String(localized: "Installation cancelled"))
+            status = .failed(message: appString("Installation cancelled"))
             return
         } catch {
             pythonSetupNeeded = true
-            status = .failed(message: String(localized: "Homebrew couldn't install Python: \(String(describing: error))"))
+            status = .failed(message: appString("Homebrew couldn't install Python: \(String(describing: error))"))
             return
         }
         await install()
@@ -198,7 +198,7 @@ final class SearxngServiceController {
                 return
             }
             guard !launcherScriptPath.isEmpty else {
-                status = .failed(message: String(localized: "Missing bundled search engine launcher script"))
+                status = .failed(message: appString("Missing bundled search engine launcher script"))
                 return
             }
             beginStage(.prepareSettings)
@@ -218,7 +218,7 @@ final class SearxngServiceController {
                 status = .running
             } else {
                 failRunningStage()
-                status = .failed(message: String(localized: "Search engine didn't respond after starting"))
+                status = .failed(message: appString("Search engine didn't respond after starting"))
             }
         } catch {
             failRunningStage()

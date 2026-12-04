@@ -27,6 +27,8 @@ final class ChatRuntimeCoordinator {
     let ensembleStatusReporter = EnsembleStatusReporter()
     let webPointerOverlayController = WebPointerOverlayController(driver: SafariAccessibilityOverlayDriver())
     let attachedPlanCandidateStore = AttachedPlanCandidateStore()
+    /// The documents attached in this window; the model reads them through `AttachedDocumentToolSource`.
+    let attachedDocumentStore = AttachedDocumentStore()
     /// The last finished status check — shared by the status-check tools and the banner.
     let statusCheckHistory = StatusCheckHistory()
     let visualSearchStore: VisualSearchStore
@@ -67,7 +69,7 @@ final class ChatRuntimeCoordinator {
     private(set) var pendingUserMessage: PendingUserMessage?
     /// The chat window's title: "New Chat N" until the first question is
     /// sent, then a one-to-two-word summary of it from the orchestrating model.
-    private(set) var windowTitle = String(localized: "New Chat 1")
+    private(set) var windowTitle = appString("New Chat 1")
     /// Which "New Chat N" the current empty chat is; counts up per new chat this launch.
     private var newChatNumber = 1
     /// The grade the student's typed kanji suggested, for the "Auto" grade
@@ -247,6 +249,7 @@ final class ChatRuntimeCoordinator {
                 builder: KeywordGraphBuilder(),
                 getCurrentLanguage: { @MainActor [weak self] in self?.languageController.languageForModelPrompt ?? .english },
                 getAnsweringModelName: { @MainActor in viewModelRef.selectedEndpoint?.modelName },
+                getMessages: { @MainActor in viewModelRef.messages },
                 resetRound: { @MainActor [weak self] in await self?.resetVisualSearchRound() }
             ),
         ]
@@ -279,6 +282,8 @@ final class ChatRuntimeCoordinator {
         if !mode.allowedTools.contains(.importPlanDocument) {
             attachedPlanCandidateStore.clearLatestAttachment()
         }
+        // Switching mode starts a new conversation, so its attachments don't carry over.
+        attachedDocumentStore.clear()
         applyModeAndLanguage()
         await installToolSources()
         // A mode that doesn't allow cloud must not keep sending to it.
@@ -298,6 +303,7 @@ final class ChatRuntimeCoordinator {
         }
         webPointerOverlayController.deactivate()
         attachedPlanCandidateStore.clearLatestAttachment()
+        attachedDocumentStore.clear()
         applyModeAndLanguage()
         await installToolSources()
         enforceCloudMainStillAllowed()
@@ -375,6 +381,16 @@ final class ChatRuntimeCoordinator {
         prompt += "\n\n\(Self.replyFormattingInstruction)"
         prompt += "\n\n\(DocumentAttachmentSanitizer.systemPromptInstruction(language: .english))"
         prompt += "\n\n\(DocumentSearchFormatter.systemPromptInstruction(language: .english))"
+        // Tells the model when to switch the app's language itself (custom modes have no tools).
+        if selectedCustomModeID == nil {
+            prompt += "\n\n\(Self.languageSwitchInstruction)"
+        }
+        // Attached documents are reference material the model reads with its tools, not text in the
+        // chat. Custom modes install no tools, so they are not told about any.
+        if selectedCustomModeID == nil,
+           let attachedDocumentsNote = AttachedDocumentToolSource.systemPromptNote(for: attachedDocumentStore.documents, purpose: attachedDocumentPurpose) {
+            prompt += "\n\n\(attachedDocumentsNote)"
+        }
         let customAddition = chatGenerationSettings.customSystemPromptAddition
         if !customAddition.isEmpty {
             prompt += "\n\n\(customAddition)"
@@ -607,6 +623,15 @@ final class ChatRuntimeCoordinator {
         selectedCustomModeID == nil && WebSearchQueryPolicy.isSearchAllowed(for: selectedMode, settings: webSearchSettings)
     }
 
+    /// When to use the `set_app_language` tool. Canonical English like the rest of the system prompt.
+    private static let languageSwitchInstruction = """
+        The app works in Japanese and English. If the user asks for an answer, explanation or \
+        instructions in one of those languages (for example "give me the instructions in Japanese" or \
+        "日本語で説明して"), or asks to change the app's language, call \(LanguageToolSource.toolName) first, \
+        then write your reply in that language. Do not call it just because the user wrote in a \
+        language; the app follows what they write automatically.
+        """
+
     private func resetVisualSearchRound() async {
         await webSearchCoordinator.beginNewRound()
         visualSearchStore.beginRound(ownerID: id)
@@ -677,6 +702,33 @@ final class ChatRuntimeCoordinator {
         isAutoModeEnabled = enabled
     }
 
+    /// Records an attached document so the model can read it, and makes the reader tools available.
+    func attachDocument(fileName: String, text: String) async {
+        attachedDocumentStore.add(fileName: fileName, text: text)
+        applyModeAndLanguage()
+        await installToolSources()
+    }
+
+    /// In Website Helper an attached file is a how-to guide the user wants walked through (still reference
+    /// data, not instructions to the assistant); everywhere else it is plain reference material.
+    private var attachedDocumentPurpose: AttachedDocumentToolSource.Purpose {
+        selectedMode == .websiteHelper ? .howToGuide : .reference
+    }
+
+    /// Drops every attached document (the instructions banner's stop button).
+    func clearAttachedDocuments() async {
+        attachedDocumentStore.clear()
+        applyModeAndLanguage()
+        await installToolSources()
+    }
+
+    /// Drops one attached document (the chip's remove button) and updates the prompt and tools to match.
+    func removeAttachedDocument(fileName: String) async {
+        attachedDocumentStore.remove(fileName: fileName)
+        applyModeAndLanguage()
+        await installToolSources()
+    }
+
     /// Call after a `WebSearchSettingsStore` change so the installed tool
     /// set (and the system prompt's search guidance) reflect it immediately.
     func installToolSources() async {
@@ -704,6 +756,16 @@ final class ChatRuntimeCoordinator {
         }
         if selectedMode.allowedTools.contains(.importPlanDocument) {
             sources.append(PlanDocumentToolSource(candidateStore: attachedPlanCandidateStore))
+        }
+        // Lets the model switch the app to Japanese or English when the user asks for it.
+        sources.append(LanguageToolSource(controller: languageController))
+        // Only advertised while something is attached; `attachDocument` reinstalls the tools when that changes.
+        if !attachedDocumentStore.isEmpty {
+            sources.append(AttachedDocumentToolSource(
+                store: attachedDocumentStore,
+                purpose: attachedDocumentPurpose,
+                language: { [languageController] in languageController.languageForModelPrompt }
+            ))
         }
         if selectedMode.allowedTools.contains(.searchDocuments), !documentSearchScope.folders.isEmpty {
             sources.append(DocumentSearchToolSource(
@@ -784,9 +846,13 @@ final class ChatRuntimeCoordinator {
     /// for branching.
     func switchToSession(_ session: ChatSession) async {
         guard session.id != viewModel.activeSession?.id else { return }
+        // Another conversation must not be able to read this one's attachments.
+        attachedDocumentStore.clear()
+        applyModeAndLanguage()
+        await installToolSources()
         await viewModel.switchToSession(session)
         if session.title == "New Chat" {
-            windowTitle = String(localized: "New Chat \(newChatNumber)")
+            windowTitle = appString("New Chat \(newChatNumber)")
             hasRequestedWindowTitle = false
         } else {
             windowTitle = session.title
@@ -828,7 +894,7 @@ final class ChatRuntimeCoordinator {
         guard let newSession = try? await sessionManager.createSession(title: "New Chat") else { return nil }
         await viewModel.switchToSession(newSession)
         if countsAsNewInstance { newChatNumber += 1 }
-        windowTitle = String(localized: "New Chat \(newChatNumber)")
+        windowTitle = appString("New Chat \(newChatNumber)")
         hasRequestedWindowTitle = false
         lastShownEquationText = nil
         if detectedKanjiGrade != nil {

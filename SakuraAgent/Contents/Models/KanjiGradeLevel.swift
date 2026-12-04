@@ -16,13 +16,13 @@ nonisolated enum KanjiGradeLevel: Int, CaseIterable, Sendable, Equatable, Codabl
 
     var displayName: String {
         switch self {
-        case .grade1: return String(localized: "Grade 1")
-        case .grade2: return String(localized: "Grade 2")
-        case .grade3: return String(localized: "Grade 3")
-        case .grade4: return String(localized: "Grade 4")
-        case .grade5: return String(localized: "Grade 5")
-        case .grade6: return String(localized: "Grade 6")
-        case .juniorHighAndAbove: return String(localized: "No restriction (junior high and above)")
+        case .grade1: return appString("Grade 1")
+        case .grade2: return appString("Grade 2")
+        case .grade3: return appString("Grade 3")
+        case .grade4: return appString("Grade 4")
+        case .grade5: return appString("Grade 5")
+        case .grade6: return appString("Grade 6")
+        case .juniorHighAndAbove: return appString("No restriction (junior high and above)")
         }
     }
 

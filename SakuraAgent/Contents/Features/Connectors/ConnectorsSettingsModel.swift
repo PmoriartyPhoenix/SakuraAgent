@@ -13,15 +13,15 @@ nonisolated enum ConnectorConnectionStatus: Equatable, Sendable {
 enum ConnectorPrivacyDisclosure {
     static func sentItems(for service: ConnectorService) -> [String] {
         [
-            String(localized: "The text of your messages and the conversation so far."),
-            String(localized: "Images you attach, and pages you scan, when the mode allows cloud."),
-            String(localized: "Web search results and notes from other panel members that are bundled into a question."),
-            String(localized: "Your API key, to \(service.displayName) only, to authenticate each request."),
+            appString("The text of your messages and the conversation so far."),
+            appString("Images you attach, and pages you scan, when the mode allows cloud."),
+            appString("Web search results and notes from other panel members that are bundled into a question."),
+            appString("Your API key, to \(service.displayName) only, to authenticate each request."),
         ]
     }
 
     static func summary(for service: ConnectorService) -> String {
-        String(localized: "Turning on \(service.displayName) lets this app send data to \(service.displayName)'s servers, outside this Mac. Local models never do this. It is off in every mode until you allow it for that mode, and homework is a sensitive use — particularly for children's work.")
+        appString("Turning on \(service.displayName) lets this app send data to \(service.displayName)'s servers, outside this Mac. Local models never do this. It is off in every mode until you allow it for that mode, and homework is a sensitive use — particularly for children's work.")
     }
 }
 
@@ -81,7 +81,7 @@ final class ConnectorsSettingsModel {
     /// Lists the provider's models with the saved key; a bad key fails here.
     func testConnection(for service: ConnectorService) async {
         guard let key = keyStore.apiKey(for: service), let client = clientBuilder(service, key) else {
-            statuses[service] = .failed(message: String(localized: "Save an API key first."))
+            statuses[service] = .failed(message: appString("Save an API key first."))
             return
         }
         statuses[service] = .testing

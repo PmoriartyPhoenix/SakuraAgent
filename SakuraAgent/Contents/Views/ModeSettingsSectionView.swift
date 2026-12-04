@@ -52,8 +52,9 @@ struct ModeSettingsSectionView: View {
             Button {
                 editingCustomMode = CustomModeDraft(existing: nil)
             } label: {
-                Label(String(localized: "Add Custom Mode…"), systemImage: "plus.circle")
+                Label(appString("Add Custom Mode…"), systemImage: "plus.circle")
             }
+            .help(appString("Create your own assistant mode"))
         }
         .padding(.horizontal, 24)
         .sheet(item: $editingRulesForMode) { mode in
@@ -79,10 +80,10 @@ struct ModeSettingsSectionView: View {
             )
         }
         .alert(
-            String(localized: "Can't delete this mode"),
+            appString("Can't delete this mode"),
             isPresented: Binding(get: { deletionBlockedMessage != nil }, set: { if !$0 { deletionBlockedMessage = nil } })
         ) {
-            Button(String(localized: "OK"), role: .cancel) {}
+            Button(appString("OK"), role: .cancel) {}
         } message: {
             Text(deletionBlockedMessage ?? "")
         }
@@ -96,13 +97,13 @@ struct ModeSettingsSectionView: View {
     private var browsingLevelSection: some View {
         let hasRealAgeRange = declaredAgeRangeProvider.ageRangeDescription != nil
         return VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "Content Safety Level"))
+            Text(appString("Content Safety Level"))
                 .font(.headline)
                 .foregroundStyle(hasRealAgeRange ? .secondary : .primary)
             Text(
                 hasRealAgeRange
-                    ? String(localized: "A declared age range is available and takes priority over this setting.")
-                    : String(localized: "Used as a stand-in for a declared age range when judging whether something is age-appropriate. Defaults to the most conservative level.")
+                    ? appString("A declared age range is available and takes priority over this setting.")
+                    : appString("Used as a stand-in for a declared age range when judging whether something is age-appropriate. Defaults to the most conservative level.")
             )
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -144,7 +145,7 @@ struct ModeSettingsSectionView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Picker(String(localized: "Tone"), selection: toneBinding(for: mode)) {
+            Picker(appString("Tone"), selection: toneBinding(for: mode)) {
                 ForEach(ResponseToneStyle.allCases.filter { $0.isAllowed(for: mode) }) { tone in
                     Text(tone.displayName).tag(tone)
                 }
@@ -155,11 +156,12 @@ struct ModeSettingsSectionView: View {
             } label: {
                 Label(
                     rulesStore.rules(for: mode).isEmpty
-                        ? String(localized: "Additional Rules…")
-                        : String(localized: "Edit Additional Rules…"),
+                        ? appString("Additional Rules…")
+                        : appString("Edit Additional Rules…"),
                     systemImage: "doc.text.badge.plus"
                 )
             }
+            .help(appString("Add or edit extra rules the assistant follows in this mode"))
         }
     }
 
@@ -174,21 +176,23 @@ struct ModeSettingsSectionView: View {
                 } label: {
                     Image(systemName: "pencil")
                 }
+                .help(appString("Edit this custom mode"))
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Edit"))
+                .accessibilityLabel(appString("Edit"))
                 Button(role: .destructive) {
                     deleteCustomMode(mode)
                 } label: {
                     Image(systemName: "trash")
                 }
+                .help(appString("Delete this custom mode"))
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "Delete"))
+                .accessibilityLabel(appString("Delete"))
             }
             Text(mode.description)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if let parent = mode.parent {
-                Text(String(localized: "Based on: \(title(for: parent))"))
+                Text(appString("Based on: \(title(for: parent))"))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -209,13 +213,13 @@ struct ModeSettingsSectionView: View {
         case .builtIn(let mode):
             return mode.displayName
         case .custom(let id):
-            return customModeStore.mode(id: id)?.title ?? String(localized: "(deleted mode)")
+            return customModeStore.mode(id: id)?.title ?? appString("(deleted mode)")
         }
     }
 
     private func deleteCustomMode(_ mode: CustomModeDefinition) {
         guard customModeStore.remove(id: mode.id) else {
-            deletionBlockedMessage = String(localized: "\"\(mode.title)\" still has another mode based on it. Delete that one first.")
+            deletionBlockedMessage = appString("\"\(mode.title)\" still has another mode based on it. Delete that one first.")
             return
         }
         customModes = customModeStore.customModes
@@ -335,19 +339,19 @@ private struct CustomModeEditorView: View {
 
     var body: some View {
         Form {
-            TextField(String(localized: "Title"), text: $title)
-            TextField(String(localized: "Description"), text: $description)
+            TextField(appString("Title"), text: $title)
+            TextField(appString("Description"), text: $description)
 
-            Picker(String(localized: "Based on"), selection: $parent) {
-                Text(String(localized: "None")).tag(ModeReference?.none)
+            Picker(appString("Based on"), selection: $parent) {
+                Text(appString("None")).tag(ModeReference?.none)
                 ForEach(availableParents, id: \.self) { reference in
                     Text(title(for: reference)).tag(ModeReference?.some(reference))
                 }
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "This mode's own instructions"))
-                Text(String(localized: "Added after whatever \"Based on\" already establishes. Checked for safety before it's saved."))
+                Text(appString("This mode's own instructions"))
+                Text(appString("Added after whatever \"Based on\" already establishes. Checked for safety before it's saved."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $ownInstructions)
@@ -357,7 +361,7 @@ private struct CustomModeEditorView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Picker(String(localized: "Tone"), selection: $ownTone) {
+                Picker(appString("Tone"), selection: $ownTone) {
                     ForEach(ResponseToneStyle.allCases.filter { $0.isAllowed(isHomeworkDerived: isHomeworkDerived) }) { tone in
                         Text(tone.displayName).tag(tone)
                     }
@@ -390,13 +394,15 @@ private struct CustomModeEditorView: View {
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(String(localized: "Cancel")) { dismiss() }
+                Button(appString("Cancel")) { dismiss() }
+                .help(appString("Close without saving your changes"))
             }
             ToolbarItem(placement: .confirmationAction) {
                 if isChecking {
                     ProgressView()
                 } else {
-                    Button(String(localized: "Save")) { Task { await save() } }
+                    Button(appString("Save")) { Task { await save() } }
+                    .help(appString("Save this mode"))
                         .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
@@ -408,14 +414,14 @@ private struct CustomModeEditorView: View {
         case .builtIn(let mode):
             return mode.displayName
         case .custom(let id):
-            return customModeStore.mode(id: id)?.title ?? String(localized: "(deleted mode)")
+            return customModeStore.mode(id: id)?.title ?? appString("(deleted mode)")
         }
     }
 
     private func save() async {
         let trimmedOwnInstructions = ownInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
         guard parent != nil || !trimmedOwnInstructions.isEmpty else {
-            errorMessage = String(localized: "A mode with no \"Based on\" selection needs its own instructions — there's nothing to inherit.")
+            errorMessage = appString("A mode with no \"Based on\" selection needs its own instructions — there's nothing to inherit.")
             return
         }
 
@@ -434,11 +440,11 @@ private struct CustomModeEditorView: View {
                 break
             case .some(let verdict):
                 errorMessage = verdict.reason.isEmpty
-                    ? String(localized: "This couldn't be saved — it didn't pass the safety check.")
+                    ? appString("This couldn't be saved — it didn't pass the safety check.")
                     : verdict.reason
                 return
             case .none:
-                errorMessage = String(localized: "Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
+                errorMessage = appString("Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
                 return
             }
         }
@@ -453,7 +459,7 @@ private struct CustomModeEditorView: View {
             customModeStore: customModeStore
         )
         guard onSave(composed) else {
-            errorMessage = String(localized: "That parent already has another mode based on it, or would create a loop — pick a different one.")
+            errorMessage = appString("That parent already has another mode based on it, or would create a loop — pick a different one.")
             return
         }
         dismiss()
@@ -486,9 +492,9 @@ private struct ModeAdditionalRulesEditorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Additional Rules — \(mode.displayName)"))
+            Text(appString("Additional Rules — \(mode.displayName)"))
                 .font(.headline)
-            Text(String(localized: "Added after this mode's own instructions — never a replacement for them. Checked for safety before it's saved."))
+            Text(appString("Added after this mode's own instructions — never a replacement for them. Checked for safety before it's saved."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             TextEditor(text: $text)
@@ -505,13 +511,15 @@ private struct ModeAdditionalRulesEditorView: View {
         .frame(minWidth: 420)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(String(localized: "Cancel")) { dismiss() }
+                Button(appString("Cancel")) { dismiss() }
+                .help(appString("Close without saving your changes"))
             }
             ToolbarItem(placement: .confirmationAction) {
                 if isChecking {
                     ProgressView()
                 } else {
-                    Button(String(localized: "Save")) { Task { await save() } }
+                    Button(appString("Save")) { Task { await save() } }
+                    .help(appString("Save these rules"))
                 }
             }
         }
@@ -534,10 +542,10 @@ private struct ModeAdditionalRulesEditorView: View {
             dismiss()
         case .some(let verdict):
             rejectionReason = verdict.reason.isEmpty
-                ? String(localized: "This couldn't be saved — it didn't pass the safety check.")
+                ? appString("This couldn't be saved — it didn't pass the safety check.")
                 : verdict.reason
         case .none:
-            rejectionReason = String(localized: "Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
+            rejectionReason = appString("Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
         }
     }
 }

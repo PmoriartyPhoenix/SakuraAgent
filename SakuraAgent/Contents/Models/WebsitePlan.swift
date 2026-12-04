@@ -27,7 +27,8 @@ nonisolated struct WebsitePlan: Identifiable, Equatable, Sendable, Codable {
     var currentStepID: String?
 }
 
-extension WebsitePlan {
+// `nonisolated`: these are plain value computations, used off the main actor (the plan file loader).
+nonisolated extension WebsitePlan {
     var allSteps: [WebsitePlanStep] {
         sections.flatMap(\.steps)
     }

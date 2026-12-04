@@ -18,14 +18,25 @@ final class LanguagePreferenceController {
 
     private let detector: InputLanguageDetector
     private let store: LanguagePreferenceStore
+    /// What the app's visible text follows; kept in step with `preference`.
+    private let appLanguage: AppLanguage
 
     init(
         detector: InputLanguageDetector = InputLanguageDetector(),
-        store: LanguagePreferenceStore = LanguagePreferenceStore()
+        store: LanguagePreferenceStore = LanguagePreferenceStore(),
+        appLanguage: AppLanguage = .shared
     ) {
         self.detector = detector
         self.store = store
+        self.appLanguage = appLanguage
         self.preference = store.currentPreference()
+        appLanguage.set(preference.resolvedLanguage)
+    }
+
+    /// Every preference change goes through here so the app's visible language always matches it.
+    private func update(_ newPreference: LanguagePreference) {
+        preference = newPreference
+        appLanguage.set(newPreference.resolvedLanguage)
     }
 
     /// The language to tell the model it's replying in, falling back to
@@ -35,23 +46,29 @@ final class LanguagePreferenceController {
         preference.resolvedLanguage ?? .english
     }
 
-    /// Call with each new piece of user input (plan: "reply in the language
-    /// of the user's latest message unless manually pinned"). No-ops when a
-    /// manual language is pinned, or when `text` is too short/ambiguous to
-    /// detect confidently.
+    /// Call with each new piece of user input (plan: "reply in the language of the user's latest
+    /// message"). No-ops when `text` is too short or ambiguous to detect confidently.
+    ///
+    /// A language that was pinned (by the picker, or by asking the assistant for it) holds while the
+    /// user keeps writing in the same language. As soon as they write in a different one — different
+    /// from the last language detected, or from the pinned one if nothing has been detected yet —
+    /// the app follows them and the pin is released.
     func handleUserInput(_ text: String) {
-        guard case .manual = preference else {
-            guard let detected = detector.detectLanguage(in: text) else { return }
-            store.setLastDetectedLanguage(detected)
-            preference = .automatic(detected)
-            return
+        guard let detected = detector.detectLanguage(in: text) else { return }
+        let previouslyDetected = store.lastDetectedLanguage
+        store.setLastDetectedLanguage(detected)
+        if case .manual(let pinned) = preference {
+            let referenceLanguage = previouslyDetected ?? pinned
+            guard detected != referenceLanguage else { return }
+            store.setManualLanguage(nil)
         }
+        update(.automatic(detected))
     }
 
     /// `nil` returns to Auto, which falls back to the last detected
     /// language, or `.undetermined` if nothing has been detected yet.
     func selectManualLanguage(_ language: SupportedLanguage?) {
         store.setManualLanguage(language)
-        preference = store.currentPreference()
+        update(store.currentPreference())
     }
 }

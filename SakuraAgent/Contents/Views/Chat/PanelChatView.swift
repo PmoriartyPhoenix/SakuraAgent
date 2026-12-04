@@ -14,11 +14,15 @@ struct PanelChatView<EmptyState: View>: View {
     let coordinator: ChatRuntimeCoordinator
     /// Called with a picked text/Markdown file; the host reads, sanitizes and
     /// adds it to the draft (images are handled here, as draft attachments).
-    let onAttachDocument: (Result<URL, Error>) -> Void
+    /// Opens the window's attach picker, the same one the toolbar's attach button opens.
+    let onRequestAttachment: () -> Void
+    /// The file the Website Helper is currently following as its plan, or `nil`. Shown as a line
+    /// above the composer so it is always clear a file is being used for instructions.
+    let instructionsFileName: String?
+    let onClearInstructions: () -> Void
     @ViewBuilder let emptyState: () -> EmptyState
 
     @Environment(ChatViewModel.self) private var viewModel
-    @State private var isShowingAttachmentImporter = false
     @State private var isCloudBannerDismissed = false
 
     private static var bottomAnchorID: String { "panel-chat-bottom" }
@@ -31,11 +35,12 @@ struct PanelChatView<EmptyState: View>: View {
             if let mainService = coordinator.activeCloudMainService {
                 HStack(spacing: 6) {
                     CloudServiceBadge(service: mainService)
-                    Text(String(localized: "is answering — your messages and attachments are sent to \(mainService.displayName)."))
+                    Text(appString("is answering — your messages and attachments are sent to \(mainService.displayName)."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button(String(localized: "Use Local Model")) { coordinator.returnToLocalModel() }
+                    Button(appString("Use Local Model")) { coordinator.returnToLocalModel() }
+                    .help(appString("Switch back to a local model on this Mac"))
                         .buttonStyle(.borderless)
                         .font(.caption)
                 }
@@ -133,14 +138,16 @@ struct PanelChatView<EmptyState: View>: View {
             CloudTransmissionSummaryView(transmissions: cloudTransmissions)
         }
             .contextMenu {
-                Button(String(localized: "Copy")) {
+                Button(appString("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message.content, forType: .string)
                 }
+                .help(appString("Copy this reply"))
                 if message.role == .assistant, message.id == viewModel.messages.last?.id, !viewModel.isGenerating {
-                    Button(String(localized: "Regenerate")) {
+                    Button(appString("Regenerate")) {
                         Task { await viewModel.regenerateLastResponse() }
                     }
+                    .help(appString("Ask for a new answer to the same question"))
                 }
             }
     }
@@ -209,7 +216,7 @@ struct PanelChatView<EmptyState: View>: View {
             }
         }
         if !isStreaming, message.role == .assistant, !message.hasVisibleContent, !hasToolPart {
-            parts.append(.text(String(localized: "The model finished thinking but didn't write an answer. Right-click this message and choose Regenerate to try again.")))
+            parts.append(.text(appString("The model finished thinking but didn't write an answer. Right-click this message and choose Regenerate to try again.")))
         }
         displayed.contentParts = parts
         return displayed
@@ -218,6 +225,7 @@ struct PanelChatView<EmptyState: View>: View {
     private var composer: some View {
         @Bindable var bindableViewModel = viewModel
         return VStack(alignment: .leading, spacing: 6) {
+            instructionsBanner
             draftAttachmentStrip
             HStack(alignment: .bottom, spacing: 8) {
                 attachButton
@@ -226,13 +234,6 @@ struct PanelChatView<EmptyState: View>: View {
             }
         }
         .padding(12)
-        .fileImporter(
-            isPresented: $isShowingAttachmentImporter,
-            allowedContentTypes: Self.attachableContentTypes,
-            allowsMultipleSelection: false
-        ) { result in
-            handleAttachmentPick(result)
-        }
     }
 
     private func composerTextEditor(text: Binding<String>) -> some View {
@@ -243,31 +244,31 @@ struct PanelChatView<EmptyState: View>: View {
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityLabel(String(localized: "Message"))
+                .accessibilityLabel(appString("Message"))
         }
-    }
-
-    private static var attachableContentTypes: [UTType] {
-        AttachedDocumentTextReader.pickerContentTypes
     }
 
     private var attachButton: some View {
         Button {
-            isShowingAttachmentImporter = true
+            onRequestAttachment()
         } label: {
             Image(systemName: "paperclip").font(.title2).foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
         .disabled(viewModel.isGenerating || coordinator.isPanelTurnInFlight)
-        .accessibilityLabel(String(localized: "Attach a file"))
-        .help(String(localized: "Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
+        .accessibilityLabel(appString("Attach a file"))
+        .help(appString("Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
     }
 
     /// Thumbnails of images staged for the next message, each removable.
     @ViewBuilder
     private var draftAttachmentStrip: some View {
-        if !viewModel.stagedAttachments.isEmpty {
+        let attachedDocuments = coordinator.attachedDocumentStore.documents
+        if !viewModel.stagedAttachments.isEmpty || !attachedDocuments.isEmpty {
             HStack(spacing: 8) {
+                ForEach(attachedDocuments, id: \.fileName) { document in
+                    attachedDocumentChip(document)
+                }
                 ForEach(Array(viewModel.stagedAttachments.enumerated()), id: \.offset) { index, part in
                     if case .image(let data, _, _) = part, let image = NSImage(data: data) {
                         ZStack(alignment: .topTrailing) {
@@ -281,9 +282,10 @@ struct PanelChatView<EmptyState: View>: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.white, .black.opacity(0.7))
                             }
+                            .help(appString("Remove this image from the message"))
                             .buttonStyle(.plain)
                             .offset(x: 5, y: -5)
-                            .accessibilityLabel(String(localized: "Remove attachment"))
+                            .accessibilityLabel(appString("Remove attachment"))
                         }
                     }
                 }
@@ -291,26 +293,51 @@ struct PanelChatView<EmptyState: View>: View {
         }
     }
 
-    /// Images become draft attachments on the view model; text and Markdown
-    /// go to the host, which folds them into the draft as untrusted text.
-    private func handleAttachmentPick(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result, let url = urls.first else {
-            if case .failure(let error) = result { onAttachDocument(.failure(error)) }
-            return
-        }
-        let contentType = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
-            ?? UTType(filenameExtension: url.pathExtension)
-        guard let contentType, contentType.conforms(to: .image), let mimeType = contentType.preferredMIMEType else {
-            onAttachDocument(.success(url))
-            return
-        }
-        let accessed = url.startAccessingSecurityScopedResource()
-        Task {
-            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? await Task.detached(priority: .userInitiated, operation: { try Data(contentsOf: url) }).value {
-                viewModel.attachImage(data, mimeType: mimeType)
+    /// "Using this file for instructions": shown while a plan file drives the Website Helper's checklist.
+    @ViewBuilder
+    private var instructionsBanner: some View {
+        if let instructionsFileName {
+            HStack(spacing: 6) {
+                Image(systemName: "checklist")
+                Text(appString("Using this file for instructions")).fontWeight(.semibold)
+                Text(instructionsFileName).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Button {
+                    onClearInstructions()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .help(appString("Stop using this file for instructions"))
+                .buttonStyle(.plain)
+                .accessibilityLabel(appString("Stop using this file for instructions"))
             }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
         }
+    }
+
+    /// An attached document, shown by file name only: its text is reference material the assistant
+    /// reads on demand, not part of the message.
+    private func attachedDocumentChip(_ document: AttachedDocument) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "doc.text")
+            Text(document.fileName).lineLimit(1).truncationMode(.middle)
+            Button {
+                Task { await coordinator.removeAttachedDocument(fileName: document.fileName) }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .help(appString("Remove this document"))
+            .buttonStyle(.plain)
+            .accessibilityLabel(appString("Remove attachment"))
+        }
+        .font(.callout)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.quaternary, in: Capsule())
+        .frame(maxWidth: 240)
     }
 
     private var canSend: Bool {
@@ -328,18 +355,20 @@ struct PanelChatView<EmptyState: View>: View {
             } label: {
                 Image(systemName: "stop.circle.fill").font(.title)
             }
+            .help(appString("Stop the reply"))
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Stop"))
+            .accessibilityLabel(appString("Stop"))
         } else {
             Button {
                 Task { await coordinator.sendWithPanel() }
             } label: {
                 Image(systemName: "arrow.up.circle.fill").font(.title)
             }
+            .help(appString("Send your message"))
             .buttonStyle(.plain)
             .disabled(!canSend)
             .keyboardShortcut(.return, modifiers: .command)
-            .accessibilityLabel(String(localized: "Send"))
+            .accessibilityLabel(appString("Send"))
         }
     }
 }

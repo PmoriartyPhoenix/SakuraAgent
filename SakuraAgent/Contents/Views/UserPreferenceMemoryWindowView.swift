@@ -27,14 +27,15 @@ struct UserPreferenceMemoryWindowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(String(localized: "What SakuraAgent has learned about you"))
+                Text(appString("What SakuraAgent has learned about you"))
                     .font(.headline)
                 Spacer()
                 Button {
                     draft = PreferenceDraft(existingKey: nil, category: .other, value: "")
                 } label: {
-                    Label(String(localized: "Add"), systemImage: "plus")
+                    Label(appString("Add"), systemImage: "plus")
                 }
+                .help(appString("Add a preference for the assistant to remember"))
             }
 
             Group {
@@ -42,7 +43,7 @@ struct UserPreferenceMemoryWindowView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else if preferences.isEmpty {
-                    Text(String(localized: "Nothing learned yet. SakuraAgent picks up durable preferences — your background, goals, or how you like things explained — as you chat, or you can add one yourself."))
+                    Text(appString("Nothing learned yet. SakuraAgent picks up durable preferences — your background, goals, or how you like things explained — as you chat, or you can add one yourself."))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -82,15 +83,17 @@ struct UserPreferenceMemoryWindowView: View {
             } label: {
                 Image(systemName: "pencil")
             }
+            .help(appString("Edit this preference"))
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Edit"))
+            .accessibilityLabel(appString("Edit"))
             Button(role: .destructive) {
                 delete(preference)
             } label: {
                 Image(systemName: "trash")
             }
+            .help(appString("Delete this preference"))
             .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "Delete"))
+            .accessibilityLabel(appString("Delete"))
         }
         .padding(.vertical, 4)
     }
@@ -130,25 +133,27 @@ private struct PreferenceEditorView: View {
 
     var body: some View {
         Form {
-            Picker(String(localized: "Category"), selection: $draft.category) {
+            Picker(appString("Category"), selection: $draft.category) {
                 ForEach(UserPreferenceCategory.allCases) { category in
                     Text(category.displayName).tag(category)
                 }
             }
-            TextField(String(localized: "What should SakuraAgent remember?"), text: $draft.value, axis: .vertical)
+            TextField(appString("What should SakuraAgent remember?"), text: $draft.value, axis: .vertical)
                 .lineLimit(3...6)
         }
         .padding()
         .frame(minWidth: 380)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(String(localized: "Cancel")) { dismiss() }
+                Button(appString("Cancel")) { dismiss() }
+                .help(appString("Close without saving your changes"))
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(String(localized: "Save")) {
+                Button(appString("Save")) {
                     onSave(draft)
                     dismiss()
                 }
+                .help(appString("Save this preference"))
                 .disabled(!isValid)
             }
         }

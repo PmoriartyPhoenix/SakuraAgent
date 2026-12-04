@@ -45,8 +45,9 @@ struct SakuraAgentApp: App {
 
         // Opens at launch, on its own, before any other window. It opens the
         // main window when the startup checks finish, then closes for good.
-        Window(String(localized: "SakuraAgent"), id: AppWindowID.splash) {
+        Window(appString("SakuraAgent"), id: AppWindowID.splash) {
             SplashWindowView(startupEnvironment: startupEnvironment)
+            .interfaceLocale()
         }
         // No title bar or window frame: the splash draws its own rounded background.
         .windowStyle(.plain)
@@ -61,7 +62,7 @@ struct SakuraAgentApp: App {
         // own ManifoldKit runtime, and a second one fails with "another
         // bootstrap is already running". `openWindow` on a `Window` focuses the
         // existing one instead of creating a duplicate.
-        Window(String(localized: "SakuraAgent"), id: AppWindowID.main) {
+        Window(appString("SakuraAgent"), id: AppWindowID.main) {
             ContentView(
                 startupEnvironment: startupEnvironment,
                 voiceInputCoordinator: voiceInputCoordinator,
@@ -71,6 +72,7 @@ struct SakuraAgentApp: App {
                 homeworkScanCoordinator: homeworkScanCoordinator,
                 searxngService: appDelegate.searxngService
             )
+            .interfaceLocale()
         }
         // Wide and tall enough to show the whole toolbar and every button without scrolling.
         .defaultSize(width: 1100, height: 780)
@@ -80,33 +82,37 @@ struct SakuraAgentApp: App {
         .restorationBehavior(.disabled)
         .commands {
             CommandGroup(replacing: .appSettings) {
-                Button(String(localized: "Settings…")) {
+                Button(appString("Settings…")) {
                     NotificationCenter.default.post(name: .sakuraAgentShowSettings, object: nil)
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
         }
 
-        Window(String(localized: "Dictation"), id: "dictation") {
+        Window(appString("Dictation"), id: "dictation") {
             DictationWindowView(coordinator: voiceInputCoordinator)
+            .interfaceLocale()
         }
         .windowResizability(.contentSize)
 
-        Window(String(localized: "Equation Pad"), id: "equation-pad") {
+        Window(appString("Equation Pad"), id: "equation-pad") {
             EquationPadWindowView(coordinator: equationInputCoordinator)
+            .interfaceLocale()
         }
         .windowResizability(.contentSize)
 
-        Window(String(localized: "Scan Homework"), id: "homework-scan") {
+        Window(appString("Scan Homework"), id: "homework-scan") {
             HomeworkScanWindowView(coordinator: homeworkScanCoordinator)
+            .interfaceLocale()
         }
         .defaultSize(width: 860, height: 560)
 
         // Deliberately no `.windowResizability(.contentSize)` here (unlike
         // "dictation" above) — image grids benefit from being resized larger
         // by the user, so this keeps the default `.automatic` resizability.
-        Window(String(localized: "Image Results"), id: "search-media") {
+        Window(appString("Image Results"), id: "search-media") {
             RichContentViewerWindowView(controller: richContentViewerController)
+            .interfaceLocale()
         }
         .defaultSize(width: 560, height: 440)
 
@@ -114,8 +120,9 @@ struct SakuraAgentApp: App {
         // Results Window" button both target this id. Shares
         // `visualSearchStore` with the main window the same way
         // `richContentViewerController` is shared with "search-media".
-        Window(String(localized: "Search Results"), id: "search-results") {
+        Window(appString("Search Results"), id: "search-results") {
             SearchResultsWindowView(store: visualSearchStore)
+            .interfaceLocale()
         }
         .defaultSize(width: 620, height: 520)
 
@@ -123,37 +130,43 @@ struct SakuraAgentApp: App {
         // window; all share `visualSearchStore` with the chat window's slide-out.
         Window(SupportPanel.map.title, id: SupportPanel.map.windowID) {
             SupportPanelWindowView(panel: .map, store: visualSearchStore)
+            .interfaceLocale()
         }
         .defaultSize(width: 520, height: 480)
 
         Window(SupportPanel.links.title, id: SupportPanel.links.windowID) {
             SupportPanelWindowView(panel: .links, store: visualSearchStore)
+            .interfaceLocale()
         }
         .defaultSize(width: 520, height: 480)
 
         Window(SupportPanel.graph.title, id: SupportPanel.graph.windowID) {
             SupportPanelWindowView(panel: .graph, store: visualSearchStore)
+            .interfaceLocale()
         }
         .defaultSize(width: 520, height: 480)
 
         Window(SupportPanel.math.title, id: SupportPanel.math.windowID) {
             SupportPanelWindowView(panel: .math, store: visualSearchStore)
+            .interfaceLocale()
         }
         .defaultSize(width: 520, height: 480)
 
         // No shared state to thread through here — `DictionaryLookupWindowView`
         // is self-contained (its own `DictionaryLookupStore()`), unlike the
         // dictation/equation-pad windows above.
-        Window(String(localized: "Dictionary Lookup"), id: "dictionary-lookup") {
+        Window(appString("Dictionary Lookup"), id: "dictionary-lookup") {
             DictionaryLookupWindowView()
+            .interfaceLocale()
         }
         .defaultSize(width: 440, height: 400)
 
         // Also self-contained (its own `UserPreferenceMemoryStore()`),
         // same reasoning as "dictionary-lookup" above — nothing here needs
         // to be shared with the live chat window's state.
-        Window(String(localized: "Learned Preferences"), id: "user-preference-memory") {
+        Window(appString("Learned Preferences"), id: "user-preference-memory") {
             UserPreferenceMemoryWindowView()
+            .interfaceLocale()
         }
         .defaultSize(width: 480, height: 440)
     }

@@ -12,12 +12,13 @@ mkdir -p build
 xcodebuild test \
   -project SakuraAgent.xcodeproj \
   -scheme SakuraAgent \
-  -destination 'platform=macOS' \
+  -destination 'platform=macOS,arch=arm64' \
   -enableCodeCoverage YES \
   -resultBundlePath "$RESULT_BUNDLE" \
   -skipPackagePluginValidation \
   -skipMacroValidation \
   CODE_SIGN_IDENTITY="-" \
-  CODE_SIGNING_REQUIRED=NO
+  CODE_SIGNING_REQUIRED=NO \
+  ARCHS=arm64
 
 echo "Result bundle written to $RESULT_BUNDLE"

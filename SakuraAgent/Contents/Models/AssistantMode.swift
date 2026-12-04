@@ -34,9 +34,9 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
 
     var displayName: String {
         switch self {
-        case .websiteHelper: return String(localized: "Website Helper")
-        case .homeworkHelper: return String(localized: "Homework Helper")
-        case .generalHelper: return String(localized: "General Helper")
+        case .websiteHelper: return appString("Website Helper")
+        case .homeworkHelper: return appString("Homework Helper")
+        case .generalHelper: return appString("General Helper")
         }
     }
 
@@ -47,11 +47,11 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
     var description: String {
         switch self {
         case .websiteHelper:
-            return String(localized: "Step-by-step guidance for building or editing a website with the Wix website builder.")
+            return appString("Step-by-step guidance for building or editing a website with the Wix website builder.")
         case .homeworkHelper:
-            return String(localized: "Guides toward an answer for homework and schoolwork questions, without just giving the answer away.")
+            return appString("Guides toward an answer for homework and schoolwork questions, without just giving the answer away.")
         case .generalHelper:
-            return String(localized: "Everyday computer tasks and general questions, with web search when needed.")
+            return appString("Everyday computer tasks and general questions, with web search when needed.")
         }
     }
 

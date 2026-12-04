@@ -10,12 +10,12 @@ nonisolated enum MathLevelGuide {
     static func badgeText(for setting: GradeLevelSetting, detectedKanjiGrade: KanjiGradeLevel?) -> String {
         guard setting == .auto else { return setting.displayName }
         guard let detectedKanjiGrade, detectedKanjiGrade != .juniorHighAndAbove else { return setting.displayName }
-        return String(localized: "Auto · Grade \(detectedKanjiGrade.rawValue)")
+        return appString("Auto · Grade \(detectedKanjiGrade.rawValue)")
     }
 
     /// Settings caption under the shared grade picker.
     static var settingsCaption: String {
-        String(localized: "The grade sets the kanji used in Japanese replies and the math level Homework Helper teaches at. A problem that needs harder math is still taught with the math it needs. Auto goes by the kanji you type and the problem you ask.")
+        appString("The grade sets the kanji used in Japanese replies and the math level Homework Helper teaches at. A problem that needs harder math is still taught with the math it needs. Auto goes by the kanji you type and the problem you ask.")
     }
 
     /// The part of the Homework Helper prompt about level: how far up the

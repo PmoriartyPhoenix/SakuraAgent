@@ -47,8 +47,8 @@ struct AssistantModeSelector: View {
     }
 
     var body: some View {
-        Picker(String(localized: "Mode"), selection: selection) {
-            Text(String(localized: "Auto")).tag(Option.auto)
+        Picker(appString("Mode"), selection: selection) {
+            Text(appString("Auto")).tag(Option.auto)
             ForEach(AssistantMode.allCases) { mode in
                 Text(mode.displayName).tag(Option.specific(mode))
             }
@@ -57,5 +57,6 @@ struct AssistantModeSelector: View {
             }
         }
         .pickerStyle(.menu)
+        .help(appString("Choose how the assistant helps, or let it pick automatically"))
     }
 }

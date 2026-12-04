@@ -17,13 +17,13 @@ struct LinksPanelView: View {
         List {
             if references.isEmpty, links.isEmpty {
                 ContentUnavailableView(
-                    String(localized: "No Links Yet"),
+                    appString("No Links Yet"),
                     systemImage: "link",
                     description: Text("Sources and links appear here after a search.")
                 )
             }
             if !references.isEmpty {
-                Section(String(localized: "References by prevalence")) {
+                Section(appString("References by prevalence")) {
                     ForEach(references) { reference in
                         Button { store.textFilter = reference.source } label: {
                             VStack(alignment: .leading, spacing: 3) {
@@ -35,12 +35,13 @@ struct LinksPanelView: View {
                                 ProgressView(value: reference.prevalence / maximumPrevalence).controlSize(.small)
                             }
                         }
+                        .help(appString("Show only results from this source"))
                         .buttonStyle(.plain)
                     }
                 }
             }
             if !links.isEmpty {
-                Section(String(localized: "Links")) {
+                Section(appString("Links")) {
                     ForEach(links, id: \.url) { link in
                         Button {
                             Task { await open(link.url) }
@@ -50,16 +51,17 @@ struct LinksPanelView: View {
                                 Text(link.url.absoluteString).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                         }
+                        .help(appString("Open this link in your browser"))
                         .buttonStyle(.plain)
                     }
                 }
             }
         }
         .alert(
-            String(localized: "This page was blocked"),
+            appString("This page was blocked"),
             isPresented: Binding(get: { safeBrowsingWarning != nil }, set: { if !$0 { safeBrowsingWarning = nil } })
         ) {
-            Button(String(localized: "OK"), role: .cancel) {}
+            Button(appString("OK"), role: .cancel) {}
         } message: {
             Text(safeBrowsingWarning ?? "")
         }
@@ -67,7 +69,7 @@ struct LinksPanelView: View {
 
     private func open(_ url: URL) async {
         if case .blockedBySafeBrowsing(let threatTypes) = await opener.openIfSafe(url) {
-            safeBrowsingWarning = String(localized: "Google Safe Browsing flagged this page (\(threatTypes.joined(separator: ", "))), so it wasn't opened.")
+            safeBrowsingWarning = appString("Google Safe Browsing flagged this page (\(threatTypes.joined(separator: ", "))), so it wasn't opened.")
         }
     }
 }
@@ -88,14 +90,14 @@ struct MathPanelView: View {
                         Text(note.detail ?? "").font(.callout.monospaced()).textSelection(.enabled)
                     } else {
                         // The chat explains the steps; each line appears as its explanation is reached.
-                        Text(String(localized: "Equation")).font(.headline)
+                        Text(appString("Equation")).font(.headline)
                         Text(note.restatedProblem ?? "").font(.title3.monospaced()).textSelection(.enabled)
                         Divider()
                         ForEach(Array(note.walkthroughSteps.prefix(store.revealedStepCount).enumerated()), id: \.offset) { _, line in
                             Text(line).font(.callout.monospaced()).textSelection(.enabled)
                         }
                         if store.revealedStepCount < note.walkthroughSteps.count {
-                            Text(String(localized: "The next step appears when the chat explains it."))
+                            Text(appString("The next step appears when the chat explains it."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -105,7 +107,7 @@ struct MathPanelView: View {
                 .padding()
             } else {
                 ContentUnavailableView(
-                    String(localized: "No Math Yet"),
+                    appString("No Math Yet"),
                     systemImage: "function",
                     description: Text("Ask a math problem, then ask how it was done.")
                 )
@@ -123,7 +125,7 @@ struct KeywordGraphPanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             if store.graph.nodes.isEmpty {
                 ContentUnavailableView(
-                    String(localized: "No Search Graph Yet"),
+                    appString("No Search Graph Yet"),
                     systemImage: "point.3.connected.trianglepath.dotted",
                     description: Text("Ask something that triggers a search to see its keywords.")
                 )

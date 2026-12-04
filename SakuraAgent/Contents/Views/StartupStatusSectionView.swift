@@ -22,7 +22,7 @@ struct StartupStatusSectionView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Private search engine"))
+                Text(appString("Private search engine"))
                 searxngStatusRow
                 if startupCoordinator.searchNeedsPython {
                     SearxngPythonHelpView(
@@ -45,13 +45,14 @@ struct StartupStatusSectionView: View {
                 if isRerunningChecks {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(String(localized: "Run checks again")) {
+                    Button(appString("Run checks again")) {
                         Task {
                             isRerunningChecks = true
                             await startupCoordinator.rerunAllChecks()
                             isRerunningChecks = false
                         }
                     }
+                    .help(appString("Run the startup checks again"))
                 }
             }
         }
@@ -63,27 +64,29 @@ struct StartupStatusSectionView: View {
         switch searxngService.status {
         case .notInstalled:
             HStack {
-                Text(String(localized: "Not installed"))
+                Text(appString("Not installed"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button(String(localized: "Install")) {
+                Button(appString("Install")) {
                     Task { await searxngService.install() }
                 }
+                .help(appString("Install this missing item"))
             }
         case .installing:
-            Text(String(localized: "Installing…"))
+            Text(appString("Installing…"))
                 .foregroundStyle(.secondary)
         case .starting:
-            Text(String(localized: "Starting…"))
+            Text(appString("Starting…"))
                 .foregroundStyle(.secondary)
         case .running:
             HStack {
-                Text(String(localized: "Running"))
+                Text(appString("Running"))
                     .foregroundStyle(.green)
                 Spacer()
-                Button(String(localized: "Restart")) {
+                Button(appString("Restart")) {
                     Task { await searxngService.restart() }
                 }
+                .help(appString("Restart the Ollama service"))
             }
         case .failed(let message):
             VStack(alignment: .leading, spacing: 4) {
@@ -91,9 +94,10 @@ struct StartupStatusSectionView: View {
                     Text(message)
                         .foregroundStyle(.red)
                     Spacer()
-                    Button(String(localized: "Retry")) {
+                    Button(appString("Retry")) {
                         Task { await searxngService.restart() }
                     }
+                    .help(appString("Try this step again"))
                 }
             }
         }

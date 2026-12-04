@@ -70,7 +70,9 @@ private enum SakuraShapes {
 }
 
 /// A repeatable random source, so the canopy is drawn identically each launch.
-struct SeededRandomNumberGenerator: RandomNumberGenerator {
+/// `nonisolated` because it is plain value-type math, also used off the main actor (the petal field and its tests);
+/// the project defaults types to the main actor, which would make the `RandomNumberGenerator` conformance main-actor-only.
+nonisolated struct SeededRandomNumberGenerator: RandomNumberGenerator {
     private var state: UInt64
 
     init(seed: UInt64) {

@@ -13,25 +13,28 @@ struct AccessibilityPermissionPromptView: View {
             Image(systemName: "hand.point.up.left.and.text.fill")
                 .font(.system(size: 36))
                 .foregroundStyle(.secondary)
-            Text(String(localized: "Allow SakuraAgent to point things out on this page"))
+            Text(appString("Allow SakuraAgent to point things out on this page"))
                 .font(.headline)
                 .multilineTextAlignment(.center)
-            Text(String(localized: "To draw arrows pointing at things on the Safari page, SakuraAgent needs Accessibility permission. It only reads where things are on screen — it can't type, click, or capture anything you do elsewhere."))
+            Text(appString("To draw arrows pointing at things on the Safari page, SakuraAgent needs Accessibility permission. It only reads where things are on screen — it can't type, click, or capture anything you do elsewhere."))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             HStack {
-                Button(String(localized: "Cancel")) {
+                Button(appString("Cancel")) {
                     controller.cancelPermissionPrompt()
                 }
-                Button(String(localized: "Open Accessibility Settings")) {
+                .help(appString("Close this window without turning on page pointing"))
+                Button(appString("Open Accessibility Settings")) {
                     controller.openAccessibilitySettings()
                 }
+                .help(appString("Open System Settings so you can allow SakuraAgent under Accessibility"))
                 .buttonStyle(.borderedProminent)
             }
-            Button(String(localized: "I've enabled it — Continue")) {
+            Button(appString("I've enabled it — Continue")) {
                 controller.recheckPermissionAndActivateIfGranted()
             }
+            .help(appString("Check that access is on and continue"))
         }
         .padding(24)
         .frame(width: 360)

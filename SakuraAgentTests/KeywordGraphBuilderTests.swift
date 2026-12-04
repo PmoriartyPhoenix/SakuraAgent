@@ -91,4 +91,35 @@ struct KeywordGraphBuilderTests {
         let result = await builder.buildGraph(query: "q", items: [], modelName: "m", language: .english)
         #expect(result == nil)
     }
+
+    private let singleNodeReply = #"{"nodes": [{"id": "n1", "label": "Swift", "relevance": 0.9}], "edges": [], "result_links": []}"#
+
+    @Test func previousKeywordsAreListedAndTheContinuityRuleIsAddedToThePrompt() async {
+        let client = RecordingKeywordGraphInferenceClient(replyJSON: singleNodeReply)
+        let builder = KeywordGraphBuilder(client: client)
+
+        _ = await builder.buildGraph(query: "q", items: makeItems(1), previousKeywords: ["Sakura", "Hanami"], modelName: "m", language: .english)
+
+        #expect(client.userPrompts.first?.contains("Sakura, Hanami") == true)
+        #expect(client.systemPrompts.first?.contains("ignore the previous keywords completely") == true)
+    }
+
+    @Test func japanesePromptAlsoGetsTheContinuityRule() async {
+        let client = RecordingKeywordGraphInferenceClient(replyJSON: singleNodeReply)
+        let builder = KeywordGraphBuilder(client: client)
+
+        _ = await builder.buildGraph(query: "q", items: makeItems(1), previousKeywords: ["桜"], modelName: "m", language: .japanese)
+
+        #expect(client.systemPrompts.first?.contains("前のキーワードは完全に無視") == true)
+    }
+
+    @Test func firstQuestionPromptMentionsNoPreviousKeywords() async {
+        let client = RecordingKeywordGraphInferenceClient(replyJSON: singleNodeReply)
+        let builder = KeywordGraphBuilder(client: client)
+
+        _ = await builder.buildGraph(query: "q", items: makeItems(1), modelName: "m", language: .english)
+
+        #expect(client.userPrompts.first?.contains("previous question") == false)
+        #expect(client.systemPrompts.first?.contains("previous keywords") == false)
+    }
 }

@@ -42,6 +42,11 @@ Scripts/release.sh --skip-build   # reuse an existing DMG in build/
   Run the script in the background and poll the log rather than blocking on
   it. `hdiutil` may need to run outside a command sandbox.
 
+## Coding rules
+
+The coding standards live in `SakuraAgent/AGENTS.md`. In particular: after every build, check the
+issue list and fix all warnings and errors in project code before moving on (standard 8).
+
 ## Other scripts
 
 See the table in `README.md` under "Building".

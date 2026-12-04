@@ -37,7 +37,7 @@ struct SplashLogoView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "SakuraAgent"))
+        .accessibilityLabel(appString("SakuraAgent"))
     }
 
     private var sparkleBadge: some View {
