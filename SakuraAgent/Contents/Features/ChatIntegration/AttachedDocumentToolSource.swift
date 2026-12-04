@@ -15,7 +15,8 @@ final class AttachedDocumentToolSource: SessionToolSource {
     nonisolated static let maximumReadLength = 12000
 
     /// How the attached files are meant to be used.
-    enum Purpose: Equatable, Sendable {
+    // `nonisolated`: a plain value type compared from the nonisolated prompt and tool code.
+    nonisolated enum Purpose: Equatable, Sendable {
         /// Background material the user wants help with (every mode but Website Helper).
         case reference
         /// The file is a human-readable how-to guide for the site the user is building (Website Helper). It
