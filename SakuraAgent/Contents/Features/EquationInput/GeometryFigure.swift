@@ -25,19 +25,19 @@ nonisolated enum GeometryFigure: Equatable, Sendable {
     var caption: String {
         switch self {
         case .pythagorean:
-            String(localized: "The areas of the two smaller squares add up to the area of the biggest square.")
+            appString("The areas of the two smaller squares add up to the area of the biggest square.")
         case .circle(.circumferenceFromDiameter, _):
-            String(localized: "The distance around a circle is π times the distance across it (the diameter).")
+            appString("The distance around a circle is π times the distance across it (the diameter).")
         case .circle(.circumferenceFromRadius, _):
-            String(localized: "The distance around a circle is 2 × π × the radius.")
+            appString("The distance around a circle is 2 × π × the radius.")
         case .circle(.area, _):
-            String(localized: "The area of a circle is π times the radius times the radius.")
+            appString("The area of a circle is π times the radius times the radius.")
         case .rectangle:
-            String(localized: "The area of a rectangle is its width times its height.")
+            appString("The area of a rectangle is its width times its height.")
         case .triangle:
-            String(localized: "The area of a triangle is half of its base times its height.")
+            appString("The area of a triangle is half of its base times its height.")
         case .square:
-            String(localized: "The area of a square is its side times itself.")
+            appString("The area of a square is its side times itself.")
         }
     }
 }

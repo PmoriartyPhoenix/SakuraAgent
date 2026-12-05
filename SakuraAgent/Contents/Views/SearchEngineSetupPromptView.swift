@@ -10,9 +10,9 @@ struct SearchEngineSetupPromptView: View {
     var body: some View {
         if coordinator.isSearchInstallOffered {
             VStack(alignment: .leading, spacing: 8) {
-                Label(String(localized: "Set up web search"), systemImage: "magnifyingglass")
+                Label(appString("Set up web search"), systemImage: "magnifyingglass")
                     .font(.headline)
-                Text(String(localized: "Web search uses a private search engine that runs only inside this app. Installing downloads it into the app's own folder; nothing else on your Mac changes."))
+                Text(appString("Web search uses a private search engine that runs only inside this app. Installing downloads it into the app's own folder; nothing else on your Mac changes."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
 
@@ -22,7 +22,7 @@ struct SearchEngineSetupPromptView: View {
                     EmptyView()
                 case .failed(let message) where !coordinator.searchNeedsPython:
                     Text(message).font(.caption).foregroundStyle(.red)
-                    actionButtons(installTitle: String(localized: "Try again"))
+                    actionButtons(installTitle: appString("Try again"))
                 default:
                     if coordinator.searchNeedsPython {
                         SearxngPythonHelpView(
@@ -31,10 +31,11 @@ struct SearchEngineSetupPromptView: View {
                         )
                         HStack {
                             Spacer()
-                            Button(String(localized: "Not now")) { coordinator.declineSearchInstall() }
+                            Button(appString("Not now")) { coordinator.declineSearchInstall() }
+                            .help(appString("Skip this for now and continue without it"))
                         }
                     } else {
-                        actionButtons(installTitle: String(localized: "Install search engine"))
+                        actionButtons(installTitle: appString("Install search engine"))
                     }
                 }
             }
@@ -46,8 +47,10 @@ struct SearchEngineSetupPromptView: View {
     private func actionButtons(installTitle: String) -> some View {
         HStack {
             Spacer()
-            Button(String(localized: "Not now")) { coordinator.declineSearchInstall() }
+            Button(appString("Not now")) { coordinator.declineSearchInstall() }
+            .help(appString("Skip this for now and continue without it"))
             Button(installTitle) { coordinator.installSearchEngine() }
+            .help(appString("Install the built-in search engine so the assistant can search the web"))
                 .keyboardShortcut(.defaultAction)
         }
     }

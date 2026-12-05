@@ -8,33 +8,20 @@ struct LanguageSelectorView: View {
     var controller: LanguagePreferenceController
 
     var body: some View {
-        Picker(String(localized: "Language"), selection: manualSelectionBinding) {
+        Picker(appString("Language"), selection: manualSelectionBinding) {
             Text(autoLabel).tag(SupportedLanguage?.none)
             Text("日本語").tag(SupportedLanguage?.some(.japanese))
             Text("English").tag(SupportedLanguage?.some(.english))
         }
         .pickerStyle(.menu)
+        .help(appString("Choose the language for replies, or let it detect automatically"))
     }
 
-    /// Plain "Auto" previously never changed regardless of what
-    /// `InputLanguageDetector` actually resolved — the picker's selection
-    /// only ever reflected a *manual* pin, so detection had no visible
-    /// effect to check it worked against. Appending what Auto currently
-    /// resolves to (when it has resolved anything) surfaces that.
-     private var autoLabel: String {
-         let locale: Locale
-
-         switch controller.preference {
-         case .manual(.japanese), .automatic(.japanese):
-             locale = Locale(identifier: "ja")
-         case .manual(.english), .automatic(.english):
-             locale = Locale(identifier: "en")
-         case .undetermined:
-             locale = .current // uses the Mac’s system language
-         }
-
-         return String(localized: "Auto", locale: locale)
-     }
+    /// "Auto", shown in the app's current language. `appString` follows the resolved language (what
+    /// detection picked, or the manual choice), so the label itself shows that detection took effect.
+    private var autoLabel: String {
+        appString("Auto")
+    }
 
     private var manualSelectionBinding: Binding<SupportedLanguage?> {
         Binding(

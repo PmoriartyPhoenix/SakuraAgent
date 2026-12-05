@@ -13,6 +13,10 @@ struct VisualSearchChatModifier: ViewModifier {
     /// The one panel showing as the chat window's slide-out (`nil` = closed).
     /// A panel open in its own window is not counted here.
     @Binding var slideOutPanel: SupportPanel?
+    /// What the Website Helper's guide panel reads and the presses it reports.
+    let planProgressController: WebsitePlanProgressController
+    let onStartGuideStep: (WebsitePlanStep) -> Void
+    let onFinishGuideStep: (WebsitePlanStep) -> Void
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
@@ -26,6 +30,9 @@ struct VisualSearchChatModifier: ViewModifier {
                         store: store,
                         panel: panel,
                         documentSearchScope: coordinator.documentSearchScope,
+                        progressController: planProgressController,
+                        onStartGuideStep: onStartGuideStep,
+                        onFinishGuideStep: onFinishGuideStep,
                         onFoldersChanged: { Task { await coordinator.installToolSources() } },
                         onDetach: { apply(PanelPresentationPolicy.detach($0, current: slideOutPanel)) },
                         onClose: { slideOutPanel = nil }

@@ -23,7 +23,7 @@ struct RelevanceGaugeView: View {
                 .frame(width: 36, alignment: .trailing)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "Relevance"))
+        .accessibilityLabel(appString("Relevance"))
         .accessibilityValue(Text(clamped, format: .percent.precision(.fractionLength(0))))
     }
 }

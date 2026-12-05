@@ -10,7 +10,7 @@ struct CloudConnectorsSettingsSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(String(localized: "Local models are used first. Cloud connectors are optional, off by default, and always marked when used."))
+            Text(appString("Local models are used first. Cloud connectors are optional, off by default, and always marked when used."))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             localRow
@@ -20,7 +20,7 @@ struct CloudConnectorsSettingsSectionView: View {
             }
             Divider()
             modeAllowanceList
-            Text(String(localized: "Keys are stored in the macOS Keychain and held in protected memory only while a request needs them. Main-chat use of Claude, OpenAI or Kimi goes through ManifoldKit, which manages its own copy of the key."))
+            Text(appString("Keys are stored in the macOS Keychain and held in protected memory only while a request needs them. Main-chat use of Claude, OpenAI or Kimi goes through ManifoldKit, which manages its own copy of the key."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -34,7 +34,7 @@ struct CloudConnectorsSettingsSectionView: View {
             Label(ConnectorService.local.displayName, systemImage: ConnectorService.local.symbolName)
                 .font(.headline)
             Spacer()
-            Text(String(localized: "Always on")).foregroundStyle(.secondary)
+            Text(appString("Always on")).foregroundStyle(.secondary)
         }
     }
 
@@ -43,7 +43,7 @@ struct CloudConnectorsSettingsSectionView: View {
             HStack {
                 Label(service.displayName, systemImage: service.symbolName).font(.headline)
                 Spacer()
-                Toggle(String(localized: "Enabled"), isOn: Binding(
+                Toggle(appString("Enabled"), isOn: Binding(
                     get: { model.isEnabled(service) },
                     set: { isOn in
                         if isOn { model.requestEnable(service) } else { model.disable(service) }
@@ -53,19 +53,22 @@ struct CloudConnectorsSettingsSectionView: View {
                 .disabled(!model.hasKey(for: service))
             }
             HStack {
-                SecureField(model.hasKey(for: service) ? String(localized: "Key saved — enter a new one to replace") : String(localized: "API key"),
+                SecureField(model.hasKey(for: service) ? appString("Key saved — enter a new one to replace") : appString("API key"),
                             text: Binding(get: { enteredKeyText[service] ?? "" }, set: { enteredKeyText[service] = $0 }))
                     .textFieldStyle(.roundedBorder)
-                Button(String(localized: "Save Key")) {
+                Button(appString("Save Key")) {
                     model.saveKey(enteredText: enteredKeyText[service] ?? "", for: service)
                     enteredKeyText[service] = nil
                 }
+                .help(appString("Store this API key securely in your Keychain"))
                 .disabled((enteredKeyText[service] ?? "").isEmpty)
-                Button(String(localized: "Remove")) { model.removeKey(for: service) }
+                Button(appString("Remove")) { model.removeKey(for: service) }
+                .help(appString("Delete the saved API key for this service"))
                     .disabled(!model.hasKey(for: service))
             }
             HStack {
-                Button(String(localized: "Test Connection")) { Task { await model.testConnection(for: service) } }
+                Button(appString("Test Connection")) { Task { await model.testConnection(for: service) } }
+                .help(appString("Send a small test request to check that the key works"))
                     .disabled(!model.hasKey(for: service))
                 statusLabel(for: service)
             }
@@ -77,7 +80,7 @@ struct CloudConnectorsSettingsSectionView: View {
     private func modelField(for service: ConnectorService) -> some View {
         let names = model.availableModelNames[service] ?? []
         HStack {
-            Text(String(localized: "Model")).foregroundStyle(.secondary)
+            Text(appString("Model")).foregroundStyle(.secondary)
             if names.isEmpty {
                 TextField(service.defaultModelName, text: Binding(get: { model.modelName(for: service) }, set: { model.setModelName($0, for: service) }))
                     .textFieldStyle(.roundedBorder)
@@ -95,20 +98,20 @@ struct CloudConnectorsSettingsSectionView: View {
         switch model.status(for: service) {
         case .notTested: EmptyView()
         case .testing: ProgressView().controlSize(.small)
-        case .connected(let count): Label(String(localized: "Connected (\(count) models)"), systemImage: "checkmark.circle").foregroundStyle(.green)
+        case .connected(let count): Label(appString("Connected (\(count) models)"), systemImage: "checkmark.circle").foregroundStyle(.green)
         case .failed(let message): Label(message, systemImage: "xmark.octagon").foregroundStyle(.red).lineLimit(2)
         }
     }
 
     private var modeAllowanceList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(String(localized: "Allow cloud in these modes")).font(.headline)
+            Text(appString("Allow cloud in these modes")).font(.headline)
             ForEach(AssistantMode.allCases) { mode in
                 Toggle(isOn: Binding(get: { model.isCloudAllowed(in: mode) }, set: { model.setCloudAllowed($0, in: mode) })) {
                     VStack(alignment: .leading) {
                         Text(mode.displayName)
                         if mode == .homeworkHelper {
-                            Text(String(localized: "Sensitive: homework and scanned pages would leave this Mac.")).font(.caption).foregroundStyle(.orange)
+                            Text(appString("Sensitive: homework and scanned pages would leave this Mac.")).font(.caption).foregroundStyle(.orange)
                         }
                     }
                 }

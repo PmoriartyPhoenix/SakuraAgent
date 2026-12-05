@@ -17,11 +17,11 @@ nonisolated enum ResponseToneStyle: String, CaseIterable, Identifiable, Equatabl
 
     var displayName: String {
         switch self {
-        case .standard: String(localized: "Default")
-        case .friendlyEncouraging: String(localized: "Friendly & Encouraging")
-        case .formalProfessional: String(localized: "Formal & Professional")
-        case .playfulLighthearted: String(localized: "Playful & Lighthearted")
-        case .directConcise: String(localized: "Direct & Concise")
+        case .standard: appString("Default")
+        case .friendlyEncouraging: appString("Friendly & Encouraging")
+        case .formalProfessional: appString("Formal & Professional")
+        case .playfulLighthearted: appString("Playful & Lighthearted")
+        case .directConcise: appString("Direct & Concise")
         }
     }
 

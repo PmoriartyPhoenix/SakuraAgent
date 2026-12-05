@@ -27,11 +27,11 @@ nonisolated enum UserPreferenceCategory: String, CaseIterable, Identifiable, Sen
 
     var displayName: String {
         switch self {
-        case .communicationStyle: String(localized: "Communication style")
-        case .background: String(localized: "Background")
-        case .goal: String(localized: "Goal")
-        case .subjectFocus: String(localized: "Subject focus")
-        case .other: String(localized: "Other")
+        case .communicationStyle: appString("Communication style")
+        case .background: appString("Background")
+        case .goal: appString("Goal")
+        case .subjectFocus: appString("Subject focus")
+        case .other: appString("Other")
         }
     }
 }

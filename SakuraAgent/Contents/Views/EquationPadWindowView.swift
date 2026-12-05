@@ -55,7 +55,7 @@ struct EquationPadWindowView: View {
 
     private func problemHeader(_ problem: ShownProblem) -> some View {
         HStack {
-            Text(String(localized: "Problem"))
+            Text(appString("Problem"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             MathLabelView(latex: problem.latex, fontSize: 30)
@@ -64,7 +64,7 @@ struct EquationPadWindowView: View {
         .padding(8)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(localized: "Problem: \(problem.plainText)"))
+        .accessibilityLabel(appString("Problem: \(problem.plainText)"))
     }
 
     /// Reserves its row's height even when empty so the keypad and preview
@@ -73,7 +73,7 @@ struct EquationPadWindowView: View {
     private var candidateBar: some View {
         HStack(spacing: 6) {
             if coordinator.candidates.isEmpty {
-                Text(String(localized: "Draw a symbol, or use the keypad."))
+                Text(appString("Draw a symbol, or use the keypad."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
@@ -81,6 +81,7 @@ struct EquationPadWindowView: View {
                     Button(candidate.symbol) {
                         coordinator.selectCandidate(candidate.symbol)
                     }
+                    .help(appString("Insert \(candidate.symbol)"))
                     .buttonStyle(.bordered)
                 }
             }
@@ -91,7 +92,7 @@ struct EquationPadWindowView: View {
 
     private var previewSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "Preview"))
+            Text(appString("Preview"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -106,7 +107,7 @@ struct EquationPadWindowView: View {
 
             Divider()
 
-            Text(String(localized: "Sakura will read:"))
+            Text(appString("Sakura will read:"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(coordinator.liveLLMText.isEmpty ? "—" : coordinator.liveLLMText)
@@ -127,22 +128,23 @@ struct EquationPadWindowView: View {
                     .disabled(isDisabled(operation))
                     .help(helpText(for: operation))
             }
-            TextField(String(localized: "x →"), text: $tools.limitPoint)
+            TextField(appString("x →"), text: $tools.limitPoint)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 54)
-                .help(String(localized: "The value x approaches, for Limit. Use oo for infinity."))
+                .help(appString("The value x approaches, for Limit. Use oo for infinity."))
             Spacer()
             Button(PadOperation.graph.title) { run(.graph) }
+            .help(appString("Plot the graph of the equation"))
                 .disabled(isDisabled(.graph))
             TextField("", text: $tools.plotLow)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 46)
-                .help(String(localized: "Graph from x ="))
+                .help(appString("Graph from x ="))
             Text("…")
             TextField("", text: $tools.plotHigh)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 46)
-                .help(String(localized: "Graph to x ="))
+                .help(appString("Graph to x ="))
         }
     }
 
@@ -157,7 +159,7 @@ struct EquationPadWindowView: View {
 
     private func helpText(for operation: PadOperation) -> String {
         operation.givesAnAnswer && !tools.answerToolsEnabled
-            ? String(localized: "Homework Helper teaches the steps instead of giving the answer. Ask it to walk you through this.")
+            ? appString("Homework Helper teaches the steps instead of giving the answer. Ask it to walk you through this.")
             : operation.title
     }
 
@@ -216,27 +218,32 @@ struct EquationPadWindowView: View {
 
     private var actionButtons: some View {
         HStack {
-            Button(String(localized: "Undo")) {
+            Button(appString("Undo")) {
                 coordinator.undoLastSymbol()
             }
-            Button(String(localized: "Clear")) {
+            .help(appString("Undo the last stroke"))
+            Button(appString("Clear")) {
                 coordinator.clear()
                 coordinator.tools.clearResults()
             }
+            .help(appString("Clear the whole drawing"))
             Spacer()
-            Button(String(localized: "Space")) {
+            Button(appString("Space")) {
                 coordinator.advanceOrCommit()
             }
+            .help(appString("Insert a space"))
             .keyboardShortcut(.space, modifiers: [])
-            Button(String(localized: "Insert")) {
+            Button(appString("Insert")) {
                 coordinator.insert()
             }
+            .help(appString("Insert this equation into the chat message"))
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!coordinator.canInsert)
-            Button(String(localized: "Done")) {
+            Button(appString("Done")) {
                 dismiss()
             }
+            .help(appString("Close the equation pad"))
         }
     }
 }

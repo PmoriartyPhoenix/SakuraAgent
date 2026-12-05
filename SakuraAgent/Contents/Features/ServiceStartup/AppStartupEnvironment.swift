@@ -34,7 +34,8 @@ final class AppStartupEnvironment {
             runtimeUpdater: runtimeUpdater,
             updateChecker: updateChecker
         )
-        languageController = LanguagePreferenceController()
+        // The app's own visible text follows this controller's language through `AppLanguage.shared`.
+        languageController = LanguagePreferenceController(appLanguage: .shared)
         connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
         updateCheckCoordinator = UpdateCheckCoordinator(
             updateChecker: updateChecker,

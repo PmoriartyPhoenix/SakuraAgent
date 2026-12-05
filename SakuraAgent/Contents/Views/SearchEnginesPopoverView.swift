@@ -19,7 +19,7 @@ struct SearchEnginesPopoverView: View {
             Text("Search Engines")
                 .font(.headline)
 
-            Picker(String(localized: "Category"), selection: $browseCategory) {
+            Picker(appString("Category"), selection: $browseCategory) {
                 ForEach(availableCategories, id: \.self) { category in
                     Text(SearchCategoryCatalog.displayName(for: category)).tag(category)
                 }
@@ -34,9 +34,10 @@ struct SearchEnginesPopoverView: View {
                         Text(fetchErrorMessage)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Button(String(localized: "Retry")) {
+                        Button(appString("Retry")) {
                             Task { await fetchConfig() }
                         }
+                        .help(appString("Check the search engines again"))
                     }
                 } else if enginesInCategory.isEmpty {
                     Text("No engines in this category on this instance.")
@@ -82,7 +83,7 @@ struct SearchEnginesPopoverView: View {
             let transport = UnixSocketHTTPTransport(socketPath: SearxngPaths().socketURL.path)
             fetchedConfig = try await SearxngConfigClient(transport: transport).fetchConfig()
         } catch {
-            fetchErrorMessage = String(localized: "Couldn't load the engine list. Check Settings \u{2192} Startup Status to see if the search engine is running.")
+            fetchErrorMessage = appString("Couldn't load the engine list. Check Settings \u{2192} Startup Status to see if the search engine is running.")
         }
         isLoading = false
     }

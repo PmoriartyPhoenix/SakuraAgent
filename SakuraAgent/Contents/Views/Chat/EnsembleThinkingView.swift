@@ -17,15 +17,16 @@ struct EnsembleThinkingView: View {
         if reporter.isPanelRunning {
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Label(String(localized: "Thinking…"), systemImage: "brain")
+                    Label(appString("Thinking…"), systemImage: "brain")
                         .symbolEffect(.pulse, options: .repeating)
                         .font(.caption)
                         .italic()
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button(isExpanded ? String(localized: "Show less") : String(localized: "Show all")) {
+                    Button(isExpanded ? appString("Show less") : appString("Show all")) {
                         isExpanded.toggle()
                     }
+                    .help(isExpanded ? appString("Show fewer lines of each agent's answer") : appString("Show each agent's full answer"))
                     .buttonStyle(.link)
                     .font(.caption2)
                 }
@@ -34,7 +35,7 @@ struct EnsembleThinkingView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 4)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(String(localized: "Thinking"))
+            .accessibilityLabel(appString("Thinking"))
         }
     }
 

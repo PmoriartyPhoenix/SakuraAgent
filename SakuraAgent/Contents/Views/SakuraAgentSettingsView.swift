@@ -22,17 +22,17 @@ private enum SettingsSection: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .modes: return String(localized: "Modes")
-        case .webSearch: return String(localized: "Web Search")
-        case .japaneseOutput: return String(localized: "Japanese Output")
-        case .ensemble: return String(localized: "Ensemble")
-        case .connectors: return String(localized: "Connectors")
-        case .ollamaServer: return String(localized: "Ollama Server")
-        case .generation: return String(localized: "Generation")
-        case .chatTriggers: return String(localized: "Chat Triggers")
-        case .dictionaries: return String(localized: "Dictionaries")
-        case .startupStatus: return String(localized: "Startup Status")
-        case .about: return String(localized: "About")
+        case .modes: return appString("Modes")
+        case .webSearch: return appString("Web Search")
+        case .japaneseOutput: return appString("Japanese Output")
+        case .ensemble: return appString("Ensemble")
+        case .connectors: return appString("Connectors")
+        case .ollamaServer: return appString("Ollama Server")
+        case .generation: return appString("Generation")
+        case .chatTriggers: return appString("Chat Triggers")
+        case .dictionaries: return appString("Dictionaries")
+        case .startupStatus: return appString("Startup Status")
+        case .about: return appString("About")
         }
     }
 
@@ -182,9 +182,10 @@ struct SakuraAgentSettingsView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
+                .help(appString("Close settings"))
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
-                .accessibilityLabel(String(localized: "Close"))
+                .accessibilityLabel(appString("Close"))
                 .padding(.trailing, 12)
                 .padding(.top, 8)
             }
@@ -287,37 +288,39 @@ struct SakuraAgentSettingsView: View {
 
     private var webSearchForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(String(localized: "Checked: that mode can search the web when it doesn't already know the answer, and will show its sources. Unchecked: it only answers from what it already knows."))
+            Text(appString("Checked: that mode can search the web when it doesn't already know the answer, and will show its sources. Unchecked: it only answers from what it already knows."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Toggle(AssistantMode.websiteHelper.displayName, isOn: $isWebsiteHelperSearchEnabled)
-                .help(String(localized: "When checked, Website Helper can search the web for things it doesn't already know and show its sources."))
+                .help(appString("When checked, Website Helper can search the web for things it doesn't already know and show its sources."))
             Toggle(AssistantMode.generalHelper.displayName, isOn: $isGeneralHelperSearchEnabled)
-                .help(String(localized: "When checked, General Helper can search the web for things it doesn't already know and show its sources."))
+                .help(appString("When checked, General Helper can search the web for things it doesn't already know and show its sources."))
             Toggle(AssistantMode.homeworkHelper.displayName, isOn: $isHomeworkHelperSearchEnabled)
-                .help(String(localized: "When checked, Homework Helper can search the web for things it doesn't already know and show its sources. It never uses search to find or check an answer."))
+                .help(appString("When checked, Homework Helper can search the web for things it doesn't already know and show its sources. It never uses search to find or check an answer."))
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Search engine"))
-                Text(String(localized: "Searches run through a private SearXNG instance this app runs for itself — nothing else on this Mac can reach it. See Startup Status for whether it's running."))
+                Text(appString("Search engine"))
+                Text(appString("Searches run through a private SearXNG instance this app runs for itself — nothing else on this Mac can reach it. See Startup Status for whether it's running."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button {
                     selectedSection = .startupStatus
                 } label: {
-                    Label(String(localized: "Open Startup Status"), systemImage: "checklist")
+                    Label(appString("Open Startup Status"), systemImage: "checklist")
                 }
+                .help(appString("Show the startup checks and install status"))
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Search engines to combine"))
-                Text(String(localized: "Choose which of your SearXNG instance's engines to combine results from. Leave none checked to use the instance's own defaults, or whichever category applies. Takes effect the next time a chat window starts."))
+                Text(appString("Search engines to combine"))
+                Text(appString("Choose which of your SearXNG instance's engines to combine results from. Leave none checked to use the instance's own defaults, or whichever category applies. Takes effect the next time a chat window starts."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button {
                     isShowingSearchEnginesPopover = true
                 } label: {
-                    Label(String(localized: "Search Engines List"), systemImage: "list.bullet")
+                    Label(appString("Search Engines List"), systemImage: "list.bullet")
                 }
+                .help(appString("Show which search engines are available"))
                 .popover(isPresented: $isShowingSearchEnginesPopover) {
                     SearchEnginesPopoverView(webSearchSettings: webSearchSettings, selectedEngines: $selectedEngines)
                 }
@@ -329,37 +332,37 @@ struct SakuraAgentSettingsView: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Preferred categories (hint)"))
-                Text(String(localized: "The default category used when the assistant's search doesn't specify one itself. Not a hard restriction — the assistant may still choose a different, unblocked category when it fits the question better."))
+                Text(appString("Preferred categories (hint)"))
+                Text(appString("The default category used when the assistant's search doesn't specify one itself. Not a hard restriction — the assistant may still choose a different, unblocked category when it fits the question better."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 categoryChecklist(selection: $hintedCategories, onChange: webSearchSettings.setHintedCategories)
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Blocked categories"))
-                Text(String(localized: "Never searched, even if the assistant asks for one of these or it's also checked above as preferred."))
+                Text(appString("Blocked categories"))
+                Text(appString("Never searched, even if the assistant asks for one of these or it's also checked above as preferred."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 categoryChecklist(selection: $blockedCategories, onChange: webSearchSettings.setBlockedCategories)
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(String(localized: "Allow Japan Search (jpsearch.go.jp)"), isOn: $isJapanSearchEnabled)
+                Toggle(appString("Allow Japan Search (jpsearch.go.jp)"), isOn: $isJapanSearchEnabled)
                     .onChange(of: isJapanSearchEnabled) { _, newValue in
                         webSearchSettings.setJapanSearchEnabled(newValue)
                     }
-                Text(String(localized: "A national digital database of Japan's historical and cultural assets (library, museum, and archive records). Not a general web engine, so it only runs for the categories above that best match its own content — Images, Videos, Music, Files, or Map — whether checked as preferred or chosen by the assistant itself."))
+                Text(appString("A national digital database of Japan's historical and cultural assets (library, museum, and archive records). Not a general web engine, so it only runs for the categories above that best match its own content — Images, Videos, Music, Files, or Map — whether checked as preferred or chosen by the assistant itself."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Divider()
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Google Safe Browsing API key"))
-                Text(String(localized: "When set, every page this app opens on its own — a link the assistant navigates to, or an \"Open this page\" result — is checked against Google Safe Browsing first. Stored in the Keychain, not with your other settings. Leave blank to skip this check."))
+                Text(appString("Google Safe Browsing API key"))
+                Text(appString("When set, every page this app opens on its own — a link the assistant navigates to, or an \"Open this page\" result — is checked against Google Safe Browsing first. Stored in the Keychain, not with your other settings. Leave blank to skip this check."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                SecureField(String(localized: "API key"), text: $safeBrowsingAPIKeyText)
+                SecureField(appString("API key"), text: $safeBrowsingAPIKeyText)
                     .labelsHidden()
                     .onSubmit(saveSafeBrowsingAPIKey)
                     .textFieldStyle(.roundedBorder)
@@ -370,7 +373,7 @@ struct SakuraAgentSettingsView: View {
 
     private var japaneseOutputForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Picker(String(localized: "Grade level"), selection: $gradeLevelSetting) {
+            Picker(appString("Grade level"), selection: $gradeLevelSetting) {
                 ForEach(GradeLevelSetting.allCases, id: \.self) { level in
                     Text(level.displayName).tag(level)
                 }
@@ -378,10 +381,10 @@ struct SakuraAgentSettingsView: View {
             Text(MathLevelGuide.settingsCaption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            TextField(String(localized: "Kanji list source"), text: $kanjiSourceURLText)
+            TextField(appString("Kanji list source"), text: $kanjiSourceURLText)
                 .onSubmit(saveKanjiSourceURL)
                 .textFieldStyle(.roundedBorder)
-            LabeledContent(String(localized: "Fallback source")) {
+            LabeledContent(appString("Fallback source")) {
                 Text("kanjiapi.dev")
             }
             .foregroundStyle(.secondary)
@@ -414,12 +417,12 @@ struct SakuraAgentSettingsView: View {
 
     private var ensembleForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Toggle(String(localized: "Double-check answers with a second model"), isOn: $isEnsembleEnabled)
-            Toggle(String(localized: "Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
+            Toggle(appString("Double-check answers with a second model"), isOn: $isEnsembleEnabled)
+            Toggle(appString("Show what Ensemble is checking"), isOn: $isEnsembleThinkingVisible)
             Stepper(value: $ensemblePanelModelCount, in: ensemblePanelAgentRange) {
-                Text(String(localized: "Agents on the panel: \(ensemblePanelModelCount)"))
+                Text(appString("Agents on the panel: \(ensemblePanelModelCount)"))
             }
-            .help(String(localized: "How many agents answer each question before the final reply. The maximum is the models that can answer (other than the main one), cloud models, and the web agent when search is on. Math, dictionary and translation agents answer on their own and take no slot. More agents is slower. Math solved by Python skips the panel."))
+            .help(appString("How many agents answer each question before the final reply. The maximum is the models that can answer (other than the main one), cloud models, and the web agent when search is on. Math, dictionary and translation agents answer on their own and take no slot. More agents is slower. Math solved by Python skips the panel."))
             MathToolsRow()
             Divider()
             EnsembleKeywordsSettingsView()
@@ -429,7 +432,7 @@ struct SakuraAgentSettingsView: View {
 
     private var ollamaServerForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TextField(String(localized: "Server address"), text: $ollamaBaseURLText)
+            TextField(appString("Server address"), text: $ollamaBaseURLText)
                 .onSubmit(saveOllamaBaseURL)
                 .textFieldStyle(.roundedBorder)
             availableModelsRow
@@ -442,12 +445,12 @@ struct SakuraAgentSettingsView: View {
     private var generationForm: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(String(localized: "Read responses aloud"), isOn: $isReadAloudEnabled)
-                Text(String(localized: "Speaks each reply using the system's Siri voice, in English or Japanese to match the reply."))
+                Toggle(appString("Read responses aloud"), isOn: $isReadAloudEnabled)
+                Text(appString("Speaks each reply using the system's Siri voice, in English or Japanese to match the reply."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            LabeledContent(String(localized: "Temperature")) {
+            LabeledContent(appString("Temperature")) {
                 Slider(value: $temperature, in: 0...2, step: 0.1) {
                     EmptyView()
                 } minimumValueLabel: {
@@ -474,8 +477,8 @@ struct SakuraAgentSettingsView: View {
                 .accessibilityLabel("Built-in system prompt")
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "System prompt addition"))
-                Text(String(localized: "Added after each mode's own system prompt — mode guardrails (like Homework Helper never stating the final answer) still apply no matter what's typed here. Checked for safety before it's saved."))
+                Text(appString("System prompt addition"))
+                Text(appString("Added after each mode's own system prompt — mode guardrails (like Homework Helper never stating the final answer) still apply no matter what's typed here. Checked for safety before it's saved."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $customSystemPromptAddition)
@@ -483,7 +486,7 @@ struct SakuraAgentSettingsView: View {
                     .frame(minHeight: 60, maxHeight: 120)
                     .overlay(alignment: .topLeading) {
                         if customSystemPromptAddition.isEmpty {
-                            Text(String(localized: "e.g. \"Always answer in a friendly, casual tone.\""))
+                            Text(appString("e.g. \"Always answer in a friendly, casual tone.\""))
                                 .foregroundStyle(.tertiary)
                                 .padding(.top, 8)
                                 .padding(.leading, 5)
@@ -495,7 +498,8 @@ struct SakuraAgentSettingsView: View {
                     if isCheckingCustomAddition {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button(String(localized: "Save")) { Task { await saveCustomSystemPromptAddition() } }
+                        Button(appString("Save")) { Task { await saveCustomSystemPromptAddition() } }
+                        .help(appString("Save this custom system prompt addition"))
                     }
                     if let customAdditionRejectionReason {
                         Text(customAdditionRejectionReason)
@@ -511,12 +515,12 @@ struct SakuraAgentSettingsView: View {
     @ViewBuilder
     private var availableModelsRow: some View {
         if isCheckingModels {
-            ProgressView(String(localized: "Checking..."))
+            ProgressView(appString("Checking..."))
         } else if installedModelNames.isEmpty {
-            Text(String(localized: "No models found — check the server address."))
+            Text(appString("No models found — check the server address."))
                 .foregroundStyle(.secondary)
         } else {
-            DisclosureGroup(String(localized: "Available models (\(installedModelNames.count))")) {
+            DisclosureGroup(appString("Available models (\(installedModelNames.count))")) {
                 ForEach(installedModelNames, id: \.self) { name in
                     Text(name)
                 }
@@ -532,13 +536,14 @@ struct SakuraAgentSettingsView: View {
     private var installModelMenu: some View {
         let notYetInstalled = updateCheckCoordinator.manifest.optionalModelNames.filter { !installedModelNames.contains($0) }
         if !notYetInstalled.isEmpty {
-            Menu(String(localized: "Install a model")) {
+            Menu(appString("Install a model")) {
                 ForEach(notYetInstalled, id: \.self) { name in
                     Button(name) {
                         updateCheckCoordinator.installOptionalModel(name)
                     }
                 }
             }
+            .help(appString("Download an optional model"))
         }
     }
 
@@ -601,10 +606,10 @@ struct SakuraAgentSettingsView: View {
             onSettingsChanged()
         case .some(let verdict):
             customAdditionRejectionReason = verdict.reason.isEmpty
-                ? String(localized: "This couldn't be saved — it didn't pass the safety check.")
+                ? appString("This couldn't be saved — it didn't pass the safety check.")
                 : verdict.reason
         case .none:
-            customAdditionRejectionReason = String(localized: "Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
+            customAdditionRejectionReason = appString("Couldn't verify this is safe right now. Check that Ollama is running or Apple Intelligence is available, then try again.")
         }
     }
 }

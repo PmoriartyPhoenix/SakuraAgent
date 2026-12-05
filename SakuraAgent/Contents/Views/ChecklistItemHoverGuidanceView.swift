@@ -23,10 +23,11 @@ struct ChecklistItemHoverGuidanceView: View {
                 .font(.callout)
 
             if let onOpenPage {
-                Button(String(localized: "Open this page"), action: onOpenPage)
+                Button(appString("Open this page"), action: onOpenPage)
+                .help(appString("Open the page this step refers to"))
             }
             if let onLookThisUp {
-                Button(String(localized: "Look this up"), action: onLookThisUp)
+                Button(appString("Look this up"), action: onLookThisUp)
             }
 
             if !guidance.suggestedPrompts.isEmpty {

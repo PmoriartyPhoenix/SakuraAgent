@@ -56,7 +56,7 @@ final class UpdateCheckCoordinator {
                 phase = .upToDate
             }
         } catch {
-            phase = .failed(message: String(localized: "Couldn't check for updates: \(String(describing: error))"))
+            phase = .failed(message: appString("Couldn't check for updates: \(String(describing: error))"))
         }
     }
 
@@ -86,18 +86,18 @@ final class UpdateCheckCoordinator {
         consoleLines = []
 
         if ollamaUpdateAvailable {
-            guard await runStep(id: "upgradeOllama", title: String(localized: "Upgrade Ollama"), command: .upgradeOllama) else { return }
+            guard await runStep(id: "upgradeOllama", title: appString("Upgrade Ollama"), command: .upgradeOllama) else { return }
         }
         // Runtime dependencies (Node, Python, SymPy, mathsteps) the user was shown.
         if let runtimeUpdater {
             for update in runtimeUpdates {
                 guard let command = update.upgrade else { continue }
-                guard await runStep(id: update.id, title: String(localized: "Upgrade \(update.title)"), stream: { try runtimeUpdater.run(command) }) else { return }
+                guard await runStep(id: update.id, title: appString("Upgrade \(update.title)"), stream: { try runtimeUpdater.run(command) }) else { return }
             }
             runtimeUpdates = []
         }
         for modelName in modelNames {
-            guard await runStep(id: "pull.\(modelName)", title: String(localized: "Pull \(modelName)"), command: .pullModel(name: modelName)) else { return }
+            guard await runStep(id: "pull.\(modelName)", title: appString("Pull \(modelName)"), command: .pullModel(name: modelName)) else { return }
         }
         phase = .upToDate
     }
@@ -117,7 +117,7 @@ final class UpdateCheckCoordinator {
     private func performInstallOptionalModel(_ modelName: String) async {
         phase = .applyingUpdates
         consoleLines = []
-        guard await runStep(id: "install.\(modelName)", title: String(localized: "Install \(modelName)"), command: .pullModel(name: modelName)) else { return }
+        guard await runStep(id: "install.\(modelName)", title: appString("Install \(modelName)"), command: .pullModel(name: modelName)) else { return }
         phase = .upToDate
     }
 
@@ -144,7 +144,7 @@ final class UpdateCheckCoordinator {
             return false
         } catch {
             checklist.fail(id, message: "\(error)")
-            phase = .failed(message: String(localized: "\(title) failed: \(String(describing: error))"))
+            phase = .failed(message: appString("\(title) failed: \(String(describing: error))"))
             return false
         }
     }

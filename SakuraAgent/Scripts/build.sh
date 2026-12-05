@@ -9,8 +9,9 @@ cd "$(dirname "$0")/../.."
 xcodebuild build \
   -project SakuraAgent.xcodeproj \
   -scheme SakuraAgent \
-  -destination 'platform=macOS' \
+  -destination 'platform=macOS,arch=arm64' \
   -skipPackagePluginValidation \
   -skipMacroValidation \
   CODE_SIGN_IDENTITY="-" \
-  CODE_SIGNING_REQUIRED=NO
+  CODE_SIGNING_REQUIRED=NO \
+  ARCHS=arm64

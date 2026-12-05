@@ -13,9 +13,9 @@ nonisolated enum BrowsingLevel: Int, CaseIterable, Sendable, Codable {
 
     var displayName: String {
         switch self {
-        case .basicSafeBrowsing: String(localized: "Basic Safe Browsing")
-        case .standard: String(localized: "Standard")
-        case .moreOpen: String(localized: "More Open")
+        case .basicSafeBrowsing: appString("Basic Safe Browsing")
+        case .standard: appString("Standard")
+        case .moreOpen: appString("More Open")
         }
     }
 

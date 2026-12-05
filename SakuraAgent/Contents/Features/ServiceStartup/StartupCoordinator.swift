@@ -231,10 +231,10 @@ final class StartupCoordinator {
         self.stepPacingDelay = stepPacingDelay
 
         self.checklist = InstallStepChecklist(steps: [
-            InstallStep(id: StartupStepID.checkHomebrew, title: String(localized: "Check Homebrew")),
-            InstallStep(id: StartupStepID.checkOllamaInstalled, title: String(localized: "Check Ollama is installed")),
-            InstallStep(id: StartupStepID.checkOllamaRunning, title: String(localized: "Check Ollama is running")),
-            InstallStep(id: StartupStepID.checkRequiredModels, title: String(localized: "Check required models")),
+            InstallStep(id: StartupStepID.checkHomebrew, title: appString("Check Homebrew")),
+            InstallStep(id: StartupStepID.checkOllamaInstalled, title: appString("Check Ollama is installed")),
+            InstallStep(id: StartupStepID.checkOllamaRunning, title: appString("Check Ollama is running")),
+            InstallStep(id: StartupStepID.checkRequiredModels, title: appString("Check required models")),
         ])
     }
 
@@ -246,7 +246,7 @@ final class StartupCoordinator {
         checklist.start(StartupStepID.checkHomebrew)
         await pace()
         guard isHomebrewInstalled() else {
-            checklist.fail(StartupStepID.checkHomebrew, message: String(localized: "Homebrew was not found"))
+            checklist.fail(StartupStepID.checkHomebrew, message: appString("Homebrew was not found"))
             phase = .homebrewMissing
             return
         }
@@ -255,7 +255,7 @@ final class StartupCoordinator {
         checklist.start(StartupStepID.checkOllamaInstalled)
         await pace()
         guard isOllamaInstalled() else {
-            checklist.fail(StartupStepID.checkOllamaInstalled, message: String(localized: "Ollama is not installed"))
+            checklist.fail(StartupStepID.checkOllamaInstalled, message: appString("Ollama is not installed"))
             phase = .promptInstallOllama
             return
         }
@@ -315,12 +315,12 @@ final class StartupCoordinator {
     /// calls for this to be "not required to pass startup," so a slow or
     /// failed fetch can never block the app from becoming ready.
     func fetchKanjiGradeDataIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.fetchKanjiGradeData, title: String(localized: "Fetch kanji grade-level data"))
+        checklist.appendStep(id: StartupStepID.fetchKanjiGradeData, title: appString("Fetch kanji grade-level data"))
         checklist.start(StartupStepID.fetchKanjiGradeData)
         if await kyoikuKanjiFetcher.fetchAndCacheIfNeeded() {
             checklist.succeed(StartupStepID.fetchKanjiGradeData)
         } else {
-            checklist.fail(StartupStepID.fetchKanjiGradeData, message: String(localized: "Couldn't fetch kanji grade-level data"))
+            checklist.fail(StartupStepID.fetchKanjiGradeData, message: appString("Couldn't fetch kanji grade-level data"))
         }
     }
 
@@ -331,7 +331,7 @@ final class StartupCoordinator {
     /// itself never throws, so there's no failure state to show here beyond
     /// the checklist row simply not appearing to succeed.
     func fetchDictionaryDataIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.fetchDictionaryData, title: String(localized: "Fetch dictionary data"))
+        checklist.appendStep(id: StartupStepID.fetchDictionaryData, title: appString("Fetch dictionary data"))
         checklist.start(StartupStepID.fetchDictionaryData)
         await dictionaryUpdateCoordinator.updateIfNeeded()
         checklist.succeed(StartupStepID.fetchDictionaryData)
@@ -347,7 +347,7 @@ final class StartupCoordinator {
     /// `optionalModelNamesAvailable` surfaces optional models without
     /// failing "Check required models."
     func checkSympyAvailabilityIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.checkSympyAvailability, title: String(localized: "Check equation-solving tools"))
+        checklist.appendStep(id: StartupStepID.checkSympyAvailability, title: appString("Check equation-solving tools"))
         checklist.start(StartupStepID.checkSympyAvailability)
         // First run: create the app's own Python venv so nothing is ever
         // installed into a system Python. A failure here (no python3) just
@@ -369,7 +369,7 @@ final class StartupCoordinator {
     /// missing tools are an optional offer (`isMathStepsInstallOffered`), and
     /// the app still solves math without the intermediate steps.
     func checkMathStepsAvailabilityIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.checkMathSteps, title: String(localized: "Check step-by-step algebra tools"))
+        checklist.appendStep(id: StartupStepID.checkMathSteps, title: appString("Check step-by-step algebra tools"))
         checklist.start(StartupStepID.checkMathSteps)
         let availability = await mathStepsAvailabilityChecker.availability()
         mathStepsNeedsNode = availability == .nodeMissing || availability == .nodeTooOld
@@ -399,7 +399,7 @@ final class StartupCoordinator {
     private func performInstallMathSteps(installingNodeWithHomebrew: Bool = false) async {
         isMathStepsInstallInProgress = true
         consoleLines = []
-        checklist.appendStep(id: StartupStepID.installMathSteps, title: String(localized: "Install step-by-step algebra tools"))
+        checklist.appendStep(id: StartupStepID.installMathSteps, title: appString("Install step-by-step algebra tools"))
         checklist.start(StartupStepID.installMathSteps)
         do {
             if installingNodeWithHomebrew {
@@ -422,7 +422,7 @@ final class StartupCoordinator {
             } else {
                 mathStepsNeedsNode = availability == .nodeMissing || availability == .nodeTooOld
                 isMathStepsInstallOffered = mathStepsNeedsNode
-                checklist.fail(StartupStepID.installMathSteps, message: String(localized: "The tools didn't finish installing"))
+                checklist.fail(StartupStepID.installMathSteps, message: appString("The tools didn't finish installing"))
             }
         } catch is CancellationError {
             checklist.cancel(StartupStepID.installMathSteps)
@@ -449,8 +449,8 @@ final class StartupCoordinator {
     /// skips it for this session and lets the rest of startup proceed with
     /// search unavailable.
     func checkSearxngIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.checkSearxngInstalled, title: String(localized: "Check search engine is installed"))
-        checklist.appendStep(id: StartupStepID.startSearxng, title: String(localized: "Start search engine"))
+        checklist.appendStep(id: StartupStepID.checkSearxngInstalled, title: appString("Check search engine is installed"))
+        checklist.appendStep(id: StartupStepID.startSearxng, title: appString("Start search engine"))
         checklist.start(StartupStepID.checkSearxngInstalled)
         if await searxngService.isInstalled() {
             checklist.succeed(StartupStepID.checkSearxngInstalled)
@@ -467,7 +467,7 @@ final class StartupCoordinator {
                 isSearchInstallOffered = true
                 checklist.fail(
                     StartupStepID.checkSearxngInstalled,
-                    message: String(localized: "Not installed — needs Python 3.10 or newer")
+                    message: appString("Not installed — needs Python 3.10 or newer")
                 )
             }
         }
@@ -483,7 +483,7 @@ final class StartupCoordinator {
         case .failed(let message):
             checklist.fail(StartupStepID.startSearxng, message: message)
         case .notInstalled, .installing, .starting:
-            checklist.fail(StartupStepID.startSearxng, message: String(localized: "Didn't finish starting"))
+            checklist.fail(StartupStepID.startSearxng, message: appString("Didn't finish starting"))
         }
     }
 
@@ -547,7 +547,7 @@ final class StartupCoordinator {
         case .failed(let message):
             checklist.fail(StartupStepID.checkSearxngInstalled, message: message)
         case .notInstalled, .installing, .starting:
-            checklist.fail(StartupStepID.checkSearxngInstalled, message: String(localized: "Didn't finish installing"))
+            checklist.fail(StartupStepID.checkSearxngInstalled, message: appString("Didn't finish installing"))
         }
     }
 
@@ -578,7 +578,7 @@ final class StartupCoordinator {
     private func performInstallSympy() async {
         isSympyInstallInProgress = true
         consoleLines = []
-        checklist.appendStep(id: StartupStepID.installSympy, title: String(localized: "Install sympy"))
+        checklist.appendStep(id: StartupStepID.installSympy, title: appString("Install sympy"))
         checklist.start(StartupStepID.installSympy)
         do {
             // Packages only ever go into the app's own venv, so create it first.
@@ -606,7 +606,7 @@ final class StartupCoordinator {
     /// every launch. Never applies anything itself; that still only
     /// happens through Settings' confirmed `UpdateCheckCoordinator` flow.
     func checkForOllamaUpdatesIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.checkForOllamaUpdates, title: String(localized: "Check for updates"))
+        checklist.appendStep(id: StartupStepID.checkForOllamaUpdates, title: appString("Check for updates"))
         checklist.start(StartupStepID.checkForOllamaUpdates)
         do {
             let result = try await updateChecker.checkForUpdates()
@@ -652,7 +652,7 @@ final class StartupCoordinator {
     private func performUpgrade() async {
         isUpgradeInProgress = true
         consoleLines = []
-        checklist.appendStep(id: StartupStepID.upgradeDependencies, title: String(localized: "Upgrade Ollama, models and runtime tools"))
+        checklist.appendStep(id: StartupStepID.upgradeDependencies, title: appString("Upgrade Ollama, models and runtime tools"))
         checklist.start(StartupStepID.upgradeDependencies)
         do {
             if isOllamaUpgradeAvailable {
@@ -700,7 +700,7 @@ final class StartupCoordinator {
     /// `fetchKanjiGradeDataIfNeeded()`: never touches `phase`, and never
     /// throws.
     func maintainUserPreferenceMemoryIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.maintainUserPreferenceMemory, title: String(localized: "Review learned preferences"))
+        checklist.appendStep(id: StartupStepID.maintainUserPreferenceMemory, title: appString("Review learned preferences"))
         checklist.start(StartupStepID.maintainUserPreferenceMemory)
         await userPreferenceMemoryMaintainer.maintainIfNeeded()
         checklist.succeed(StartupStepID.maintainUserPreferenceMemory)
@@ -763,11 +763,11 @@ final class StartupCoordinator {
             return
         } catch {
             checklist.fail(StartupStepID.checkOllamaInstalled, message: "\(error)")
-            phase = .failed(message: String(localized: "Couldn't install Ollama: \(String(describing: error))"))
+            phase = .failed(message: appString("Couldn't install Ollama: \(String(describing: error))"))
             return
         }
         guard isOllamaInstalled() else {
-            let message = String(localized: "Install finished but Ollama still isn't found")
+            let message = appString("Install finished but Ollama still isn't found")
             checklist.fail(StartupStepID.checkOllamaInstalled, message: message)
             phase = .failed(message: message)
             return
@@ -792,7 +792,7 @@ final class StartupCoordinator {
             return
         } catch {
             checklist.fail(StartupStepID.checkOllamaRunning, message: "\(error)")
-            phase = .failed(message: String(localized: "Couldn't start Ollama: \(String(describing: error))"))
+            phase = .failed(message: appString("Couldn't start Ollama: \(String(describing: error))"))
             return
         }
 
@@ -811,7 +811,7 @@ final class StartupCoordinator {
                 try? await Task.sleep(for: pollInterval)
             }
         }
-        let message = String(localized: "Ollama still isn't responding after starting it")
+        let message = appString("Ollama still isn't responding after starting it")
         checklist.fail(StartupStepID.checkOllamaRunning, message: message)
         phase = .failed(message: message)
     }
@@ -824,13 +824,13 @@ final class StartupCoordinator {
         for modelName in missing {
             guard hasSufficientDiskSpace() else {
                 let stepID = StartupStepID.pullModel(modelName)
-                checklist.appendStep(id: stepID, title: String(localized: "Pull \(modelName)"))
-                checklist.fail(stepID, message: String(localized: "Not enough free disk space"))
-                phase = .failed(message: String(localized: "Not enough free disk space to download \(modelName). Free up space and try again."))
+                checklist.appendStep(id: stepID, title: appString("Pull \(modelName)"))
+                checklist.fail(stepID, message: appString("Not enough free disk space"))
+                phase = .failed(message: appString("Not enough free disk space to download \(modelName). Free up space and try again."))
                 return
             }
             let stepID = StartupStepID.pullModel(modelName)
-            checklist.appendStep(id: stepID, title: String(localized: "Pull \(modelName)"))
+            checklist.appendStep(id: stepID, title: appString("Pull \(modelName)"))
             checklist.start(stepID)
             do {
                 for await line in try commandRunner.run(.pullModel(name: modelName)) {
@@ -846,7 +846,7 @@ final class StartupCoordinator {
                 return
             } catch {
                 checklist.fail(stepID, message: "\(error)")
-                phase = .failed(message: String(localized: "Couldn't pull \(modelName): \(String(describing: error))"))
+                phase = .failed(message: appString("Couldn't pull \(modelName): \(String(describing: error))"))
                 return
             }
         }
@@ -858,13 +858,13 @@ final class StartupCoordinator {
     private func performPullOptionalModel(_ modelName: String) async {
         guard hasSufficientDiskSpace() else {
             optionalModelPullInProgress = nil
-            phase = .failed(message: String(localized: "Not enough free disk space to download \(modelName). Free up space and try again."))
+            phase = .failed(message: appString("Not enough free disk space to download \(modelName). Free up space and try again."))
             return
         }
         optionalModelPullInProgress = modelName
         consoleLines = []
         let stepID = StartupStepID.pullModel(modelName)
-        checklist.appendStep(id: stepID, title: String(localized: "Pull \(modelName)"))
+        checklist.appendStep(id: stepID, title: appString("Pull \(modelName)"))
         checklist.start(stepID)
         do {
             for await line in try commandRunner.run(.pullModel(name: modelName)) {
@@ -887,7 +887,7 @@ final class StartupCoordinator {
         await pace()
         switch await healthChecker.checkHealth() {
         case .unreachable:
-            checklist.fail(StartupStepID.checkOllamaRunning, message: String(localized: "Ollama isn't running"))
+            checklist.fail(StartupStepID.checkOllamaRunning, message: appString("Ollama isn't running"))
             phase = .promptStartOllama
         case .reachable(let installedModelNames):
             checklist.succeed(StartupStepID.checkOllamaRunning)
@@ -912,10 +912,10 @@ final class StartupCoordinator {
             catalog: modelCatalog
         )
         // Local models are preferred; say plainly when cloud is what covers a category.
-        var coverageTitle = String(localized: "Check model coverage")
+        var coverageTitle = appString("Check model coverage")
         if !categoriesCoveredByCloud.isEmpty {
             let covered = categoriesCoveredByCloud.map { "\($0.category.displayName): \($0.service.shortName)" }.joined(separator: ", ")
-            coverageTitle += String(localized: " — covered by cloud (\(covered))")
+            coverageTitle += appString(" — covered by cloud (\(covered))")
         }
         checklist.appendStep(id: StartupStepID.checkModelCoverage, title: coverageTitle)
         if missingModelCategories.isEmpty {
@@ -923,7 +923,7 @@ final class StartupCoordinator {
 
         } else {
             let names = missingModelCategories.map(\.displayName).joined(separator: ", ")
-            checklist.fail(StartupStepID.checkModelCoverage, message: String(localized: "No \(names) model installed"))
+            checklist.fail(StartupStepID.checkModelCoverage, message: appString("No \(names) model installed"))
         }
     }
 
@@ -955,7 +955,7 @@ final class StartupCoordinator {
         let name = modelNameToInstall(typed: rawName, filling: category)
         guard !isInstallingCoverageModels else { return }
         guard AllowlistedCommandRunner.isValidUserChosenModelName(name) else {
-            lastCustomInstallError = String(localized: "That doesn't look like an Ollama model name (for example llama3.2-vision:11b).")
+            lastCustomInstallError = appString("That doesn't look like an Ollama model name (for example llama3.2-vision:11b).")
             return
         }
         lastCustomInstallError = nil
@@ -987,7 +987,7 @@ final class StartupCoordinator {
                 consoleLines.append(line.text)
             }
         } catch {
-            lastCustomInstallError = String(localized: "Couldn't install \(name): \(String(describing: error))")
+            lastCustomInstallError = appString("Couldn't install \(name): \(String(describing: error))")
             isInstallingCoverageModels = false
             return
         }
@@ -997,7 +997,7 @@ final class StartupCoordinator {
                 UserModelCategoryStore().assign(modelName: name, strength: category.strength)
                 modelCatalog = modelCatalog.merged(with: [name: [category.strength]])
             } else {
-                lastCustomInstallError = String(localized: "\(name) didn't install — check the name and try again.")
+                lastCustomInstallError = appString("\(name) didn't install — check the name and try again.")
             }
         }
         evaluateModelCoverage(installedModelNames: installedModelNamesAtLastCheck)
@@ -1028,7 +1028,7 @@ final class StartupCoordinator {
             evaluateModelCoverage(installedModelNames: installedModelNames)
             phase = .ready
         } else {
-            checklist.fail(StartupStepID.checkRequiredModels, message: String(localized: "Missing: \(missing.joined(separator: ", "))"))
+            checklist.fail(StartupStepID.checkRequiredModels, message: appString("Missing: \(missing.joined(separator: ", "))"))
             phase = .promptPullMissingModels(missing)
         }
     }

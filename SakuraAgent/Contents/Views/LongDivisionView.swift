@@ -43,6 +43,6 @@ struct LongDivisionView: View {
         }
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "\(dividend) divided by \(divisor)"))
+        .accessibilityLabel(appString("\(dividend) divided by \(divisor)"))
     }
 }

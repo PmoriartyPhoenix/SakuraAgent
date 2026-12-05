@@ -27,7 +27,7 @@ struct BouncingEllipsisView: View {
         // A little in from the message text's left edge.
         .padding(.leading, 6)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "Thinking"))
+        .accessibilityLabel(appString("Thinking"))
     }
 
     /// How far above its resting place a dot sits: a sine arc for the first half of its

@@ -34,9 +34,9 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
 
     var displayName: String {
         switch self {
-        case .websiteHelper: return String(localized: "Website Helper")
-        case .homeworkHelper: return String(localized: "Homework Helper")
-        case .generalHelper: return String(localized: "General Helper")
+        case .websiteHelper: return appString("Website Helper")
+        case .homeworkHelper: return appString("Homework Helper")
+        case .generalHelper: return appString("General Helper")
         }
     }
 
@@ -47,11 +47,11 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
     var description: String {
         switch self {
         case .websiteHelper:
-            return String(localized: "Step-by-step guidance for building or editing a website with the Wix website builder.")
+            return appString("Step-by-step guidance for building or editing a website with the Wix website builder.")
         case .homeworkHelper:
-            return String(localized: "Guides toward an answer for homework and schoolwork questions, without just giving the answer away.")
+            return appString("Guides toward an answer for homework and schoolwork questions, without just giving the answer away.")
         case .generalHelper:
-            return String(localized: "Everyday computer tasks and general questions, with web search when needed.")
+            return appString("Everyday computer tasks and general questions, with web search when needed.")
         }
     }
 
@@ -71,9 +71,11 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
 
     /// Whether web search defaults to on for this mode (plan: "General
     /// Helper web search is on by default"). Phase 6 wires the actual
-    /// search; this is just the setting each mode starts with.
+    /// search; this is just the setting each mode starts with. Website Helper
+    /// is on too: its search is limited to wix.com, and the assistant uses it to
+    /// find the editor's login page as the first step of a guide.
     var isWebSearchEnabledByDefault: Bool {
-        self == .generalHelper
+        self == .generalHelper || self == .websiteHelper
     }
 
     /// When set, `search_web` is scoped to just this domain (via a
@@ -101,11 +103,13 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         activePlanStep: WebsitePlanStep? = nil,
         includeWebSearchGuidance: Bool = false,
         kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove,
-        mathTarget: MathTarget = .unrestricted
+        mathTarget: MathTarget = .unrestricted,
+        websiteHelperLevel: WebsiteHelperLevel = .beginner,
+        activePlan: WebsitePlan? = nil
     ) -> String {
         switch self {
         case .websiteHelper:
-            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
+            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel, level: websiteHelperLevel, plan: activePlan)
         case .generalHelper:
             return GeneralHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
         case .homeworkHelper:

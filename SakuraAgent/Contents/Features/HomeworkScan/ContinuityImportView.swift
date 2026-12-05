@@ -32,7 +32,7 @@ final class ContinuityImportNSView: NSView, NSServicesMenuRequestor {
     func showImportMenu() {
         window?.makeFirstResponder(self)
         let menu = NSMenu()
-        let importItem = NSMenuItem(title: String(localized: "Import from iPhone or iPad"), action: nil, keyEquivalent: "")
+        let importItem = NSMenuItem(title: appString("Import from iPhone or iPad"), action: nil, keyEquivalent: "")
         importItem.identifier = NSMenuItem.importFromDeviceIdentifier
         menu.addItem(importItem)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: bounds.height), in: self)

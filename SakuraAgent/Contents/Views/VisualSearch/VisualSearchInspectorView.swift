@@ -7,6 +7,9 @@ struct VisualSearchInspectorView: View {
     let store: VisualSearchStore
     let panel: SupportPanel
     let documentSearchScope: DocumentSearchScope
+    let progressController: WebsitePlanProgressController
+    let onStartGuideStep: (WebsitePlanStep) -> Void
+    let onFinishGuideStep: (WebsitePlanStep) -> Void
     let onFoldersChanged: () -> Void
     let onDetach: (SupportPanel) -> Void
     let onClose: () -> Void
@@ -21,6 +24,12 @@ struct VisualSearchInspectorView: View {
             switch panel {
             case .folders:
                 foldersContent
+            case .guide:
+                GuideProgressPanelView(
+                    progressController: progressController,
+                    onStartStep: onStartGuideStep,
+                    onFinishStep: onFinishGuideStep
+                )
             default:
                 SupportPanelContentView(panel: panel, store: store)
             }
@@ -42,17 +51,17 @@ struct VisualSearchInspectorView: View {
                 } label: {
                     Image(systemName: "list.bullet.rectangle")
                 }
-                .help(String(localized: "Open the full results window"))
-                .accessibilityLabel(String(localized: "Open the full results window"))
+                .help(appString("Open the full results window"))
+                .accessibilityLabel(appString("Open the full results window"))
             }
             if panel.canOpenAsWindow {
                 Button { onDetach(panel) } label: { Image(systemName: "macwindow") }
-                    .help(String(localized: "Open in its own window"))
-                    .accessibilityLabel(String(localized: "Open in its own window"))
+                    .help(appString("Open in its own window"))
+                    .accessibilityLabel(appString("Open in its own window"))
             }
             Button(action: onClose) { Image(systemName: "xmark") }
-                .help(String(localized: "Close panel"))
-                .accessibilityLabel(String(localized: "Close panel"))
+                .help(appString("Close panel"))
+                .accessibilityLabel(appString("Close panel"))
         }
         .buttonStyle(.borderless)
         .padding(10)
@@ -67,9 +76,10 @@ struct VisualSearchInspectorView: View {
                 Button {
                     isShowingFolderImporter = true
                 } label: {
-                    Label(String(localized: "Add"), systemImage: "plus")
+                    Label(appString("Add"), systemImage: "plus")
                 }
-                .accessibilityLabel(String(localized: "Add document search folder"))
+                .help(appString("Add a folder to search with your documents"))
+                .accessibilityLabel(appString("Add document search folder"))
             }
             .padding([.horizontal, .top])
 
@@ -82,7 +92,7 @@ struct VisualSearchInspectorView: View {
 
             if documentSearchScope.folders.isEmpty {
                 ContentUnavailableView(
-                    String(localized: "No Folders"),
+                    appString("No Folders"),
                     systemImage: "folder.badge.plus",
                     description: Text("Add a folder to let the assistant search your documents.")
                 )
