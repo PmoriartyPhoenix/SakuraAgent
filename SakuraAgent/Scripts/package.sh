@@ -17,7 +17,8 @@ xcodebuild archive \
   -skipPackagePluginValidation \
   -skipMacroValidation \
   CODE_SIGN_IDENTITY="-" \
-  CODE_SIGNING_REQUIRED=NO
+  CODE_SIGNING_REQUIRED=NO \
+  ARCHS=arm64
 
 echo "Archived to $ARCHIVE_PATH"
 echo "NOTE: .dmg export, Developer ID signing, and notarization are not yet set up — see Phase 9 of Docs/Architecture/SakuraAgent-Application-Plan.md."

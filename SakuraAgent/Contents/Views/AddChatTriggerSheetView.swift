@@ -20,44 +20,45 @@ struct AddChatTriggerSheetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "Add a Custom Trigger"))
+            Text(appString("Add a Custom Trigger"))
                 .font(.headline)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Trigger"))
-                TextField(String(localized: "e.g. formal"), text: $triggerPhrase)
+                Text(appString("Trigger"))
+                TextField(appString("e.g. formal"), text: $triggerPhrase)
                     .textFieldStyle(.roundedBorder)
-                Text(String(localized: "What you type. \"formal\" alone puts in the prompt; \"formal: some text\" puts in the prompt with that text."))
+                Text(appString("What you type. \"formal\" alone puts in the prompt; \"formal: some text\" puts in the prompt with that text."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Prompt"))
-                TextField(String(localized: "e.g. Rewrite the text so it sounds professional and polite."), text: $prompt, axis: .vertical)
+                Text(appString("Prompt"))
+                TextField(appString("e.g. Rewrite the text so it sounds professional and polite."), text: $prompt, axis: .vertical)
                     .lineLimit(3...6)
                     .textFieldStyle(.roundedBorder)
-                Text(String(localized: "Put into your message when you use the trigger. Write {text} where the text after the colon should go; otherwise it is added after the prompt."))
+                Text(appString("Put into your message when you use the trigger. Write {text} where the text after the colon should go; otherwise it is added after the prompt."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(String(localized: "Name (optional)"))
-                TextField(String(localized: "Shown in the banner and Settings"), text: $displayName)
+                Text(appString("Name (optional)"))
+                TextField(appString("Shown in the banner and Settings"), text: $displayName)
                     .textFieldStyle(.roundedBorder)
             }
 
-            DisclosureGroup(String(localized: "Help me write it"), isExpanded: $isShowingHelper) {
+            DisclosureGroup(appString("Help me write it"), isExpanded: $isShowingHelper) {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField(String(localized: "Describe what you want, in your own words"), text: $helpDescription, axis: .vertical)
+                    TextField(appString("Describe what you want, in your own words"), text: $helpDescription, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                     HStack {
-                        Button(String(localized: "Suggest")) { Task { await suggest() } }
+                        Button(appString("Suggest")) { Task { await suggest() } }
+                        .help(appString("Ask the assistant to suggest a rule for this phrase"))
                             .disabled(helpDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSuggesting)
                         if isSuggesting { ProgressView().controlSize(.small) }
                         if didFail {
-                            Text(String(localized: "Couldn't come up with a suggestion — try rewording it."))
+                            Text(appString("Couldn't come up with a suggestion — try rewording it."))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -67,10 +68,11 @@ struct AddChatTriggerSheetView: View {
             }
 
             HStack {
-                Button(String(localized: "Cancel"), action: onDone)
+                Button(appString("Cancel"), action: onDone)
+                .help(appString("Close without saving your changes"))
                     .buttonStyle(.plain)
                 Spacer()
-                Button(String(localized: "Save"), action: save)
+                Button(appString("Save"), action: save)
                     .buttonStyle(.borderedProminent)
                     .disabled(!Self.canSave(triggerPhrase: triggerPhrase, prompt: prompt))
             }

@@ -59,7 +59,7 @@ nonisolated extension ChatTrigger {
             "nihongo onegaishimasu", "nihongo onegaishimas", "nihongo de onegaishimasu",
         ],
         action: ChatTriggerAction(
-            summary: String(localized: "Translate to Japanese"),
+            summary: appString("Translate to Japanese"),
             instruction: "Translate the given text into natural Japanese."
         ),
         isBuiltIn: true,
@@ -75,7 +75,7 @@ nonisolated extension ChatTrigger {
             "eigo onegaishimasu", "eigo onegaishimas", "eigo de onegaishimasu",
         ],
         action: ChatTriggerAction(
-            summary: String(localized: "Translate to English"),
+            summary: appString("Translate to English"),
             instruction: "Translate the given text into natural English."
         ),
         isBuiltIn: true,
@@ -93,7 +93,7 @@ nonisolated extension ChatTrigger {
             "調べて", "を調べて", "shirabete",
         ],
         action: ChatTriggerAction(
-            summary: String(localized: "Look up the kanji"),
+            summary: appString("Look up the kanji"),
             instruction: "Given an English word or phrase, or a Japanese word, give its kanji, reading, and meaning. If given kanji or a Japanese word already, give its reading and meaning."
         ),
         isBuiltIn: true,
@@ -111,7 +111,7 @@ nonisolated extension ChatTrigger {
             "sutetasu kakunin", "joutai kakunin", "setsuzoku kakunin",
         ],
         action: ChatTriggerAction(
-            summary: String(localized: "Run a status check"),
+            summary: appString("Run a status check"),
             instruction: "Check whether the local and cloud models, the internet and web search are working."
         ),
         isBuiltIn: true,
@@ -126,7 +126,7 @@ nonisolated extension ChatTrigger {
             "ステータス確認の結果", "状態確認の結果", "sutetasu kakunin kekka",
         ],
         action: ChatTriggerAction(
-            summary: String(localized: "Show the status check results"),
+            summary: appString("Show the status check results"),
             instruction: "Show the results of the last status check."
         ),
         isBuiltIn: true,

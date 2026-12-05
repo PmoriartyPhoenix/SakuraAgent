@@ -29,7 +29,7 @@ struct DictionarySettingsSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(String(localized: "Default (can't be removed, but can be refreshed)"))
+            Text(appString("Default (can't be removed, but can be refreshed)"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -44,7 +44,7 @@ struct DictionarySettingsSectionView: View {
             }
 
             defaultRow(
-                title: String(localized: "Kyōiku Kanji Grade List"),
+                title: appString("Kyōiku Kanji Grade List"),
                 rowID: "kyoiku",
                 lastUpdated: nil,
                 isDownloaded: isKyoikuDownloaded,
@@ -55,7 +55,7 @@ struct DictionarySettingsSectionView: View {
 
             Divider()
 
-            Text(String(localized: "Available"))
+            Text(appString("Available"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -85,16 +85,17 @@ struct DictionarySettingsSectionView: View {
                 ProgressView().controlSize(.small)
             } else {
                 // "Download" until it has been fetched once, then "Check Now".
-                Button(isDownloaded ? String(localized: "Check Now") : String(localized: "Download"), action: action)
+                Button(isDownloaded ? appString("Check Now") : appString("Download"), action: action)
+                .help(isDownloaded ? appString("Check for a newer version of the dictionary") : appString("Download the dictionary so word lookups work offline"))
             }
         }
     }
 
     private func statusText(lastUpdated: Date?, isDownloaded: Bool) -> String {
         if let lastUpdated {
-            return String(localized: "Updated \(lastUpdated.formatted(.relative(presentation: .named)))")
+            return appString("Updated \(lastUpdated.formatted(.relative(presentation: .named)))")
         }
-        return isDownloaded ? String(localized: "Downloaded") : String(localized: "Not yet downloaded")
+        return isDownloaded ? appString("Downloaded") : appString("Not yet downloaded")
     }
 
     private func toggleRow(title: String, isOn: Binding<Bool>, source: DictionarySource) -> some View {
@@ -108,9 +109,10 @@ struct DictionarySettingsSectionView: View {
                 } else if isOn.wrappedValue {
                     // Turning it on starts a download; if that failed, this retries
                     // it without having to switch the toggle off and on again.
-                    Button(lastUpdated == nil ? String(localized: "Download") : String(localized: "Check Now")) {
+                    Button(lastUpdated == nil ? appString("Download") : appString("Check Now")) {
                         Task { await refresh(source) }
                     }
+                    .help(lastUpdated == nil ? appString("Download the dictionary so word lookups work offline") : appString("Check for a newer version of the dictionary"))
                 }
             }
             if isOn.wrappedValue {
@@ -145,8 +147,8 @@ struct DictionarySettingsSectionView: View {
         let didFetch = await kyoikuFetcher.fetchAndCacheIfNeeded()
         isKyoikuDownloaded = kyoikuCache.kanjiByGrade != nil
         lastOutcomeMessage["kyoiku"] = didFetch
-            ? (String(localized: "Downloaded the grade list"), true)
-            : (String(localized: "Couldn't download — check your internet connection and try again"), false)
+            ? (appString("Downloaded the grade list"), true)
+            : (appString("Couldn't download — check your internet connection and try again"), false)
         isRefreshingKyoiku = false
     }
 }

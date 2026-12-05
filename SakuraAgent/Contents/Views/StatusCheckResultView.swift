@@ -35,7 +35,8 @@ struct StatusCheckResultView: View {
             }
             HStack {
                 Spacer()
-                Button(String(localized: "Done"), action: onClose)
+                Button(appString("Done"), action: onClose)
+                .help(appString("Close this result"))
                     .keyboardShortcut(.defaultAction)
             }
         }

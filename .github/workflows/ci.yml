@@ -7,7 +7,9 @@ on:
 
 jobs:
   build-test-coverage:
-    runs-on: macos-latest
+    # Apple Silicon with Xcode 27: the project targets macOS 27, which the default macos-latest
+    # image (Xcode 26.x) cannot build. Intel is not supported.
+    runs-on: xcode-27
 
     steps:
       - uses: actions/checkout@v4

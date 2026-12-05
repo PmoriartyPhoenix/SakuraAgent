@@ -79,14 +79,14 @@ final class HomeworkScanCoordinator {
                 language: language
             )
             if readEquations == nil {
-                notice = String(localized: "The vision model couldn't read the page — showing OCR text only. Check every line.")
+                notice = appString("The vision model couldn't read the page — showing OCR text only. Check every line.")
             }
         } else {
-            notice = String(localized: "No vision model is installed — showing OCR text only. Check every line.")
+            notice = appString("No vision model is installed — showing OCR text only. Check every line.")
         }
 
         candidates = HomeworkScanCandidateMerger.merge(modelEquations: readEquations, ocrLines: lines)
-        phase = candidates.isEmpty ? .failed(String(localized: "No equations were found on this page.")) : .ready
+        phase = candidates.isEmpty ? .failed(appString("No equations were found on this page.")) : .ready
     }
 
     /// Sends the included, non-empty equations to the chat as numbered lines.

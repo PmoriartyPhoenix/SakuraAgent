@@ -104,8 +104,8 @@ struct SplashScreenView: View {
         }
         .buttonStyle(.plain)
         .padding(10)
-        .help(isConsoleVisible ? String(localized: "Hide console") : String(localized: "Show console"))
-        .accessibilityLabel(isConsoleVisible ? String(localized: "Hide console") : String(localized: "Show console"))
+        .help(isConsoleVisible ? appString("Hide console") : appString("Show console"))
+        .accessibilityLabel(isConsoleVisible ? appString("Hide console") : appString("Show console"))
     }
 
     /// Output from every long-running startup task, labelled by source.
@@ -263,7 +263,7 @@ struct SplashScreenView: View {
     private var actionArea: some View {
         switch coordinator.phase {
         case .checking:
-            ProgressView(String(localized: "Checking..."))
+            ProgressView(appString("Checking..."))
 
         case .homebrewMissing:
             VStack(spacing: 8) {
@@ -277,12 +277,14 @@ struct SplashScreenView: View {
         case .promptInstallOllama:
             VStack(spacing: 8) {
                 Text("Ollama isn't installed.")
-                Button(String(localized: "Install Ollama")) {
+                Button(appString("Install Ollama")) {
                     coordinator.userConfirmedInstallOllama()
                 }
-                Button(String(localized: "Not now")) {
+                .help(appString("Install Ollama, which runs the AI models on your Mac"))
+                Button(appString("Not now")) {
                     coordinator.userDeclinedInstallOllama()
                 }
+                .help(appString("Skip this for now and continue without it"))
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }
@@ -293,19 +295,22 @@ struct SplashScreenView: View {
                 Text("You can install it anytime and retry.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                Button(appString("Retry")) { Task { await coordinator.retry() } }
+                .help(appString("Run the startup checks again"))
             }
             .multilineTextAlignment(.center)
 
         case .promptStartOllama:
             VStack(spacing: 8) {
                 Text("Ollama isn't running.")
-                Button(String(localized: "Start Ollama with Homebrew")) {
+                Button(appString("Start Ollama with Homebrew")) {
                     coordinator.userConfirmedStartOllama()
                 }
-                Button(String(localized: "Not now")) {
+                .help(appString("Start the Ollama service using Homebrew"))
+                Button(appString("Not now")) {
                     coordinator.userDeclinedStartOllama()
                 }
+                .help(appString("Skip this for now and continue without it"))
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }
@@ -316,7 +321,8 @@ struct SplashScreenView: View {
                 Text("You can start it anytime and retry.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                Button(appString("Retry")) { Task { await coordinator.retry() } }
+                .help(appString("Run the startup checks again"))
             }
             .multilineTextAlignment(.center)
 
@@ -324,9 +330,10 @@ struct SplashScreenView: View {
             VStack(spacing: 8) {
                 Text("Missing models: \(missing.joined(separator: ", "))")
                     .multilineTextAlignment(.center)
-                Button(String(localized: "Download missing models")) {
+                Button(appString("Download missing models")) {
                     coordinator.userConfirmedPullMissingModels()
                 }
+                .help(appString("Download the AI models SakuraAgent needs"))
             }
 
         case .installingOllama, .startingOllama, .pullingModels:
@@ -335,20 +342,23 @@ struct SplashScreenView: View {
         case .cancelled:
             VStack(spacing: 8) {
                 Text("Cancelled.")
-                Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
+                Button(appString("Retry")) { Task { await coordinator.retry() } }
+                .help(appString("Run the startup checks again"))
             }
 
         case .failed(let message):
             // The install stops here; the user chooses between trying again and moving on.
             VStack(spacing: 8) {
-                Text(String(localized: "The install has errors."))
+                Text(appString("The install has errors."))
                     .font(.headline)
                 Text(message)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
                 HStack {
-                    Button(String(localized: "Retry")) { Task { await coordinator.retry() } }
-                    Button(String(localized: "Continue")) { onReady() }
+                    Button(appString("Retry")) { Task { await coordinator.retry() } }
+                    .help(appString("Run the startup checks again"))
+                    Button(appString("Continue")) { onReady() }
+                    .help(appString("Continue to the app"))
                 }
             }
 
@@ -369,7 +379,7 @@ struct SplashScreenView: View {
         } else {
             VStack(spacing: 8) {
                 if coordinator.checklist.hasFailure {
-                    Text(String(localized: "The install has errors."))
+                    Text(appString("The install has errors."))
                         .font(.headline)
                 }
                 if !coordinator.optionalModelNamesAvailable.isEmpty {
@@ -382,9 +392,10 @@ struct SplashScreenView: View {
                             if coordinator.optionalModelPullInProgress == modelName {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Button(String(localized: "Download")) {
+                                Button(appString("Download")) {
                                     coordinator.userConfirmedPullOptionalModel(modelName)
                                 }
+                                .help(appString("Download this optional model"))
                                 .disabled(coordinator.optionalModelPullInProgress != nil)
                             }
                         }
@@ -392,14 +403,15 @@ struct SplashScreenView: View {
                 }
                 if coordinator.isSympyInstallOffered {
                     HStack {
-                        Text(String(localized: "Equation solving (sympy) not installed"))
+                        Text(appString("Equation solving (sympy) not installed"))
                         Spacer()
                         if coordinator.isSympyInstallInProgress {
                             ProgressView().controlSize(.small)
                         } else {
-                            Button(String(localized: "Install")) {
+                            Button(appString("Install")) {
                                 coordinator.userConfirmedInstallSympy()
                             }
+                            .help(appString("Install the equation-solving tools"))
                         }
                     }
                 }
@@ -408,19 +420,21 @@ struct SplashScreenView: View {
                 }
                 if coordinator.isUpgradeOffered {
                     HStack {
-                        Text(String(localized: "Updates available: \(coordinator.upgradeOfferSummary.joined(separator: ", "))"))
+                        Text(appString("Updates available: \(coordinator.upgradeOfferSummary.joined(separator: ", "))"))
                         Spacer()
                         if coordinator.isUpgradeInProgress {
                             ProgressView().controlSize(.small)
                         } else {
-                            Button(String(localized: "Upgrade")) { coordinator.userConfirmedUpgrade() }
+                            Button(appString("Upgrade")) { coordinator.userConfirmedUpgrade() }
+                            .help(appString("Upgrade to the newest versions listed"))
                         }
                     }
                 } else if !coordinator.hasFinishedUpdateCheck {
                     // The update check talks to Homebrew and can take a while; never trap the user on it.
-                    Text(String(localized: "Checking for updates…")).font(.caption).foregroundStyle(.secondary)
+                    Text(appString("Checking for updates…")).font(.caption).foregroundStyle(.secondary)
                 }
-                Button(String(localized: "Continue")) { onReady() }
+                Button(appString("Continue")) { onReady() }
+                .help(appString("Continue to the app"))
                     .padding(.top, 4)
             }
             .frame(maxWidth: 320)
@@ -439,12 +453,13 @@ struct SplashScreenView: View {
             )
         } else {
             HStack {
-                Text(String(localized: "Step-by-step algebra not installed"))
+                Text(appString("Step-by-step algebra not installed"))
                 Spacer()
                 if coordinator.isMathStepsInstallInProgress {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(String(localized: "Install")) { coordinator.userConfirmedInstallMathSteps() }
+                    Button(appString("Install")) { coordinator.userConfirmedInstallMathSteps() }
+                    .help(appString("Install the step-by-step algebra tools"))
                 }
             }
         }

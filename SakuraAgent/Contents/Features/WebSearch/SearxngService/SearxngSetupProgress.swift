@@ -15,15 +15,15 @@ nonisolated enum SearxngSetupStage: CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .checkPython: return String(localized: "Check Python")
-        case .downloadSource: return String(localized: "Download search engine")
-        case .extractSource: return String(localized: "Unpack files")
-        case .createEnvironment: return String(localized: "Create private environment")
-        case .installTools: return String(localized: "Install build tools")
-        case .installSearchEngine: return String(localized: "Install search engine")
-        case .prepareSettings: return String(localized: "Prepare settings")
-        case .launch: return String(localized: "Launch")
-        case .waitForResponse: return String(localized: "Wait for it to respond")
+        case .checkPython: return appString("Check Python")
+        case .downloadSource: return appString("Download search engine")
+        case .extractSource: return appString("Unpack files")
+        case .createEnvironment: return appString("Create private environment")
+        case .installTools: return appString("Install build tools")
+        case .installSearchEngine: return appString("Install search engine")
+        case .prepareSettings: return appString("Prepare settings")
+        case .launch: return appString("Launch")
+        case .waitForResponse: return appString("Wait for it to respond")
         }
     }
 

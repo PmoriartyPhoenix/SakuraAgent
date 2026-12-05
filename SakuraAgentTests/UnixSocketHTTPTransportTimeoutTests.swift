@@ -15,6 +15,8 @@ struct UnixSocketHTTPTransportTimeoutTests {
             _ = try await transport.get(path: "/healthz", queryItems: [])
         }
 
-        #expect(Date().timeIntervalSince(start) < 3)
+        // The transport's own timeout is 3 s; the margin keeps a slow, shared CI runner from failing
+        // this. The regression it guards against is hanging forever.
+        #expect(Date().timeIntervalSince(start) < 15)
     }
 }

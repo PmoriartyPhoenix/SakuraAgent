@@ -21,7 +21,7 @@ struct AboutSectionView: View {
                 }
             }
 
-            Text(String(localized: "Third-party software and data"))
+            Text(appString("Third-party software and data"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -57,6 +57,6 @@ struct AboutSectionView: View {
     private var versionString: String {
         let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-        return String(localized: "Version \(shortVersion) (\(build))")
+        return appString("Version \(shortVersion) (\(build))")
     }
 }

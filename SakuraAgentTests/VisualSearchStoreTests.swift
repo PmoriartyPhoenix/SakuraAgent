@@ -168,6 +168,191 @@ struct VisualSearchStoreTests {
         #expect(store.isolatedKeywordIDs.isEmpty)
         #expect(store.textFilter.isEmpty)
     }
+
+    @Test func resetGraphClearsTheGraphResultsAndFiltersAndRedrawsTheView() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.capture(webResults: [makeWebResult("A")], query: "q", ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [0: (["n1"], 0.8)])
+        store.isolatedKeywordIDs = ["n1"]
+        let revisionBeforeReset = store.graphRevision
+
+        store.resetGraph(ownerID: ownerID)
+
+        #expect(store.graph.nodes.isEmpty)
+        #expect(store.items.isEmpty)
+        #expect(store.isolatedKeywordIDs.isEmpty)
+        #expect(store.hasUnseenResults == false)
+        #expect(store.graphRevision != revisionBeforeReset)
+    }
+
+    @Test func resetGraphIgnoresAnotherWindow() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [:])
+
+        store.resetGraph(ownerID: UUID())
+
+        #expect(store.hasGraph)
+    }
+
+    @Test func currentKeywordLabelsOnlyComeFromTheWindowThatPublishedThem() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [:])
+
+        #expect(store.currentKeywordLabels(ownerID: ownerID) == ["Alpha", "Beta"])
+        #expect(store.currentKeywordLabels(ownerID: UUID()).isEmpty)
+    }
+
+    // MARK: - Panel agent answers
+
+    @Test func agentAnswersJoinTheRoundButWebNotesAndBlankAnswersDoNot() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+
+        store.capture(agentNotes: [
+            EnsembleAgentNote(kind: .math, title: "Python", text: "  2 + 2 = 4  "),
+            EnsembleAgentNote(kind: .web, title: "Web search", text: "already captured result by result"),
+            EnsembleAgentNote(kind: .math, title: "Blank", text: "   ")
+        ], query: "what is 2 + 2", ownerID: ownerID)
+
+        let snapshot = store.pendingRoundSnapshot()
+        #expect(snapshot.query == "what is 2 + 2")
+        #expect(snapshot.items.map(\.title) == ["Python"])
+        #expect(snapshot.items.first?.snippet == "2 + 2 = 4")
+    }
+
+    @Test func agentAnswersKeepAQueryAlreadySetBySearchAndIgnoreAStaleOwner() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.capture(webResults: [makeWebResult("A")], query: "search query", ownerID: ownerID)
+
+        store.capture(agentNotes: [EnsembleAgentNote(kind: .math, title: "Python", text: "4")], query: "agent query", ownerID: ownerID)
+        store.capture(agentNotes: [EnsembleAgentNote(kind: .math, title: "Other", text: "5")], query: "x", ownerID: UUID())
+
+        let snapshot = store.pendingRoundSnapshot()
+        #expect(snapshot.query == "search query")
+        #expect(snapshot.items.count == 2)
+    }
+
+    // MARK: - Walkthrough steps
+
+    @Test func highestStepNumberFindsTheLargestStepCaseInsensitively() {
+        #expect(VisualSearchStore.highestStepNumber(in: "Step 1: add. then STEP 3: divide, step2 is skipped") == 3)
+        #expect(VisualSearchStore.highestStepNumber(in: "no steps mentioned") == 0)
+    }
+
+    @Test func revealedStepsFollowTheRepliesProgressWithoutGoingBackwardsOrPastTheEnd() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.recordSupport(ownerID: ownerID, notes: [EnsembleAgentNote(
+            kind: .math, title: "Python", text: "x", detail: "d", restatedProblem: "solve x", walkthroughSteps: ["a", "b", "c"]
+        )])
+
+        store.updateRevealedSteps(fromReply: "Step 2 is where we subtract.")
+        #expect(store.revealedStepCount == 2)
+
+        store.updateRevealedSteps(fromReply: "Back to step 1.")
+        #expect(store.revealedStepCount == 2)
+
+        store.updateRevealedSteps(fromReply: "Step 9")
+        #expect(store.revealedStepCount == 3)
+    }
+
+    @Test func aNewProblemRestartsTheRevealedSteps() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.recordSupport(ownerID: ownerID, notes: [EnsembleAgentNote(
+            kind: .math, title: "Python", text: "x", detail: "d", restatedProblem: "first", walkthroughSteps: ["a", "b"]
+        )])
+        store.updateRevealedSteps(fromReply: "Step 2")
+
+        store.recordSupport(ownerID: ownerID, notes: [EnsembleAgentNote(
+            kind: .math, title: "Python", text: "y", detail: "d", restatedProblem: "second", walkthroughSteps: ["c", "d"]
+        )])
+
+        #expect(store.revealedStepCount == 0)
+    }
+
+    @Test func withoutAWalkthroughTheRevealedStepsStayAtZero() {
+        let store = VisualSearchStore()
+        store.updateRevealedSteps(fromReply: "Step 4")
+        #expect(store.revealedStepCount == 0)
+    }
+
+    // MARK: - Interaction and ordering
+
+    @Test func togglingAKeywordTwiceIsolatesThenReleasesIt() {
+        let store = VisualSearchStore()
+        store.toggleIsolation("n1")
+        #expect(store.isolatedKeywordIDs == ["n1"])
+        store.toggleIsolation("n1")
+        #expect(store.isolatedKeywordIDs.isEmpty)
+    }
+
+    @Test func aKeywordFoundInADocumentAsksForADocumentReSearch() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        let documentURL = URL(fileURLWithPath: "/tmp/notes.txt")
+        store.capture(documentHits: [DocumentHit(fileURL: documentURL, title: "notes", snippet: "s", modified: nil, relevance: 0.7)], query: "q", ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [0: (["n1"], 0.9)])
+
+        store.activateKeyword("n1")
+
+        #expect(store.reSearchRequest?.involvesDocuments == true)
+    }
+
+    @Test func sortingBySourceOrdersAlphabeticallyBySourceLabel() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.capture(webResults: [
+            SearchResult(title: "T1", url: URL(string: "https://zebra.example/1")!, snippet: "s"),
+            SearchResult(title: "T2", url: URL(string: "https://apple.example/1")!, snippet: "s")
+        ], query: "q", ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [:])
+
+        store.sortOrder = .source
+
+        #expect(store.visibleItems.map(\.sourceLabel) == ["apple.example", "zebra.example"])
+    }
+
+    @Test func equallyPrevalentSourcesAreOrderedByResultCountThenName() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.capture(webResults: [
+            SearchResult(title: "A1", url: URL(string: "https://a.example/1")!, snippet: "s"),
+            SearchResult(title: "B1", url: URL(string: "https://b.example/1")!, snippet: "s"),
+            SearchResult(title: "B2", url: URL(string: "https://b.example/2")!, snippet: "s"),
+            SearchResult(title: "C1", url: URL(string: "https://c.example/1")!, snippet: "s")
+        ], query: "q", ownerID: ownerID)
+        // No keyword links, so every source has the same (zero) prevalence.
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [:])
+
+        #expect(store.rankedReferences.map(\.source) == ["b.example", "a.example", "c.example"])
+    }
+
+    @Test func aTextFilterHighlightsTheKeywordsOfTheMatchingResults() {
+        let store = VisualSearchStore()
+        let ownerID = UUID()
+        store.beginRound(ownerID: ownerID)
+        store.capture(webResults: [makeWebResult("Alpha"), makeWebResult("Beta")], query: "q", ownerID: ownerID)
+        store.publish(ownerID: ownerID, query: "q", graph: publishedGraph(), resultScores: [0: (["n1"], 0.9), 1: (["n2"], 0.4)])
+
+        store.textFilter = "Alpha"
+
+        #expect(store.highlightedKeywordIDs == ["n1"])
+    }
 }
 
 @MainActor

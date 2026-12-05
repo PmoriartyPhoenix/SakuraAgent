@@ -19,11 +19,16 @@ nonisolated struct OllamaOneShotChatClient: Sendable {
     private let baseURL: URL
     private let urlSession: URLSession
 
-    init(baseURL: URL = OllamaServerSettingsStore().baseURL, timeout: TimeInterval = 20) {
+    /// `urlProtocolClasses` lets tests answer requests with a stub `URLProtocol` instead of a
+    /// real Ollama server; production leaves it empty and uses the normal network stack.
+    init(baseURL: URL = OllamaServerSettingsStore().baseURL, timeout: TimeInterval = 20, urlProtocolClasses: [AnyClass] = []) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
         configuration.timeoutIntervalForResource = timeout
+        if !urlProtocolClasses.isEmpty {
+            configuration.protocolClasses = urlProtocolClasses
+        }
         self.urlSession = URLSession(configuration: configuration)
     }
 

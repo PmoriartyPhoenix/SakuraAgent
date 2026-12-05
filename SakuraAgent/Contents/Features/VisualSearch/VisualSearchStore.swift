@@ -157,6 +157,27 @@ final class VisualSearchStore {
         self.hasUnseenResults = true
     }
 
+    /// The labels of the graph this window last published, handed to the
+    /// graph builder so it can tell a follow-up from a new topic. Empty when
+    /// the on-screen graph belongs to another window or there is none.
+    func currentKeywordLabels(ownerID: UUID) -> [String] {
+        guard ownerID == self.ownerID else { return [] }
+        return graph.nodes.map(\.label)
+    }
+
+    /// Clears the graph and its results (a new topic whose graph could not be
+    /// built), so the previous question's graph never lingers under the new
+    /// one. Bumps `graphRevision` so the open graph view redraws empty.
+    func resetGraph(ownerID: UUID) {
+        guard ownerID == pendingOwnerID || ownerID == self.ownerID else { return }
+        originalQuery = ""
+        graph = KeywordGraph()
+        items = []
+        clearFilters()
+        graphRevision = UUID()
+        hasUnseenResults = false
+    }
+
     /// Whether there is a keyword graph to show (drives its toolbar button).
     var hasGraph: Bool { !graph.nodes.isEmpty }
 
@@ -174,6 +195,8 @@ final class VisualSearchStore {
         case .graph: hasGraph
         case .math: latestWorkedOutNote != nil
         case .folders: true
+        // The guide's state lives in the plan controller, not here; its button is always on in Website Helper.
+        case .guide: false
         }
     }
 

@@ -30,10 +30,10 @@ nonisolated enum DictionaryRefreshOutcome: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .updated(let count): return String(localized: "Downloaded \(count) entries")
-        case .downloadFailed: return String(localized: "Couldn't download — check your internet connection and try again")
-        case .decompressionFailed: return String(localized: "Downloaded, but the file couldn't be unpacked")
-        case .noEntriesFound: return String(localized: "Downloaded, but no entries could be read from it")
+        case .updated(let count): return appString("Downloaded \(count) entries")
+        case .downloadFailed: return appString("Couldn't download — check your internet connection and try again")
+        case .decompressionFailed: return appString("Downloaded, but the file couldn't be unpacked")
+        case .noEntriesFound: return appString("Downloaded, but no entries could be read from it")
         }
     }
 }
@@ -41,21 +41,21 @@ nonisolated enum DictionaryRefreshOutcome: Equatable, Sendable {
 nonisolated enum DictionaryCatalog {
     static let jmdict = DictionaryDataset(
         id: .jmdict,
-        displayName: String(localized: "Japanese–English Dictionary (JMdict)"),
+        displayName: appString("Japanese–English Dictionary (JMdict)"),
         gzURL: URL(string: "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz")!,
         isDefault: true
     )
 
     static let jmnedict = DictionaryDataset(
         id: .jmnedict,
-        displayName: String(localized: "Place & Personal Names (JMnedict)"),
+        displayName: appString("Place & Personal Names (JMnedict)"),
         gzURL: URL(string: "https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz")!,
         isDefault: false
     )
 
     static let kanjidic = DictionaryDataset(
         id: .kanjidic,
-        displayName: String(localized: "Kanji Readings & Meanings (KANJIDIC2)"),
+        displayName: appString("Kanji Readings & Meanings (KANJIDIC2)"),
         gzURL: URL(string: "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz")!,
         isDefault: false
     )

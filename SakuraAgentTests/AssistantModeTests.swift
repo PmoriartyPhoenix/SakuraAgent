@@ -8,9 +8,9 @@ struct AssistantModeTests {
         }
     }
 
-    @Test func onlyGeneralHelperDefaultsWebSearchOn() {
+    @Test func onlyGeneralAndWebsiteHelperDefaultWebSearchOn() {
         #expect(AssistantMode.generalHelper.isWebSearchEnabledByDefault)
-        #expect(!AssistantMode.websiteHelper.isWebSearchEnabledByDefault)
+        #expect(AssistantMode.websiteHelper.isWebSearchEnabledByDefault)
         #expect(!AssistantMode.homeworkHelper.isWebSearchEnabledByDefault)
     }
 

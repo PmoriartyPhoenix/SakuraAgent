@@ -48,7 +48,8 @@ struct DocumentPassageRankerTests {
         let matchingFile = try makeTempFile(named: "matching.txt", contents: "The quick brown fox jumps over the lazy dog.")
         let nonMatchingFile = try makeTempFile(named: "nonmatching.txt", contents: "Completely different subject matter entirely.")
 
-        let ranker = DocumentPassageRanker(embeddingBackendProvider: { _ in nil })
+        // A generous time budget so a slow, shared CI runner cannot cut ranking short.
+        let ranker = DocumentPassageRanker(timeBudget: 60, embeddingBackendProvider: { _ in nil })
 
         let ranked = await ranker.rank(
             query: "quick fox",

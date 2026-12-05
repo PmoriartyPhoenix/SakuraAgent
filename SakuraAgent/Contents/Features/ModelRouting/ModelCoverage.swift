@@ -21,10 +21,10 @@ nonisolated enum ModelCategory: CaseIterable, Equatable, Sendable {
 
     var displayName: String {
         switch self {
-        case .code: return String(localized: "code")
-        case .vision: return String(localized: "vision")
-        case .general: return String(localized: "general")
-        case .thinking: return String(localized: "thinking")
+        case .code: return appString("code")
+        case .vision: return appString("vision")
+        case .general: return appString("general")
+        case .thinking: return appString("thinking")
         }
     }
 }

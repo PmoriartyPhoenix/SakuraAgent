@@ -15,17 +15,17 @@ struct DictionaryLookupWindowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField(String(localized: "Look up a word, name, or kanji"), text: $query)
+            TextField(appString("Look up a word, name, or kanji"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(search)
 
             Group {
                 if !hasSearched {
-                    Text(String(localized: "Type a word, an English meaning, or a kanji, then press Return."))
+                    Text(appString("Type a word, an English meaning, or a kanji, then press Return."))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else if results.isEmpty {
-                    Text(String(localized: "No results."))
+                    Text(appString("No results."))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else {
@@ -67,9 +67,9 @@ struct DictionaryLookupWindowView: View {
 
     private func sourceLabel(_ source: DictionarySource) -> String {
         switch source {
-        case .jmdict: return String(localized: "Dictionary")
-        case .jmnedict: return String(localized: "Name")
-        case .kanjidic: return String(localized: "Kanji")
+        case .jmdict: return appString("Dictionary")
+        case .jmnedict: return appString("Name")
+        case .kanjidic: return appString("Kanji")
         }
     }
 }

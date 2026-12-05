@@ -17,21 +17,22 @@ struct NodeSetupHelpView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(String(localized: "Step-by-step algebra needs Node.js \(NodeCommandRunner.minimumMajorVersion) or newer"), systemImage: "exclamationmark.triangle")
+            Label(appString("Step-by-step algebra needs Node.js \(NodeCommandRunner.minimumMajorVersion) or newer"), systemImage: "exclamationmark.triangle")
                 .font(.callout.bold())
             HStack {
                 if isHomebrewAvailable {
                     if isInstalling {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button(String(localized: "Install Node with Homebrew"), action: onInstallWithHomebrew)
+                        Button(appString("Install Node with Homebrew"), action: onInstallWithHomebrew)
+                        .help(appString("Install Node using Homebrew"))
                     }
                 }
-                Button(String(localized: "How to get Node")) { isShowingHowTo.toggle() }
+                Button(appString("How to get Node")) { isShowingHowTo.toggle() }
                     .popover(isPresented: $isShowingHowTo) { howToContent }
             }
             if !isHomebrewAvailable {
-                Text(String(localized: "Homebrew isn't installed, so the one-click option isn't available."))
+                Text(appString("Homebrew isn't installed, so the one-click option isn't available."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -40,18 +41,19 @@ struct NodeSetupHelpView: View {
 
     private var howToContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(String(localized: "Get Node.js")).font(.headline)
-            Text(String(localized: "Option 1 — the official installer")).font(.subheadline.bold())
-            Link(String(localized: "Download Node.js (nodejs.org)"), destination: Self.nodeDownloadURL)
-            Text(String(localized: "Option 2 — Homebrew, in Terminal")).font(.subheadline.bold())
+            Text(appString("Get Node.js")).font(.headline)
+            Text(appString("Option 1 — the official installer")).font(.subheadline.bold())
+            Link(appString("Download Node.js (nodejs.org)"), destination: Self.nodeDownloadURL)
+            .help(appString("Open the download page in your browser"))
+            Text(appString("Option 2 — Homebrew, in Terminal")).font(.subheadline.bold())
             HStack {
                 Text(Self.homebrewCommand).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                Button(String(localized: "Copy")) {
+                Button(appString("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(Self.homebrewCommand, forType: .string)
                 }
             }
-            Text(String(localized: "The current release (Node 26 at the time of writing) is installed. Afterwards relaunch SakuraAgent, or press Run checks again in Settings."))
+            Text(appString("The current release (Node 26 at the time of writing) is installed. Afterwards relaunch SakuraAgent, or press Run checks again in Settings."))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

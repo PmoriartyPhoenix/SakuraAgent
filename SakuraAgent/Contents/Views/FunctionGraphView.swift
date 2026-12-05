@@ -24,7 +24,7 @@ struct FunctionGraphView: View {
         .chartXAxisLabel("x", alignment: .trailing)
         .chartYAxisLabel("y", position: .top, alignment: .leading)
         .clipped()
-        .accessibilityLabel(String(localized: "Graph of \(plot.title)"))
+        .accessibilityLabel(appString("Graph of \(plot.title)"))
     }
 
     // MARK: - Data
