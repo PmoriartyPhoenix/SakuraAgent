@@ -40,13 +40,17 @@ struct SupportPanelToolbar: View {
     /// Whether the store's results belong to this chat window.
     let ownsResults: Bool
     @Binding var slideOutPanel: SupportPanel?
+    /// The guide button is only offered while the Website Helper is the active mode.
+    var showsGuide = false
+    /// The folders button belongs to General Helper, the one mode that searches documents.
+    var showsFolders = true
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ForEach(SupportPanel.allCases) { panel in
+        ForEach(SupportPanel.allCases.filter { ($0 != .guide || showsGuide) && ($0 != .folders || showsFolders) }) { panel in
             SupportPanelToolbarButton(
                 panel: panel,
-                isAvailable: panel == .folders || (ownsResults && store.isAvailable(panel)),
+                isAvailable: panel == .folders || panel == .guide || (ownsResults && store.isAvailable(panel)),
                 isOpen: slideOutPanel == panel,
                 isPulsing: panel == .graph && store.hasUnseenResults && ownsResults
             ) {

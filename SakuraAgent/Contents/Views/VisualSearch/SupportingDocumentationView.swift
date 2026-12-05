@@ -151,7 +151,7 @@ struct SupportPanelContentView: View {
         case .links: LinksPanelView(store: store)
         case .graph: KeywordGraphPanelView(store: store)
         case .math: MathPanelView(store: store)
-        case .folders: EmptyView()
+        case .folders, .guide: EmptyView()
         }
     }
 }

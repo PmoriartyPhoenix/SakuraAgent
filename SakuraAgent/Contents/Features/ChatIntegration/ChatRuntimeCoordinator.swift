@@ -27,6 +27,12 @@ final class ChatRuntimeCoordinator {
     let ensembleStatusReporter = EnsembleStatusReporter()
     let webPointerOverlayController = WebPointerOverlayController(driver: SafariAccessibilityOverlayDriver())
     let attachedPlanCandidateStore = AttachedPlanCandidateStore()
+    /// The Website Helper's guide progress, shared with the Guide panel. Set by `MainChatWindowView`,
+    /// which receives it from `ContentView`; the guide tools and the prompt read it from here.
+    var planProgressController: WebsitePlanProgressController?
+    /// How much hand-holding the Website Helper gives (the toolbar's level menu).
+    private let websiteHelperLevelStore = WebsiteHelperLevelStore()
+    private(set) var websiteHelperLevel = WebsiteHelperLevelStore().level
     /// The documents attached in this window; the model reads them through `AttachedDocumentToolSource`.
     let attachedDocumentStore = AttachedDocumentStore()
     /// The last finished status check — shared by the status-check tools and the banner.
@@ -350,7 +356,9 @@ final class ChatRuntimeCoordinator {
                 language: .english,
                 includeWebSearchGuidance: searchAllowed,
                 kanjiGradeLevel: .juniorHighAndAbove,
-                mathTarget: kanjiGradeLevelStore.setting.mathTarget(detectedKanjiGrade: detectedKanjiGrade)
+                mathTarget: kanjiGradeLevelStore.setting.mathTarget(detectedKanjiGrade: detectedKanjiGrade),
+                websiteHelperLevel: websiteHelperLevel,
+                activePlan: planProgressController?.activePlan
             )
             // Subordinated explicitly, not just by ordering: this is a
             // style preference only, and must never read as license to
@@ -693,20 +701,37 @@ final class ChatRuntimeCoordinator {
         isReadAloudEnabled = readAloudSettings.isEnabled
     }
 
-    /// The mode picker's "Auto" toggle. Only changes whether
-    /// `handleInputTextChanged` classifies future drafts — never forces an
-    /// immediate mode switch on its own, so turning Auto on mid-draft
-    /// doesn't instantly yank the user into a different mode before
-    /// they've typed enough for the debounce to fire.
+    /// The mode picker's "Auto" toggle. Turning it on starts from General Helper (and its toolbar
+    /// buttons); `handleInputTextChanged` then moves to whichever mode each draft fits, and the
+    /// toolbar follows. It never classifies anything by itself, so turning Auto on mid-draft
+    /// doesn't yank the user into a different mode before they've typed enough for the debounce
+    /// to fire.
     func setAutoModeEnabled(_ enabled: Bool) {
+        let wasEnabled = isAutoModeEnabled
         isAutoModeEnabled = enabled
+        guard enabled, !wasEnabled else { return }
+        Task { await setMode(.generalHelper) }
     }
 
     /// Records an attached document so the model can read it, and makes the reader tools available.
     func attachDocument(fileName: String, text: String) async {
+        // In Auto, a file that names a website builder is a guide for the Website Helper. Switch
+        // before adding it: a mode change starts a new conversation and drops attachments.
+        if isAutoModeEnabled, selectedCustomModeID == nil, selectedMode != .websiteHelper,
+           WebsiteEditorCatalog.detect(in: [text]) != nil {
+            await setMode(.websiteHelper)
+        }
         attachedDocumentStore.add(fileName: fileName, text: text)
         applyModeAndLanguage()
         await installToolSources()
+    }
+
+    /// Applies the toolbar's level choice: remembered, and in the prompt from the next message on.
+    func setWebsiteHelperLevel(_ level: WebsiteHelperLevel) {
+        guard level != websiteHelperLevel else { return }
+        websiteHelperLevel = level
+        websiteHelperLevelStore.level = level
+        applyModeAndLanguage()
     }
 
     /// In Website Helper an attached file is a how-to guide the user wants walked through (still reference
@@ -756,6 +781,13 @@ final class ChatRuntimeCoordinator {
         }
         if selectedMode.allowedTools.contains(.importPlanDocument) {
             sources.append(PlanDocumentToolSource(candidateStore: attachedPlanCandidateStore))
+            // Lays the guide out in the Guide panel and keeps its progress in step with the chat.
+            sources.append(GuideProgressToolSource(
+                controller: { [weak self] in self?.planProgressController },
+                defaultTitle: { [weak self] in
+                    self?.attachedDocumentStore.documents.last?.fileName ?? appString("Website guide")
+                }
+            ))
         }
         // Lets the model switch the app to Japanese or English when the user asks for it.
         sources.append(LanguageToolSource(controller: languageController))
@@ -809,7 +841,13 @@ final class ChatRuntimeCoordinator {
         routingTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self else { return }
-            if self.isAutoModeEnabled {
+            // While the Website Helper holds an attached guide, Auto stays put: switching modes
+            // drops attachments, so a draft like "where do I start?" classified as General Helper
+            // would make the assistant lose the guide it was just given.
+            let isHoldingWebsiteGuide = self.selectedMode == .websiteHelper
+                && self.selectedCustomModeID == nil
+                && !self.attachedDocumentStore.isEmpty
+            if self.isAutoModeEnabled, !isHoldingWebsiteGuide {
                 let currentReference: ModeReference = self.selectedCustomModeID.map { .custom($0) } ?? .builtIn(self.selectedMode)
                 let detected = await self.modeDetector.detectMode(
                     for: text,

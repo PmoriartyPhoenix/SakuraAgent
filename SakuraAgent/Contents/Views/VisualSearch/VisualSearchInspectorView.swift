@@ -7,6 +7,9 @@ struct VisualSearchInspectorView: View {
     let store: VisualSearchStore
     let panel: SupportPanel
     let documentSearchScope: DocumentSearchScope
+    let progressController: WebsitePlanProgressController
+    let onStartGuideStep: (WebsitePlanStep) -> Void
+    let onFinishGuideStep: (WebsitePlanStep) -> Void
     let onFoldersChanged: () -> Void
     let onDetach: (SupportPanel) -> Void
     let onClose: () -> Void
@@ -21,6 +24,12 @@ struct VisualSearchInspectorView: View {
             switch panel {
             case .folders:
                 foldersContent
+            case .guide:
+                GuideProgressPanelView(
+                    progressController: progressController,
+                    onStartStep: onStartGuideStep,
+                    onFinishStep: onFinishGuideStep
+                )
             default:
                 SupportPanelContentView(panel: panel, store: store)
             }

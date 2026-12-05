@@ -114,7 +114,10 @@ struct MainChatWindowView: View {
             store: visualSearchStore,
             coordinator: coordinator,
             languageController: languageController,
-            slideOutPanel: $slideOutPanel
+            slideOutPanel: $slideOutPanel,
+            planProgressController: planProgressController,
+            onStartGuideStep: { startGuideStep($0) },
+            onFinishGuideStep: { finishGuideStep($0) }
         ))
         .navigationTitle(coordinator.windowTitle)
         .toolbar {
@@ -122,7 +125,9 @@ struct MainChatWindowView: View {
                 SupportPanelToolbar(
                     store: visualSearchStore,
                     ownsResults: visualSearchStore.ownerID == coordinator.id || visualSearchStore.ownerID == nil,
-                    slideOutPanel: $slideOutPanel
+                    slideOutPanel: $slideOutPanel,
+                    showsGuide: toolbarButtons.websiteHelper,
+                    showsFolders: toolbarButtons.documentFolders
                 )
                 AssistantModeSelector(
                     selectedMode: $selectedMode,
@@ -133,6 +138,9 @@ struct MainChatWindowView: View {
                         Task { await coordinator.setCustomMode(id) }
                     }
                 )
+                if toolbarButtons.websiteHelper {
+                    websiteHelperLevelMenu
+                }
                 LanguageSelectorView(controller: languageController)
                 modelPickerMenu
                 // The same picker and the same rules as the composer's paperclip.
@@ -144,7 +152,7 @@ struct MainChatWindowView: View {
                 .disabled(coordinator.viewModel.isGenerating || coordinator.isPanelTurnInFlight)
                 .help(appString("Attach an image or a document (text, Markdown, Pages, Word, PDF, code, math) to this message"))
                 .accessibilityLabel(appString("Attach a file"))
-                if selectedMode == .websiteHelper {
+                if toolbarButtons.websiteHelper {
                     Button {
                         presentPlanPicker()
                     } label: {
@@ -160,14 +168,16 @@ struct MainChatWindowView: View {
                     .help(appString("Show or hide the floating step-by-step checklist"))
                     .accessibilityLabel(appString("Toggle floating checklist"))
                 }
-                if selectedMode == .websiteHelper || selectedMode == .generalHelper {
+                if toolbarButtons.pagePointer {
                     pagePointerButton
                 }
                 chatHistoryButton
                 voiceInputButton
                 readAloudButton
-                homeworkScanButton
-                equationInputButton
+                if toolbarButtons.homework {
+                    homeworkScanButton
+                    equationInputButton
+                }
                 dictionaryLookupButton
                 userPreferenceMemoryButton
                 Button {
@@ -180,6 +190,9 @@ struct MainChatWindowView: View {
             }
         }
         .task {
+            // The guide tools and the prompt read the shared plan through the coordinator.
+            coordinator.planProgressController = planProgressController
+            coordinator.applyModeAndLanguage()
             await refreshInstalledModelNames()
             connectionMonitor.startMonitoring()
             GlobalChecklistShortcut.register {
@@ -276,6 +289,12 @@ struct MainChatWindowView: View {
         .onChange(of: planProgressController.activePlan?.id) { _, _ in
             updateFloatingChecklistVisibility()
         }
+        .modifier(GuidePanelSyncModifier(
+            planProgressController: planProgressController,
+            coordinator: coordinator,
+            toolbarButtons: toolbarButtons,
+            slideOutPanel: $slideOutPanel
+        ))
         .onChange(of: coordinator.attachedPlanCandidateStore.importedPlanEvent?.id) { _, newValue in
             // `PlanDocumentToolSource` only publishes an event here after
             // the model itself decided an attached document reads as a
@@ -580,6 +599,12 @@ struct MainChatWindowView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(appString("Scan homework page"))
         .help(appString("Scan a homework page with the camera or an iPhone and read its equations"))
+    }
+
+    /// The mode-specific buttons for the mode in effect right now, including when Auto's detection
+    /// (or a custom mode) changed it out from under the picker.
+    private var toolbarButtons: ModeToolbarButtons {
+        ModeToolbarButtons(mode: selectedMode, isCustomModeActive: coordinator.selectedCustomModeID != nil)
     }
 
     private var isHomeworkHelperActive: Bool {
@@ -1103,6 +1128,64 @@ struct MainChatWindowView: View {
         case .unreachable:
             break
         }
+    }
+
+    /// The Website Helper's level: how much hand-holding to give. The assistant still adapts within
+    /// the chosen level as it sees how comfortable the user is.
+    private var websiteHelperLevelMenu: some View {
+        Menu {
+            Picker(appString("Level"), selection: Binding(
+                get: { coordinator.websiteHelperLevel },
+                set: { coordinator.setWebsiteHelperLevel($0) }
+            )) {
+                ForEach(WebsiteHelperLevel.allCases) { level in
+                    Label(level.displayName, systemImage: level.systemImage)
+                        .help(level.summary)
+                        .tag(level)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(coordinator.websiteHelperLevel.displayName, systemImage: coordinator.websiteHelperLevel.systemImage)
+        }
+        .help(appString("How much help you want: \(coordinator.websiteHelperLevel.summary)"))
+        .accessibilityLabel(appString("Helper level"))
+    }
+
+    /// The Guide panel's Start / Go to / Revisit: updates the progress, then asks the assistant to
+    /// carry on from that step.
+    private func startGuideStep(_ step: WebsitePlanStep) {
+        let wasComplete = planProgressController.activePlan?.status(of: step) == .completed
+        planProgressController.startStep(step.id)
+        sendGuideMessage(GuideNavigationPrompt.start(
+            stepTitle: step.title,
+            isRevisit: wasComplete,
+            language: languageController.languageForModelPrompt
+        ))
+    }
+
+    /// The Guide panel's "Done, next step".
+    private func finishGuideStep(_ step: WebsitePlanStep) {
+        planProgressController.completeStep(step.id)
+        sendGuideMessage(GuideNavigationPrompt.finished(
+            stepTitle: step.title,
+            language: languageController.languageForModelPrompt
+        ))
+    }
+
+    /// Sends `text` as the user's message, unless the chat is busy or has a half-written draft — the
+    /// progress is already updated, so nothing is lost by staying quiet.
+    private func sendGuideMessage(_ text: String) {
+        // The prompt must see the new progress before the message goes out.
+        coordinator.applyModeAndLanguage()
+        let viewModel = coordinator.viewModel
+        guard viewModel.isModelLoaded,
+              !viewModel.isGenerating,
+              !coordinator.isPanelTurnInFlight,
+              viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
+        viewModel.inputText = text
+        Task { await coordinator.sendWithPanel() }
     }
 
     /// Opens automatically when a plan is loaded in Website Helper mode and

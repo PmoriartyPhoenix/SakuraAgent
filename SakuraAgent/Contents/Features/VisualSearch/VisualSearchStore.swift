@@ -195,6 +195,8 @@ final class VisualSearchStore {
         case .graph: hasGraph
         case .math: latestWorkedOutNote != nil
         case .folders: true
+        // The guide's state lives in the plan controller, not here; its button is always on in Website Helper.
+        case .guide: false
         }
     }
 

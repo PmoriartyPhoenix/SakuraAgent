@@ -71,9 +71,11 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
 
     /// Whether web search defaults to on for this mode (plan: "General
     /// Helper web search is on by default"). Phase 6 wires the actual
-    /// search; this is just the setting each mode starts with.
+    /// search; this is just the setting each mode starts with. Website Helper
+    /// is on too: its search is limited to wix.com, and the assistant uses it to
+    /// find the editor's login page as the first step of a guide.
     var isWebSearchEnabledByDefault: Bool {
-        self == .generalHelper
+        self == .generalHelper || self == .websiteHelper
     }
 
     /// When set, `search_web` is scoped to just this domain (via a
@@ -101,11 +103,13 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         activePlanStep: WebsitePlanStep? = nil,
         includeWebSearchGuidance: Bool = false,
         kanjiGradeLevel: KanjiGradeLevel = .juniorHighAndAbove,
-        mathTarget: MathTarget = .unrestricted
+        mathTarget: MathTarget = .unrestricted,
+        websiteHelperLevel: WebsiteHelperLevel = .beginner,
+        activePlan: WebsitePlan? = nil
     ) -> String {
         switch self {
         case .websiteHelper:
-            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
+            return WixGuidanceSession.systemPrompt(language: language, activeStep: activePlanStep, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel, level: websiteHelperLevel, plan: activePlan)
         case .generalHelper:
             return GeneralHelperSession.systemPrompt(language: language, includeWebSearchGuidance: includeWebSearchGuidance, kanjiGradeLevel: kanjiGradeLevel)
         case .homeworkHelper:

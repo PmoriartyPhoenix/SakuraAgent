@@ -167,12 +167,25 @@ struct PanelChatView<EmptyState: View>: View {
             MessageBubbleView(message: otherParts, isStreaming: isStreaming, isPinned: false)
         }
         if !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Markdown(replyText)
-                .markdownTheme(.basic)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14))
+            VStack(alignment: .leading, spacing: 6) {
+                Markdown(replyText)
+                    .markdownTheme(.sakuraChat)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Once the reply is finished: copy all of it, as it is shown.
+                if !isStreaming {
+                    HStack {
+                        Spacer()
+                        CopyTextButton(
+                            title: appString("Copy response"),
+                            help: appString("Copy this whole reply as it is shown"),
+                            text: { AssistantReplyCopy.displayedText(fromMarkdown: replyText) }
+                        )
+                    }
+                }
+            }
+            .padding(12)
+            .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 14))
         }
     }
 

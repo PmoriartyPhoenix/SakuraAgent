@@ -10,15 +10,17 @@ nonisolated enum SupportPanel: String, CaseIterable, Identifiable, Equatable, Se
     case math
     /// The folders `search_documents` is scoped to — a setting more than an answer.
     case folders
+    /// The Website Helper's guide: steps grouped by progress. Only offered in that mode.
+    case guide
 
     var id: String { rawValue }
 
     /// The id of this panel's window scene in `SakuraAgentApp`.
     var windowID: String { "panel-\(rawValue)" }
 
-    /// Folders edit state that lives in the chat window's coordinator, so that
-    /// panel only exists as the slide-out.
-    var canOpenAsWindow: Bool { self != .folders }
+    /// Folders and the guide edit state that lives in the chat window (its scope, the
+    /// shared plan and the chat it messages), so those panels only exist as the slide-out.
+    var canOpenAsWindow: Bool { self != .folders && self != .guide }
 
     var title: String {
         switch self {
@@ -27,6 +29,7 @@ nonisolated enum SupportPanel: String, CaseIterable, Identifiable, Equatable, Se
         case .graph: appString("Search Graph")
         case .math: appString("Math Steps")
         case .folders: appString("Document Folders")
+        case .guide: appString("Guide Progress")
         }
     }
 
@@ -37,6 +40,7 @@ nonisolated enum SupportPanel: String, CaseIterable, Identifiable, Equatable, Se
         case .graph: "point.3.connected.trianglepath.dotted"
         case .math: "function"
         case .folders: "folder"
+        case .guide: "checklist.checked"
         }
     }
 }
