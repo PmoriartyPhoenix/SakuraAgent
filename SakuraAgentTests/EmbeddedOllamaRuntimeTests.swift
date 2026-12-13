@@ -42,10 +42,11 @@ struct EmbeddedOllamaRuntimeTests {
         installedVersion: String? = "1.0.0",
         latest: EmbeddedOllamaRelease? = nil,
         launcher: FakeLauncher = FakeLauncher(),
-        readyOnCall: Int = 2
+        readyOnCall: Int = 2,
+        sharedModelsPath: String = "shared"
     ) throws -> (EmbeddedOllamaRuntime, EmbeddedOllamaPaths, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ollama-runtime-\(UUID().uuidString)", isDirectory: true)
-        let paths = EmbeddedOllamaPaths(root: root, userID: 501, chosenPort: nil, sharedModelsDirectory: root.appendingPathComponent("shared"), legacyUserModelsDirectory: root.appendingPathComponent("legacy"))
+        let paths = EmbeddedOllamaPaths(root: root, userID: 501, chosenPort: nil, sharedModelsDirectory: root.appendingPathComponent(sharedModelsPath), legacyUserModelsDirectory: root.appendingPathComponent("legacy"))
         if let installedVersion {
             try FileManager.default.createDirectory(at: paths.versionDirectory(installedVersion), withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: paths.binaryURL(version: installedVersion).path, contents: Data("x".utf8), attributes: [.posixPermissions: 0o755])
@@ -85,6 +86,24 @@ struct EmbeddedOllamaRuntimeTests {
         #expect(environment["OLLAMA_MODELS"] == paths.sharedModelsDirectory.path)
         #expect(Set(environment.keys) == ["HOME", "PATH", "TMPDIR", "OLLAMA_HOST", "OLLAMA_MODELS"])
         #expect(launcher.launches[0].program == paths.binaryURL(version: "1.0.0"))
+        #expect(runtime.isServerRunning)
+    }
+
+    @Test func theServerUsesTheUsersOwnModelsFolderWhenTheSharedOneCannotBeWritten() async throws {
+        let launcher = FakeLauncher()
+        // The shared folder sits in its own parent, so locking that parent leaves the user's own folder writable.
+        let (runtime, paths, root) = try makeRuntime(launcher: launcher, sharedModelsPath: "elsewhere/Models")
+        let shareParent = paths.sharedModelsDirectory.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: shareParent, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: shareParent.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shareParent.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        try await runtime.start()
+
+        #expect(launcher.launches[0].environment["OLLAMA_MODELS"] == paths.privateModelsDirectory.path)
         #expect(runtime.isServerRunning)
     }
 
@@ -195,10 +214,34 @@ struct SharedModelsFolderPreparerTests {
         let first = try SharedModelsFolderPreparer(paths: paths).prepare()
         let second = try SharedModelsFolderPreparer(paths: paths).prepare()
 
-        #expect(first == .init(createdFolder: true, clonedFileCount: 0))
-        #expect(second == .init(createdFolder: false, clonedFileCount: 0))
+        #expect(first == .init(createdFolder: true, clonedFileCount: 0, modelsDirectory: paths.sharedModelsDirectory, isUsingPrivateFolder: false))
+        #expect(second == .init(createdFolder: false, clonedFileCount: 0, modelsDirectory: paths.sharedModelsDirectory, isUsingPrivateFolder: false))
         let permissions = try FileManager.default.attributesOfItem(atPath: paths.sharedModelsDirectory.path)[.posixPermissions] as? Int
         #expect(permissions == 0o775)
+    }
+
+    @Test func anUnwritableSharedFolderFallsBackToTheUsersOwnFolderFilledFromTheOthers() throws {
+        let (paths, root) = makePaths()
+        // The shared folder's parent belongs to nobody who lets this account in, so "Models" can't be created.
+        let shareParent = paths.sharedModelsDirectory.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: shareParent, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: shareParent.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shareParent.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        try write("weights", to: paths.legacyUserModelsDirectory.appendingPathComponent("blobs/sha256-abc"))
+        try write("manifest", to: paths.legacyUserModelsDirectory.appendingPathComponent("manifests/registry.ollama.ai/library/qwen3/8b"))
+
+        let result = try SharedModelsFolderPreparer(paths: paths).prepare()
+
+        #expect(result.isUsingPrivateFolder)
+        #expect(result.modelsDirectory == paths.privateModelsDirectory)
+        #expect(result.clonedFileCount == 2)
+        #expect(try String(contentsOf: paths.privateModelsDirectory.appendingPathComponent("blobs/sha256-abc"), encoding: .utf8) == "weights")
+        #expect(FileManager.default.fileExists(atPath: paths.privateModelsDirectory.appendingPathComponent("manifests/registry.ollama.ai/library/qwen3/8b").path))
+        // Nothing was removed from where the models came from.
+        #expect(FileManager.default.fileExists(atPath: paths.legacyUserModelsDirectory.appendingPathComponent("blobs/sha256-abc").path))
     }
 
     @Test func clonesModelsFromTheStandaloneFolderWithoutMovingThem() throws {

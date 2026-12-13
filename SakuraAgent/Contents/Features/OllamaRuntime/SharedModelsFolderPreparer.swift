@@ -12,6 +12,16 @@ import Foundation
 ///   is instant and uses no extra disk space, so a model downloaded by any
 ///   other Ollama on this Mac is picked up without being stored twice. Files are
 ///   never copied the other way and nothing is ever deleted.
+/// - If this account can't write to the shared folder (it was created by
+///   another account with different permissions), nothing is cloned into it.
+///   The server uses this user's own folder instead, which is filled from the
+///   models found in the shared folder and the standalone Ollama's folder
+///   (cloned when possible, since that only needs this user's own permissions,
+///   otherwise copied); anything missing is simply downloaded there.
+nonisolated enum SharedModelsFolderError: Error, Equatable {
+    case notWritable
+}
+
 nonisolated struct SharedModelsFolderPreparer: Sendable {
     /// macOS's `staff` group, which all local users belong to.
     static let sharedGroupID: UInt32 = 20
@@ -20,8 +30,12 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
     struct Result: Equatable, Sendable {
         /// `true` when the shared folder didn't exist and was created now.
         let createdFolder: Bool
-        /// How many model files were cloned in from the standalone Ollama's folder.
+        /// How many model files were cloned (shared folder) or copied (own folder) in.
         let clonedFileCount: Int
+        /// The folder the server must use as `OLLAMA_MODELS`.
+        let modelsDirectory: URL
+        /// `true` when the shared folder wasn't usable and this user's own folder is used.
+        let isUsingPrivateFolder: Bool
     }
 
     private let paths: EmbeddedOllamaPaths
@@ -35,13 +49,33 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
         let fileManager = FileManager.default
         let modelsDirectory = paths.sharedModelsDirectory
         let existed = fileManager.fileExists(atPath: modelsDirectory.path)
-        if existed {
-            try makeDirectoriesShareable(at: modelsDirectory)
-        } else {
-            try createShareableDirectory(modelsDirectory)
+        do {
+            if existed {
+                try makeDirectoriesShareable(at: modelsDirectory)
+            } else {
+                try createShareableDirectory(modelsDirectory)
+            }
+            // Being able to list the folder isn't enough: this account must be able to add to it.
+            guard fileManager.isWritableFile(atPath: modelsDirectory.path) else { throw SharedModelsFolderError.notWritable }
+        } catch {
+            return try preparePrivateFolder()
         }
         let cloned = syncFromStandaloneOllama()
-        return Result(createdFolder: !existed, clonedFileCount: cloned)
+        return Result(createdFolder: !existed, clonedFileCount: cloned, modelsDirectory: modelsDirectory, isUsingPrivateFolder: false)
+    }
+
+    /// Fallback when the shared folder can't be written: this user's own folder,
+    /// filled with real copies (not clones) of the models the shared folder and
+    /// the standalone Ollama already have. Anything else is downloaded there.
+    private func preparePrivateFolder() throws -> Result {
+        let privateDirectory = paths.privateModelsDirectory
+        let existed = FileManager.default.fileExists(atPath: privateDirectory.path)
+        try FileManager.default.createDirectory(at: privateDirectory, withIntermediateDirectories: true)
+        var copied = 0
+        for source in [paths.sharedModelsDirectory, paths.legacyUserModelsDirectory] {
+            copied += syncModels(from: source, into: privateDirectory, transfer: Self.cloneOrCopyFile, makeFolder: Self.makePlainFolder)
+        }
+        return Result(createdFolder: !existed, clonedFileCount: copied, modelsDirectory: privateDirectory, isUsingPrivateFolder: true)
     }
 
     // MARK: - Syncing
@@ -52,22 +86,37 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
     /// (for example a different volume, where cloning isn't possible) just skip
     /// that file; the model is downloaded normally instead.
     private func syncFromStandaloneOllama() -> Int {
-        let legacy = paths.legacyUserModelsDirectory
-        guard FileManager.default.fileExists(atPath: legacy.path) else { return 0 }
-        var cloned = 0
+        syncModels(from: paths.legacyUserModelsDirectory, into: paths.sharedModelsDirectory, transfer: Self.cloneFile, makeFolder: createShareableDirectory)
+    }
+
+    /// Brings the models in `models` over to `destinationRoot`: blobs first, then manifests.
+    private func syncModels(
+        from models: URL,
+        into destinationRoot: URL,
+        transfer: (URL, URL) -> Bool,
+        makeFolder: (URL) throws -> Void
+    ) -> Int {
+        guard FileManager.default.fileExists(atPath: models.path) else { return 0 }
+        var transferred = 0
         for subfolder in ["blobs", "manifests"] {
-            let source = legacy.appendingPathComponent(subfolder, isDirectory: true)
-            let destination = paths.sharedModelsDirectory.appendingPathComponent(subfolder, isDirectory: true)
-            cloned += cloneNewFiles(from: source, into: destination, replacingOlder: subfolder == "manifests")
+            let source = models.appendingPathComponent(subfolder, isDirectory: true)
+            let destination = destinationRoot.appendingPathComponent(subfolder, isDirectory: true)
+            transferred += cloneNewFiles(from: source, into: destination, replacingOlder: subfolder == "manifests", transfer: transfer, makeFolder: makeFolder)
         }
-        return cloned
+        return transferred
     }
 
     /// Clones every regular file under `source` that is missing under
     /// `destination`. Manifests (`replacingOlder`) are also refreshed when the
     /// standalone copy is newer, because a tag such as `qwen3:8b` can be
     /// updated in place; blobs are named by their content, so they never change.
-    private func cloneNewFiles(from source: URL, into destination: URL, replacingOlder: Bool) -> Int {
+    private func cloneNewFiles(
+        from source: URL,
+        into destination: URL,
+        replacingOlder: Bool,
+        transfer: (URL, URL) -> Bool,
+        makeFolder: (URL) throws -> Void
+    ) -> Int {
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey]) else { return 0 }
         var cloned = 0
@@ -85,25 +134,45 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
                       let targetDate = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
                       sourceDate > targetDate
                 else { continue }
-                if replaceByCloning(sourceFile, target) { cloned += 1 }
+                if replaceByTransfer(sourceFile, target, transfer: transfer) { cloned += 1 }
                 continue
             }
             do {
-                try createShareableDirectory(target.deletingLastPathComponent())
+                try makeFolder(target.deletingLastPathComponent())
             } catch { continue }
-            if clonefile(sourceFile.path, target.path, 0) == 0 { cloned += 1 }
+            if transfer(sourceFile, target) { cloned += 1 }
         }
         return cloned
     }
 
-    /// Replaces `target` with a clone of `source`, never leaving it missing:
-    /// clone to a temporary name beside it, then swap into place.
-    private func replaceByCloning(_ source: URL, _ target: URL) -> Bool {
+    /// Replaces `target` with a transferred copy of `source`, never leaving it
+    /// missing: transfer to a temporary name beside it, then swap into place.
+    private func replaceByTransfer(_ source: URL, _ target: URL, transfer: (URL, URL) -> Bool) -> Bool {
         let temporary = target.deletingLastPathComponent().appendingPathComponent(".sync-\(UUID().uuidString)")
-        guard clonefile(source.path, temporary.path, 0) == 0 else { return false }
+        guard transfer(source, temporary) else { return false }
         if rename(temporary.path, target.path) == 0 { return true }
         try? FileManager.default.removeItem(at: temporary)
         return false
+    }
+
+    /// Instant, space-free copy on APFS; fails (and the file is skipped) on other volumes.
+    private static func cloneFile(_ source: URL, _ destination: URL) -> Bool {
+        clonefile(source.path, destination.path, 0) == 0
+    }
+
+    /// Clone when possible (instant, no extra disk space, and only needs permission to
+    /// read the source and write this user's own folder), otherwise a real copy.
+    private static func cloneOrCopyFile(_ source: URL, _ destination: URL) -> Bool {
+        cloneFile(source, destination) || copyFile(source, destination)
+    }
+
+    /// A real, independent copy of the file.
+    private static func copyFile(_ source: URL, _ destination: URL) -> Bool {
+        (try? FileManager.default.copyItem(at: source, to: destination)) != nil
+    }
+
+    private static func makePlainFolder(_ directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     // MARK: - Permissions

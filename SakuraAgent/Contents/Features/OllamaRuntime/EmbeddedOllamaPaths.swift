@@ -78,6 +78,11 @@ nonisolated struct EmbeddedOllamaPaths: Sendable {
 
     var installedBinaryURL: URL? { installedVersion.map(binaryURL(version:)) }
 
-    /// Where `OLLAMA_MODELS` points: the folder shared by every user.
+    /// Where `OLLAMA_MODELS` points normally: the folder shared by every user.
     var modelsDirectory: URL { sharedModelsDirectory }
+
+    /// This user's own models folder, used instead when the shared folder can't
+    /// be written to (for example it was created by another account without
+    /// group write access).
+    var privateModelsDirectory: URL { root.appendingPathComponent("Models", isDirectory: true) }
 }

@@ -26,6 +26,9 @@ final class EmbeddedOllamaRuntime: OllamaRuntimeManaging {
     private let readinessAttempts: Int
     private let readinessInterval: Duration
     private var serverProcess: (any OllamaServerProcessHandle)?
+    /// The models folder the server uses: the shared one, or this user's own when the
+    /// shared one can't be written to. Settled by `start()`.
+    private(set) var activeModelsDirectory: URL
 
     init(
         paths: EmbeddedOllamaPaths = EmbeddedOllamaPaths(),
@@ -46,6 +49,7 @@ final class EmbeddedOllamaRuntime: OllamaRuntimeManaging {
         self.readinessAttempts = readinessAttempts
         self.readinessInterval = readinessInterval
         self.installedVersion = paths.installedVersion
+        self.activeModelsDirectory = paths.modelsDirectory
     }
 
     var isInstalled: Bool { installedVersion != nil }
@@ -58,7 +62,7 @@ final class EmbeddedOllamaRuntime: OllamaRuntimeManaging {
             "TMPDIR": NSTemporaryDirectory(),
             // Loopback only, on this user's own port.
             "OLLAMA_HOST": paths.hostAddress,
-            "OLLAMA_MODELS": paths.modelsDirectory.path,
+            "OLLAMA_MODELS": activeModelsDirectory.path,
         ]
     }
 
@@ -75,7 +79,7 @@ final class EmbeddedOllamaRuntime: OllamaRuntimeManaging {
         // Every launch: make sure the shared folder exists and pick up any models
         // a standalone Ollama on this Mac has downloaded since last time.
         do {
-            try sharedModelsPreparer.prepare()
+            activeModelsDirectory = try sharedModelsPreparer.prepare().modelsDirectory
         } catch {
             throw OllamaRuntimeError.launchFailed(error.localizedDescription)
         }
