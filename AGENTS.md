@@ -28,7 +28,8 @@ Scripts/release.sh --skip-build   # reuse an existing DMG in build/
   HEAD (errors if that tag already exists on a different commit). The tag is
   only pushed by `--publish`.
 - **Output** (in the gitignored `build/`):
-  `SakuraAgent-<version>.dmg` and `SakuraAgent-<version>.dmg.sha256`.
+  `SakuraAgent-<version>.dmg` and `SakuraAgent-<version>.dmg.sha256`. Older
+  DMGs and checksums in `build/` are deleted once the new one is made.
 - **Release notes:** `SakuraAgent/Docs/Release-Notes/v<version>.md` is used
   for `--publish` if it exists; otherwise GitHub auto-generates notes.
 - **DMG layout:** the app, an `Applications` shortcut, and an arrow

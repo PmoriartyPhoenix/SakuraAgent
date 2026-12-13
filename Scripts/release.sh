@@ -11,6 +11,7 @@
 # The version is <major>.<minor>.<build number> (see build-dmg.sh); it is read from
 # the built app's CFBundleShortVersionString. Release notes come from
 # SakuraAgent/Docs/Release-Notes/v<version>.md if present, else are auto-generated.
+# Older DMGs (and checksums) in build/ are deleted once the new one is made.
 # Requires: Xcode, gh (authenticated) for --publish.
 
 set -eu
@@ -23,7 +24,7 @@ for arg in "$@"; do
   case "$arg" in
     --publish) PUBLISH=1 ;;
     --skip-build) SKIP_BUILD=1 ;;
-    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "error: unknown option $arg" >&2; exit 2 ;;
   esac
 done
@@ -52,6 +53,17 @@ DMG_PATH="$BUILD_DIR/$APP_NAME-$VERSION.dmg"
 echo "==> Checksum"
 (cd "$BUILD_DIR" && shasum -a 256 "$APP_NAME-$VERSION.dmg" > "$APP_NAME-$VERSION.dmg.sha256")
 cat "$BUILD_DIR/$APP_NAME-$VERSION.dmg.sha256"
+
+# Clean up: remove the DMGs and checksums left in build/ by earlier releases,
+# keeping only the one just made.
+echo "==> Removing old DMGs"
+for old_file in "$BUILD_DIR/$APP_NAME"-*.dmg "$BUILD_DIR/$APP_NAME"-*.dmg.sha256; do
+  [ -e "$old_file" ] || continue
+  case "$old_file" in
+    "$DMG_PATH"|"$DMG_PATH.sha256") ;;
+    *) echo "removing $old_file"; rm -f "$old_file" ;;
+  esac
+done
 
 # Tag the built commit with the version (local only; --publish pushes it).
 TAG="v$VERSION"
