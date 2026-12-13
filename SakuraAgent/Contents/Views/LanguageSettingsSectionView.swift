@@ -30,6 +30,8 @@ struct LanguageSettingsSectionView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // Same side margin as the other Settings sections, so text never sits on the window edge.
+        .padding(.horizontal, 24)
         .alert(
             appString("Restart required"),
             isPresented: Binding(get: { pendingSelection != nil }, set: { if !$0 { pendingSelection = nil } }),
