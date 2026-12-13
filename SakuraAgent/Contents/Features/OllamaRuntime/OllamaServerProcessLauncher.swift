@@ -41,7 +41,30 @@ nonisolated struct FoundationOllamaServerProcessLauncher: OllamaServerProcessLau
         let previousUmask = umask(0o002)
         defer { umask(previousUmask) }
         try process.run()
+        startOrphanWatchdog(serverProcessID: process.processIdentifier)
         return FoundationOllamaServerProcessHandle(process: process)
+    }
+
+    /// Makes sure the server never outlives the app. A normal quit stops it through
+    /// `terminateAndWait`, but if the app is killed (a force quit, a crash, Xcode's Stop button) no
+    /// quit code runs and the server would be left running in the background. This small helper
+    /// watches the app's process ID and, the moment the app is gone, stops the server and its model
+    /// runner. The IDs are passed as arguments so they are never parsed as shell text.
+    private func startOrphanWatchdog(serverProcessID: Int32) {
+        let watchdog = Process()
+        watchdog.executableURL = URL(fileURLWithPath: "/bin/sh")
+        watchdog.arguments = [
+            "-c",
+            "while kill -0 \"$0\" 2>/dev/null; do sleep 1; done; "
+                + "pkill -TERM -P \"$1\" 2>/dev/null; kill -TERM \"$1\" 2>/dev/null; sleep 3; "
+                + "pkill -KILL -P \"$1\" 2>/dev/null; kill -KILL \"$1\" 2>/dev/null",
+            String(ProcessInfo.processInfo.processIdentifier),
+            String(serverProcessID)
+        ]
+        watchdog.standardInput = FileHandle.nullDevice
+        watchdog.standardOutput = FileHandle.nullDevice
+        watchdog.standardError = FileHandle.nullDevice
+        try? watchdog.run()
     }
 }
 
@@ -56,6 +79,8 @@ nonisolated final class FoundationOllamaServerProcessHandle: OllamaServerProcess
 
     func terminateAndWait(timeout: TimeInterval) {
         guard process.isRunning else { return }
+        // The model runner the server starts is its child; ask it to stop first so it can't be left behind.
+        Self.signalChildren(of: process.processIdentifier, signal: "-TERM")
         process.terminate()
         let deadline = Date().addingTimeInterval(timeout)
         while process.isRunning, Date() < deadline {
@@ -65,5 +90,18 @@ nonisolated final class FoundationOllamaServerProcessHandle: OllamaServerProcess
             kill(process.processIdentifier, SIGKILL)
             process.waitUntilExit()
         }
+        // Anything the server left running (a runner that ignored the polite request) is stopped for good.
+        Self.signalChildren(of: process.processIdentifier, signal: "-KILL")
+    }
+
+    /// Sends `signal` to every direct child of `parentProcessID` (`pkill -P`).
+    private static func signalChildren(of parentProcessID: Int32, signal: String) {
+        let pkill = Process()
+        pkill.executableURL = URL(fileURLWithPath: "/usr/bin/pkill")
+        pkill.arguments = [signal, "-P", String(parentProcessID)]
+        pkill.standardOutput = FileHandle.nullDevice
+        pkill.standardError = FileHandle.nullDevice
+        try? pkill.run()
+        pkill.waitUntilExit()
     }
 }
