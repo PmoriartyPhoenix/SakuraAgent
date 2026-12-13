@@ -244,6 +244,30 @@ struct SharedModelsFolderPreparerTests {
         #expect(FileManager.default.fileExists(atPath: paths.legacyUserModelsDirectory.appendingPathComponent("blobs/sha256-abc").path))
     }
 
+    @Test func aDownloadedCopyIsReplacedByACloneOnceTheSharedFolderHasTheSameModel() throws {
+        let (paths, root) = makePaths()
+        let shareParent = paths.sharedModelsDirectory.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: shareParent, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: shareParent.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shareParent.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+        // The user downloaded this blob themselves; the standalone Ollama later got the same one.
+        let downloaded = paths.privateModelsDirectory.appendingPathComponent("blobs/sha256-abc")
+        try write("weights", to: downloaded)
+        try write("weights", to: paths.legacyUserModelsDirectory.appendingPathComponent("blobs/sha256-abc"))
+        let inodeBefore = try FileManager.default.attributesOfItem(atPath: downloaded.path)[.systemFileNumber] as? Int
+
+        try SharedModelsFolderPreparer(paths: paths).prepare()
+
+        let inodeAfter = try FileManager.default.attributesOfItem(atPath: downloaded.path)[.systemFileNumber] as? Int
+        #expect(inodeAfter != inodeBefore)
+        #expect(try String(contentsOf: downloaded, encoding: .utf8) == "weights")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: downloaded.deletingLastPathComponent().path)
+        #expect(leftovers == ["sha256-abc"])
+    }
+
     @Test func clonesModelsFromTheStandaloneFolderWithoutMovingThem() throws {
         let (paths, root) = makePaths()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -17,7 +17,9 @@ import Foundation
 ///   The server uses this user's own folder instead, which is filled from the
 ///   models found in the shared folder and the standalone Ollama's folder
 ///   (cloned when possible, since that only needs this user's own permissions,
-///   otherwise copied); anything missing is simply downloaded there.
+///   otherwise copied); anything missing is simply downloaded there. When a
+///   model this user downloaded there later turns up in those folders, their
+///   downloaded copy is replaced by a clone, which frees its disk space.
 nonisolated enum SharedModelsFolderError: Error, Equatable {
     case notWritable
 }
@@ -73,7 +75,7 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
         try FileManager.default.createDirectory(at: privateDirectory, withIntermediateDirectories: true)
         var copied = 0
         for source in [paths.sharedModelsDirectory, paths.legacyUserModelsDirectory] {
-            copied += syncModels(from: source, into: privateDirectory, transfer: Self.cloneOrCopyFile, makeFolder: Self.makePlainFolder)
+            copied += syncModels(from: source, into: privateDirectory, transfer: Self.cloneOrCopyFile, makeFolder: Self.makePlainFolder, reclaimDownloadedDuplicates: true)
         }
         return Result(createdFolder: !existed, clonedFileCount: copied, modelsDirectory: privateDirectory, isUsingPrivateFolder: true)
     }
@@ -94,14 +96,15 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
         from models: URL,
         into destinationRoot: URL,
         transfer: (URL, URL) -> Bool,
-        makeFolder: (URL) throws -> Void
+        makeFolder: (URL) throws -> Void,
+        reclaimDownloadedDuplicates: Bool = false
     ) -> Int {
         guard FileManager.default.fileExists(atPath: models.path) else { return 0 }
         var transferred = 0
         for subfolder in ["blobs", "manifests"] {
             let source = models.appendingPathComponent(subfolder, isDirectory: true)
             let destination = destinationRoot.appendingPathComponent(subfolder, isDirectory: true)
-            transferred += cloneNewFiles(from: source, into: destination, replacingOlder: subfolder == "manifests", transfer: transfer, makeFolder: makeFolder)
+            transferred += cloneNewFiles(from: source, into: destination, replacingOlder: subfolder == "manifests", transfer: transfer, makeFolder: makeFolder, reclaimDownloadedDuplicates: reclaimDownloadedDuplicates)
         }
         return transferred
     }
@@ -115,7 +118,8 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
         into destination: URL,
         replacingOlder: Bool,
         transfer: (URL, URL) -> Bool,
-        makeFolder: (URL) throws -> Void
+        makeFolder: (URL) throws -> Void,
+        reclaimDownloadedDuplicates: Bool
     ) -> Int {
         let fileManager = FileManager.default
         guard let enumerator = fileManager.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey]) else { return 0 }
@@ -129,6 +133,12 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
             let target = destination.appendingPathComponent(relativePath)
 
             if fileManager.fileExists(atPath: target.path) {
+                // A blob this user downloaded themselves (for example a model update) that
+                // another folder now has too: swap it for a clone so the space is freed.
+                if reclaimDownloadedDuplicates, !replacingOlder {
+                    replaceDuplicateWithClone(sourceFile, target)
+                    continue
+                }
                 guard replacingOlder,
                       let sourceDate = values.contentModificationDate,
                       let targetDate = (try? target.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
@@ -153,6 +163,17 @@ nonisolated struct SharedModelsFolderPreparer: Sendable {
         if rename(temporary.path, target.path) == 0 { return true }
         try? FileManager.default.removeItem(at: temporary)
         return false
+    }
+
+    /// Frees the space of a downloaded duplicate. Blobs are named by their content, so
+    /// the same name and size means the same file; it is replaced by a clone of the
+    /// shared one. Only a clone is allowed: a real copy would save nothing, so if
+    /// cloning isn't possible the downloaded file is left exactly as it is.
+    private func replaceDuplicateWithClone(_ source: URL, _ target: URL) {
+        let sourceSize = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        let targetSize = (try? target.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        guard let sourceSize, sourceSize == targetSize else { return }
+        _ = replaceByTransfer(source, target, transfer: Self.cloneFile)
     }
 
     /// Instant, space-free copy on APFS; fails (and the file is skipped) on other volumes.
