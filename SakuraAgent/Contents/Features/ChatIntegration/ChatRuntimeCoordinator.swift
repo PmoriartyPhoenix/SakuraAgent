@@ -89,6 +89,9 @@ final class ChatRuntimeCoordinator {
     private var lastShownEquationText: String?
     private var hasRequestedWindowTitle = false
     private let titleGenerator = ChatWindowTitleGenerator()
+    private let greetingGenerator = StartupGreetingGenerator()
+    /// The greeting last shown, so the next one is worded differently.
+    private var lastGreeting: String?
     /// Stays set after the send returns (post-answer tasks can run later) until the next send decides afresh.
     private var lastTurnUsedPanel = false
 
@@ -895,6 +898,22 @@ final class ChatRuntimeCoordinator {
             windowTitle = session.title
             hasRequestedWindowTitle = true
         }
+    }
+
+    /// A fresh greeting for an empty chat, written by the local model for this language and time of
+    /// day and worded differently from the last one (a fixed polite greeting if the model can't).
+    func greeting(language: SupportedLanguage, timeOfDay: GreetingTimeOfDay) async -> String {
+        // The greeting never leaves this Mac: with a cloud main model chosen, or an Ollama server on
+        // another machine, a fixed greeting is used and nothing is sent anywhere.
+        guard activeCloudMainService == nil, StartupGreetingGenerator.isOnThisMac(OllamaServerSettingsStore().baseURL) else {
+            let fixed = StartupGreetingGenerator.fixedGreeting(language: language, timeOfDay: timeOfDay, avoiding: lastGreeting)
+            lastGreeting = fixed
+            return fixed
+        }
+        let modelName = viewModel.selectedEndpoint?.modelName ?? selectedMode.defaultModelName
+        let greeting = await greetingGenerator.greeting(language: language, timeOfDay: timeOfDay, modelName: modelName, avoiding: lastGreeting, now: Date())
+        lastGreeting = greeting
+        return greeting
     }
 
     /// Titles the window from the first question of a chat, in the

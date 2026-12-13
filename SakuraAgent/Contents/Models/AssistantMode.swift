@@ -55,6 +55,28 @@ nonisolated enum AssistantMode: String, CaseIterable, Identifiable, Equatable, S
         }
     }
 
+    /// A line telling someone how to begin in this mode, shown in an empty chat.
+    var howToStart: String {
+        switch self {
+        case .websiteHelper:
+            return appString("To start, upload your website instructions with the [[icon]] Upload Plan button; alternatively, type a brief description of the site you want to build.")
+        case .homeworkHelper:
+            return appString("To start, type your homework question; you can also scan the page with the [[icon]] Scan Homework button, and you'll be guided step by step.")
+        case .generalHelper:
+            return appString("To start, type what you need help with, such as a computer task or a general question.")
+        }
+    }
+
+    /// The toolbar button this mode's start line points at (shown inline where
+    /// `[[icon]]` appears in `howToStart`), or `nil` when the mode has none.
+    var howToStartButtonSymbol: String? {
+        switch self {
+        case .websiteHelper: return "list.bullet.clipboard"
+        case .homeworkHelper: return "doc.viewfinder"
+        case .generalHelper: return nil
+        }
+    }
+
     /// The model to use unless the router (Phase 2) or a manual override
     /// picks a different one.
     var defaultModelName: String {

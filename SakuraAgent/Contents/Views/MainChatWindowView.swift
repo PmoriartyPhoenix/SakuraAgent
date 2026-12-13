@@ -442,22 +442,30 @@ struct MainChatWindowView: View {
         }
     }
 
+    /// The language to greet in: the one in use, or the Mac's own before any is settled.
+    private var greetingLanguage: SupportedLanguage {
+        if let resolved = languageController.preference.resolvedLanguage { return resolved }
+        return Locale.current.language.languageCode?.identifier == "ja" ? .japanese : .english
+    }
+
     /// Replaces ManifoldKit's built-in empty-session placeholder via the
-    /// sanctioned `.chatEmptyState(_:)` seam — not for its content (no
-    /// suggestion chips; an empty `suggestions` array makes
-    /// `EmptySessionSuggestionsView` skip that row entirely, leaving just
-    /// its plain "send a message" title), but to close most of the
-    /// roughly 48pt of fixed top padding ManifoldKit applies
-    /// unconditionally around *whatever* this slot returns
-    /// (`ChatHistoryEmptyPlaceholder`'s `.padding(.top, 40)` plus the
-    /// transcript scroll view's own `.padding(.vertical, 8)` — neither is
-    /// reachable or overridable from here). The negative top padding below
-    /// cancels most of that fixed offset; this is reading ManifoldKit's
-    /// current internal constant rather than a published contract, so it
-    /// may need retuning against a future ManifoldKit version.
+    /// sanctioned `.chatEmptyState(_:)` seam. It holds the greeting, the
+    /// "how to start" text and ManifoldKit's plain "send a message" title.
+    /// ManifoldKit already pads whatever this slot returns by roughly 48pt
+    /// at the top (`ChatHistoryEmptyPlaceholder`'s `.padding(.top, 40)` plus
+    /// the transcript scroll view's own `.padding(.vertical, 8)`), which is
+    /// enough to clear the toolbar, so only a small extra gap is added here.
     private var emptySessionPlaceholder: some View {
-        EmptySessionSuggestionsView(suggestions: [])
-            .padding(.top, -28)
+        VStack(spacing: 12) {
+            GreetingLineView(language: greetingLanguage) { language, timeOfDay in
+                await coordinator.greeting(language: language, timeOfDay: timeOfDay)
+            }
+            EmptySessionSuggestionsView(suggestions: [])
+            GettingStartedHintView(isAutoModeEnabled: coordinator.isAutoModeEnabled, mode: selectedMode)
+        }
+        // Positive on purpose: the greeting and instructions are taller than ManifoldKit's own
+        // placeholder, so pulling them up (as the old negative padding did) put them under the toolbar.
+        .padding(.top, 16)
     }
 
     /// Toggles the page-pointer overlay (`WebPointerOverlayController`).
