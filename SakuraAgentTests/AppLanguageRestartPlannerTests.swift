@@ -49,3 +49,17 @@ struct AppLanguageRestartPlannerTests {
         #expect(SupportedLanguage.english.nativeName == "English")
     }
 }
+
+struct RelaunchChatResumeFlagTests {
+    @Test func theFlagIsSeenOnceAfterItIsMarked() {
+        let suiteName = "RelaunchChatResumeFlagTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let flag = RelaunchChatResumeFlag(defaults: defaults)
+
+        #expect(!flag.consume())
+        flag.mark()
+        #expect(flag.consume())
+        #expect(!flag.consume())
+    }
+}

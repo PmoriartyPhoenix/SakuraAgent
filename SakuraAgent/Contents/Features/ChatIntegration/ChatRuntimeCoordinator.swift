@@ -1068,7 +1068,16 @@ extension ChatRuntimeCoordinator {
         // another session when the restored one already has messages, so
         // relaunching before ever sending anything doesn't pile up empty
         // "New Chat" entries in the history list.
-        if !coordinator.viewModel.messages.isEmpty {
+        // Exception: after the app restarted itself (for example to finish a language
+        // change) the chat the user was in is reopened, the most recent one if none was active.
+        if RelaunchChatResumeFlag().consume() {
+            if coordinator.viewModel.activeSession == nil {
+                await coordinator.sessionManager.loadSessions()
+                if let latestSession = coordinator.sessionManager.sessions.first {
+                    await coordinator.switchToSession(latestSession)
+                }
+            }
+        } else if !coordinator.viewModel.messages.isEmpty {
             await coordinator.startNewConversation(countsAsNewInstance: false)
         }
 
