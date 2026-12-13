@@ -70,7 +70,7 @@ struct ModelVersionCheckerTests {
             locateExecutable: { URL(fileURLWithPath: "/opt/homebrew/bin/\($0)") }
         )
         let versionChecker = checker(local: ["qwen3:8b": "a", "qwen3:4b": "b"], remote: ["qwen3:8b": "a", "qwen3:4b": "NEW"])
-        let result = try await UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { true }, modelVersionChecker: versionChecker).checkForUpdates()
+        let result = try await UpdateChecker(commandRunner: commandRunner, manifest: manifest, modelVersionChecker: versionChecker).checkForUpdates()
 
         #expect(result.modelNamesToRecheck == ["qwen3:4b"])
         #expect(result.outdatedModelNames == ["qwen3:4b"])
@@ -83,7 +83,7 @@ struct ModelVersionCheckerTests {
             manifest: manifest,
             locateExecutable: { URL(fileURLWithPath: "/opt/homebrew/bin/\($0)") }
         )
-        let result = try await UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { true }).checkForUpdates()
+        let result = try await UpdateChecker(commandRunner: commandRunner, manifest: manifest).checkForUpdates()
         #expect(result.modelNamesToRecheck == ["qwen3:8b"])
         #expect(result.outdatedModelNames == nil)
     }
@@ -109,11 +109,11 @@ struct ModelUpgradeStartupTests {
         )
         let coordinator = StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .succeed(modelNames: ["qwen3:8b", "qwen3:4b"]))),
-            homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner, isHomebrewInstalled: { true }),
+            ollamaRuntime: FakeOllamaRuntime(),
             commandRunner: commandRunner,
             manifest: manifest,
             searxngService: searxng,
-            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { true }, modelVersionChecker: versionChecker),
+            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, modelVersionChecker: versionChecker),
             stepPacingDelay: .zero
         )
 

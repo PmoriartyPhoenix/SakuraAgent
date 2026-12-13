@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shown at launch while `StartupCoordinator` checks Homebrew, Ollama, and
+/// Shown at launch while `StartupCoordinator` checks Ollama and
 /// the required models — on every launch, not only when something needs
 /// fixing (plan, Phase 1). Calls `onReady` once the checks succeed and any
 /// optional-model offer has been dismissed.
@@ -42,29 +42,32 @@ struct SplashScreenView: View {
     @AppStorage("SakuraAgent.splashConsoleVisible") private var isConsoleVisible = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            mainColumn
-            // The panel slides over the content; the window itself never changes size.
-            if isConsoleVisible {
-                SplashConsolePanelView(lines: consoleOutputLines)
-                    .frame(width: 320)
-                    .frame(maxHeight: .infinity)
-                    .background(.regularMaterial)
-                    .transition(.move(edge: .trailing))
+        VStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                mainColumn
+                // The panel slides over the content; the content area never changes size.
+                if isConsoleVisible {
+                    SplashConsolePanelView(lines: consoleOutputLines)
+                        .frame(width: 320)
+                        .frame(maxHeight: .infinity)
+                        .background(.regularMaterial)
+                        .transition(.move(edge: .trailing))
+                }
+                consoleToggleButton
             }
-            consoleToggleButton
-        }
-        .animation(.easeInOut(duration: 0.25), value: isConsoleVisible)
-        // While any install runs, a progress bar (with optional output box) sits at the bottom.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            .animation(.easeInOut(duration: 0.25), value: isConsoleVisible)
+            .frame(width: SplashLayout.windowWidth, height: SplashLayout.windowHeight)
+
+            // While any install runs, a progress bar (with optional output box) is added
+            // below the content, making the window taller instead of covering the text.
             if let installTitle = activeInstallTitle {
-                InstallActivityBarView(title: installTitle, lines: consoleOutputLines)
+                InstallActivityBarView(title: installTitle, lines: consoleOutputLines, fraction: coordinator.currentDownloadFraction)
+                    .frame(width: SplashLayout.windowWidth)
             }
         }
         // The painting is light in both appearances, so keep the splash's colors light too.
         .environment(\.colorScheme, .light)
-        // A fixed-size window with no title bar, so it needs its own background and rounded corners.
-        .frame(width: SplashLayout.windowWidth, height: SplashLayout.windowHeight)
+        // A window with no title bar, so it needs its own background and rounded corners.
         .background(Color(nsColor: .windowBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: SplashLayout.cornerRadius))
     }
@@ -265,22 +268,13 @@ struct SplashScreenView: View {
         case .checking:
             ProgressView(appString("Checking..."))
 
-        case .homebrewMissing:
-            VStack(spacing: 8) {
-                Text("Homebrew wasn't found.")
-                Text("Install it from brew.sh, then relaunch SakuraAgent.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.center)
-
         case .promptInstallOllama:
             VStack(spacing: 8) {
-                Text("Ollama isn't installed.")
+                Text("Ollama needs to be downloaded.")
                 Button(appString("Install Ollama")) {
                     coordinator.userConfirmedInstallOllama()
                 }
-                .help(appString("Install Ollama, which runs the AI models on your Mac"))
+                .help(appString("Download Ollama, which runs the AI models on your Mac, into SakuraAgent's own folder"))
                 Button(appString("Not now")) {
                     coordinator.userDeclinedInstallOllama()
                 }
@@ -291,34 +285,8 @@ struct SplashScreenView: View {
 
         case .declinedInstallOllama:
             VStack(spacing: 8) {
-                Text("SakuraAgent needs Ollama installed to work.")
-                Text("You can install it anytime and retry.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button(appString("Retry")) { Task { await coordinator.retry() } }
-                .help(appString("Run the startup checks again"))
-            }
-            .multilineTextAlignment(.center)
-
-        case .promptStartOllama:
-            VStack(spacing: 8) {
-                Text("Ollama isn't running.")
-                Button(appString("Start Ollama with Homebrew")) {
-                    coordinator.userConfirmedStartOllama()
-                }
-                .help(appString("Start the Ollama service using Homebrew"))
-                Button(appString("Not now")) {
-                    coordinator.userDeclinedStartOllama()
-                }
-                .help(appString("Skip this for now and continue without it"))
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-            }
-
-        case .declinedStartOllama:
-            VStack(spacing: 8) {
-                Text("SakuraAgent needs Ollama running to work.")
-                Text("You can start it anytime and retry.")
+                Text("SakuraAgent needs Ollama to work.")
+                Text("You can download it anytime and retry.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button(appString("Retry")) { Task { await coordinator.retry() } }
@@ -337,7 +305,12 @@ struct SplashScreenView: View {
             }
 
         case .installingOllama, .startingOllama, .pullingModels:
-            InstallProgressConsoleView(coordinator: coordinator)
+            // The checklist above and the bar at the bottom already show progress; the
+            // console stays closed until the console button is pressed.
+            Button(appString("Cancel"), role: .destructive) {
+                coordinator.cancelCurrentAction()
+            }
+            .help(appString("Stop the installation in progress"))
 
         case .cancelled:
             VStack(spacing: 8) {
@@ -430,7 +403,7 @@ struct SplashScreenView: View {
                         }
                     }
                 } else if !coordinator.hasFinishedUpdateCheck {
-                    // The update check talks to Homebrew and can take a while; never trap the user on it.
+                    // The update check talks to the network and can take a while; never trap the user on it.
                     Text(appString("Checking for updates…")).font(.caption).foregroundStyle(.secondary)
                 }
                 Button(appString("Continue")) { onReady() }

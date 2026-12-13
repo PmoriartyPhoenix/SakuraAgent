@@ -27,6 +27,8 @@ nonisolated enum RuntimeUpdateCommand: Equatable, Sendable {
     case brewUpgrade(formula: String)
     case pipUpgradeSympy
     case npmUpgradeMathsteps
+    /// Moves the private search engine to `commit` (a git hash), with its packages.
+    case searxngUpgrade(commit: String)
 }
 
 nonisolated enum RuntimeUpdateCommandError: Error, Equatable {
@@ -52,6 +54,7 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
     private let locateBrew: @Sendable () -> URL?
     private let locateNode: @Sendable () -> URL?
     private let locateVenvPython3: @Sendable () -> URL?
+    private let searxngUpgrader: SearxngUpgrader
 
     init(
         processRunner: any ProcessRunner = FoundationProcessRunner(),
@@ -59,7 +62,8 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
         mathStepsPaths: MathStepsPaths = MathStepsPaths(),
         locateBrew: @escaping @Sendable () -> URL? = { AllowlistedCommandRunner.defaultLocateExecutable("brew") },
         locateNode: @escaping @Sendable () -> URL? = NodeCommandRunner.defaultLocateNode,
-        locateVenvPython3: @escaping @Sendable () -> URL? = { PythonMathPaths().locateVenvPython3() }
+        locateVenvPython3: @escaping @Sendable () -> URL? = { PythonMathPaths().locateVenvPython3() },
+        searxngUpgrader: SearxngUpgrader? = nil
     ) {
         self.processRunner = processRunner
         self.searxngPaths = searxngPaths
@@ -67,6 +71,7 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
         self.locateBrew = locateBrew
         self.locateNode = locateNode
         self.locateVenvPython3 = locateVenvPython3
+        self.searxngUpgrader = searxngUpgrader ?? SearxngUpgrader(paths: searxngPaths, processRunner: processRunner)
     }
 
     // MARK: - Checking
@@ -108,16 +113,15 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
             ))
         }
 
-        // SearXNG's Python packages are pinned together by SearXNG's own
-        // requirements, so upgrading one in isolation can break search. They
-        // are reported for information, and only move when the app bumps its
-        // pinned SearXNG version.
-        let searchChanges = Self.packageChanges(fromPipJSON: await output(of: .pipOutdatedInSearchVenv))
-        if !searchChanges.isEmpty {
+        // The private search engine. Its Python packages are pinned together by
+        // SearXNG's own requirements, so they are never offered one by one: the
+        // engine is upgraded to the newest upstream commit and pip brings along
+        // the packages that commit requires.
+        if let upgrade = await searxngUpgrader.availableUpgrade() {
             updates.append(RuntimeComponentUpdate(
-                id: "pip.searxng", title: "Search engine packages",
-                detail: "\(searchChanges.count) newer — updated together with the search engine, not individually",
-                upgrade: nil
+                id: "searxng", title: "Search engine (SearXNG)",
+                detail: "\(upgrade.installedCommit) → \(upgrade.latestCommit), with its packages",
+                upgrade: .searxngUpgrade(commit: upgrade.latestCommit)
             ))
         }
         return updates
@@ -145,6 +149,9 @@ nonisolated struct RuntimeDependencyUpdater: RuntimeDependencyUpdating {
             let node = try nodeURL()
             guard let npm = NodeCommandRunner.npmCLIScript(forNode: node) else { throw RuntimeUpdateCommandError.toolNotFound("npm") }
             return processRunner.run(executableURL: node, arguments: [npm.path, "outdated", "--prefix", mathStepsPaths.root.path, "--json"])
+        case .searxngUpgrade(let commit):
+            guard SearxngSourceDownloader.isValidCommit(commit) else { throw RuntimeUpdateCommandError.disallowedName(commit) }
+            return searxngUpgrader.upgrade(to: commit)
         case .npmUpgradeMathsteps:
             let node = try nodeURL()
             guard let npm = NodeCommandRunner.npmCLIScript(forNode: node) else { throw RuntimeUpdateCommandError.toolNotFound("npm") }

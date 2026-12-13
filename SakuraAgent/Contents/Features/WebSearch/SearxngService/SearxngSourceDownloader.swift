@@ -29,14 +29,26 @@ nonisolated struct SearxngSourceDownloader: Sendable {
     /// its URL. The caller (`SearxngCommandRunner.extractSource`) is
     /// responsible for extracting and then deleting it.
     func downloadPinnedSource() async throws -> URL {
-        guard let url = URL(string: "https://github.com/searxng/searxng/archive/\(Self.pinnedCommit).tar.gz") else {
+        try await downloadSource(commit: Self.pinnedCommit)
+    }
+
+    /// Whether `commit` looks like a git commit hash (7 to 40 hex digits), so
+    /// nothing else can ever be put into the download address.
+    static func isValidCommit(_ commit: String) -> Bool {
+        commit.range(of: #"^[0-9a-f]{7,40}$"#, options: .regularExpression) != nil
+    }
+
+    /// Downloads the tarball for one specific commit (used to upgrade SearXNG
+    /// to the newest upstream commit).
+    func downloadSource(commit: String) async throws -> URL {
+        guard Self.isValidCommit(commit), let url = URL(string: "https://github.com/searxng/searxng/archive/\(commit).tar.gz") else {
             throw SearxngSourceDownloaderError.downloadFailed
         }
         let (fileURL, response) = try await urlSession.download(from: url)
         guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
             throw SearxngSourceDownloaderError.downloadFailed
         }
-        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("searxng-\(Self.pinnedCommit).tar.gz")
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("searxng-\(commit).tar.gz")
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: fileURL, to: destination)
         return destination

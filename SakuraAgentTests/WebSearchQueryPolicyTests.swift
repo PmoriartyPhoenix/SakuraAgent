@@ -39,8 +39,10 @@ struct WebSearchQueryPolicyTests {
         let suiteName = "SakuraAgentTests.WebSearchQueryPolicyTests.\(UUID().uuidString)"
         let settings = WebSearchSettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
 
+        // General Helper and Website Helper default to on; Homework Helper to off.
         #expect(WebSearchQueryPolicy.isSearchAllowed(for: .generalHelper, settings: settings))
-        #expect(!WebSearchQueryPolicy.isSearchAllowed(for: .websiteHelper, settings: settings))
+        #expect(WebSearchQueryPolicy.isSearchAllowed(for: .websiteHelper, settings: settings))
+        #expect(!WebSearchQueryPolicy.isSearchAllowed(for: .homeworkHelper, settings: settings))
 
         settings.setEnabled(false, for: .generalHelper)
         #expect(!WebSearchQueryPolicy.isSearchAllowed(for: .generalHelper, settings: settings))

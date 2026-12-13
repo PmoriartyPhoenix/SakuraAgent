@@ -17,17 +17,21 @@ final class AppStartupEnvironment {
     /// (for example if macOS reopens it on a Dock click).
     private(set) var hasSplashCompleted = false
 
-    init(searxngService: SearxngServiceController) {
+    init(searxngService: SearxngServiceController, ollamaRuntime: any OllamaRuntimeManaging) {
         let manifest = (try? RequiredModelManifestLoader.load()) ?? RequiredModelManifest(models: [])
         let processRunner = FoundationProcessRunner()
-        let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest)
-        let homebrewLauncher = HomebrewServiceLauncher(commandRunner: commandRunner)
+        let commandRunner = AllowlistedCommandRunner(processRunner: processRunner, manifest: manifest, modelPuller: OllamaAPIModelPuller())
         let runtimeUpdater = RuntimeDependencyUpdater()
         // Compares installed models with the registry by digest, so only changed models are offered.
-        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, modelVersionChecker: ModelVersionChecker())
+        let updateChecker = UpdateChecker(
+            commandRunner: commandRunner,
+            manifest: manifest,
+            isOllamaUpdateAvailable: { await ollamaRuntime.isUpdateAvailable() },
+            modelVersionChecker: ModelVersionChecker()
+        )
         coordinator = StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(),
-            homebrewLauncher: homebrewLauncher,
+            ollamaRuntime: ollamaRuntime,
             commandRunner: commandRunner,
             manifest: manifest,
             searxngService: searxngService,
@@ -36,12 +40,14 @@ final class AppStartupEnvironment {
         )
         // The app's own visible text follows this controller's language through `AppLanguage.shared`.
         languageController = LanguagePreferenceController(appLanguage: .shared)
-        connectionMonitor = OllamaConnectionMonitor(homebrewLauncher: homebrewLauncher)
+        connectionMonitor = OllamaConnectionMonitor(ollamaRuntime: ollamaRuntime)
         updateCheckCoordinator = UpdateCheckCoordinator(
             updateChecker: updateChecker,
             commandRunner: commandRunner,
+            ollamaRuntime: ollamaRuntime,
             manifest: manifest,
-            runtimeUpdater: runtimeUpdater
+            runtimeUpdater: runtimeUpdater,
+            restartSearchEngine: { await searxngService.restart() }
         )
     }
 
@@ -58,9 +64,9 @@ final class AppStartupEnvironment {
 final class AppStartupEnvironmentHolder {
     private var environment: AppStartupEnvironment?
 
-    func environment(searxngService: SearxngServiceController) -> AppStartupEnvironment {
+    func environment(searxngService: SearxngServiceController, ollamaRuntime: any OllamaRuntimeManaging) -> AppStartupEnvironment {
         if let environment { return environment }
-        let created = AppStartupEnvironment(searxngService: searxngService)
+        let created = AppStartupEnvironment(searxngService: searxngService, ollamaRuntime: ollamaRuntime)
         environment = created
         return created
     }

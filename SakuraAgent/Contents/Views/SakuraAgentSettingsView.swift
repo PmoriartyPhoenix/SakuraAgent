@@ -80,6 +80,8 @@ struct SakuraAgentSettingsView: View {
     /// search engine.
     let startupCoordinator: StartupCoordinator
     let searxngService: SearxngServiceController
+    /// Shown as the Ollama "Running" row in the Startup Status section.
+    let connectionMonitor: OllamaConnectionMonitor
     var onSettingsChanged: () -> Void = {}
 
     @State private var isWebsiteHelperSearchEnabled: Bool
@@ -93,6 +95,7 @@ struct SakuraAgentSettingsView: View {
     @State private var safeBrowsingAPIKeyText: String
     @State private var gradeLevelSetting: GradeLevelSetting
     @State private var ollamaBaseURLText: String
+    @State private var ollamaServerMode: OllamaServerMode
     @State private var kanjiSourceURLText: String
     @State private var installedModelNames: [String] = []
     @State private var isCheckingModels = false
@@ -124,6 +127,7 @@ struct SakuraAgentSettingsView: View {
         declaredAgeRangeProvider: DeclaredAgeRangeProvider,
         startupCoordinator: StartupCoordinator,
         searxngService: SearxngServiceController,
+        connectionMonitor: OllamaConnectionMonitor,
         onSettingsChanged: @escaping () -> Void = {}
     ) {
         self.webSearchSettings = webSearchSettings
@@ -133,6 +137,7 @@ struct SakuraAgentSettingsView: View {
         self.declaredAgeRangeProvider = declaredAgeRangeProvider
         self.startupCoordinator = startupCoordinator
         self.searxngService = searxngService
+        self.connectionMonitor = connectionMonitor
         self.onSettingsChanged = onSettingsChanged
         _isWebsiteHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .websiteHelper))
         _isGeneralHelperSearchEnabled = State(initialValue: webSearchSettings.isEnabled(for: .generalHelper))
@@ -143,7 +148,8 @@ struct SakuraAgentSettingsView: View {
         _isJapanSearchEnabled = State(initialValue: webSearchSettings.isJapanSearchEnabled)
         _safeBrowsingAPIKeyText = State(initialValue: SafeBrowsingAPIKeyStore().apiKey ?? "")
         _gradeLevelSetting = State(initialValue: kanjiGradeLevelStore.setting)
-        _ollamaBaseURLText = State(initialValue: OllamaServerSettingsStore().baseURL.absoluteString)
+        _ollamaBaseURLText = State(initialValue: OllamaServerSettingsStore().externalBaseURL.absoluteString)
+        _ollamaServerMode = State(initialValue: OllamaServerSettingsStore().mode)
         _kanjiSourceURLText = State(initialValue: KyoikuKanjiSourceSettingsStore().primaryURL.absoluteString)
         _isEnsembleEnabled = State(initialValue: EnsembleSettingsStore().isEnabled)
         _isEnsembleThinkingVisible = State(initialValue: EnsembleSettingsStore().isThinkingVisible)
@@ -202,7 +208,7 @@ struct SakuraAgentSettingsView: View {
                     .padding(.vertical)
             }
         }
-        .frame(minWidth: 420, minHeight: 420)
+        .frame(minWidth: 560, minHeight: 420)
         .task {
             await refreshInstalledModelNames()
         }
@@ -257,7 +263,7 @@ struct SakuraAgentSettingsView: View {
         case .generation: generationForm
         case .chatTriggers: ChatTriggerSettingsSectionView()
         case .dictionaries: DictionarySettingsSectionView()
-        case .startupStatus: StartupStatusSectionView(startupCoordinator: startupCoordinator, searxngService: searxngService)
+        case .startupStatus: StartupStatusSectionView(startupCoordinator: startupCoordinator, searxngService: searxngService, connectionMonitor: connectionMonitor)
         case .about: AboutSectionView()
         }
     }
@@ -432,9 +438,27 @@ struct SakuraAgentSettingsView: View {
 
     private var ollamaServerForm: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TextField(appString("Server address"), text: $ollamaBaseURLText)
-                .onSubmit(saveOllamaBaseURL)
-                .textFieldStyle(.roundedBorder)
+            Picker(appString("Ollama server"), selection: $ollamaServerMode) {
+                Text(appString("Built-in (recommended)")).tag(OllamaServerMode.builtIn)
+                Text(appString("My own Ollama server")).tag(OllamaServerMode.external)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: ollamaServerMode) { _, newMode in
+                ollamaServerSettings.setMode(newMode)
+                onSettingsChanged()
+            }
+            if ollamaServerMode == .builtIn {
+                Text(appString("SakuraAgent runs its own private Ollama, so nothing else needs to be installed. Models are stored in /Users/Shared/SakuraAgent so every user on this Mac shares them. Restart SakuraAgent after changing this."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                TextField(appString("Server address"), text: $ollamaBaseURLText)
+                    .onSubmit(saveOllamaBaseURL)
+                    .textFieldStyle(.roundedBorder)
+                Text(appString("SakuraAgent only connects to this server; it doesn't start or update it. Restart SakuraAgent after changing this."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             availableModelsRow
             installModelMenu
             UpdateCheckConsoleView(coordinator: updateCheckCoordinator)

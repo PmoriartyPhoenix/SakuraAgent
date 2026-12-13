@@ -7,7 +7,8 @@ SakuraAgent/
 │   └── Decisions/                ← package choices, architecture notes
 ├── Contents/
 │   ├── Features/
-│   │   ├── ServiceStartup/       ← Ollama and model checks, update check, install console, Homebrew start prompt
+│   │   ├── ServiceStartup/       ← Ollama and model checks, update check, install console
+│   │   ├── OllamaRuntime/        ← built-in Ollama: verified download, per-user server, shared models folder
 │   │   ├── ModelRouting/         ← router + manual override
 │   │   ├── ModeRouting/          ← auto mode detection + last-used-mode persistence
 │   │   ├── Language/             ← detection, selector, bilingual title

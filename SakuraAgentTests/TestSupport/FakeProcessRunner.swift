@@ -34,6 +34,21 @@ final class FakeProcessRunner: ProcessRunner, @unchecked Sendable {
         self.hangsUntilCancelled = hangsUntilCancelled
     }
 
+    private var _lastEnvironment: [String: String]?
+    /// The environment passed with the most recent run that supplied one.
+    var lastEnvironment: [String: String]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _lastEnvironment
+    }
+
+    func run(executableURL: URL, arguments: [String], environment: [String: String]?) -> AsyncStream<ProcessOutputLine> {
+        lock.lock()
+        _lastEnvironment = environment
+        lock.unlock()
+        return run(executableURL: executableURL, arguments: arguments)
+    }
+
     func run(executableURL: URL, arguments: [String]) -> AsyncStream<ProcessOutputLine> {
         lock.lock()
         _invocations.append(Invocation(executableURL: executableURL, arguments: arguments))

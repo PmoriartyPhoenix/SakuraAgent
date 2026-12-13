@@ -41,7 +41,7 @@ struct SakuraAgentApp: App {
     @State private var startupEnvironmentHolder = AppStartupEnvironmentHolder()
 
     var body: some Scene {
-        let startupEnvironment = startupEnvironmentHolder.environment(searxngService: appDelegate.searxngService)
+        let startupEnvironment = startupEnvironmentHolder.environment(searxngService: appDelegate.searxngService, ollamaRuntime: appDelegate.ollamaRuntime)
 
         // Opens at launch, on its own, before any other window. It opens the
         // main window when the startup checks finish, then closes for good.

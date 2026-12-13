@@ -14,6 +14,9 @@ nonisolated struct ProcessOutputLine: Sendable, Equatable {
 
     let stream: Stream
     let text: String
+    /// Overall progress (0...1) of the operation this line belongs to, when
+    /// the source can report it (model downloads do); `nil` for plain output.
+    var fraction: Double? = nil
 }
 
 /// Runs a fixed executable with arguments, without a shell, streaming output
@@ -36,6 +39,17 @@ nonisolated protocol ProcessRunner: Sendable {
     /// Runs `executableURL` with `arguments`, yielding each output line as it
     /// arrives. The stream finishes after the process exits or is cancelled.
     func run(executableURL: URL, arguments: [String]) -> AsyncStream<ProcessOutputLine>
+
+    /// Same as `run(executableURL:arguments:)` but with an explicit
+    /// environment for the process (`nil` means "inherit this app's").
+    func run(executableURL: URL, arguments: [String], environment: [String: String]?) -> AsyncStream<ProcessOutputLine>
+}
+
+extension ProcessRunner {
+    /// Runners that don't support a custom environment ignore it.
+    func run(executableURL: URL, arguments: [String], environment: [String: String]?) -> AsyncStream<ProcessOutputLine> {
+        run(executableURL: executableURL, arguments: arguments)
+    }
 }
 
 /// Runs commands with Foundation's `Process`/`Pipe`. Chosen over Apple's
@@ -53,10 +67,15 @@ nonisolated struct FoundationProcessRunner: ProcessRunner {
     }
 
     func run(executableURL: URL, arguments: [String]) -> AsyncStream<ProcessOutputLine> {
+        run(executableURL: executableURL, arguments: arguments, environment: nil)
+    }
+
+    func run(executableURL: URL, arguments: [String], environment: [String: String]?) -> AsyncStream<ProcessOutputLine> {
         AsyncStream { continuation in
             let process = Process()
             process.executableURL = executableURL
             process.arguments = arguments
+            if let environment { process.environment = environment }
 
             let stdoutPipe = Pipe()
             let stderrPipe = Pipe()

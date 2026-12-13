@@ -82,14 +82,16 @@ latest `.dmg` from the [Releases page](https://github.com/PmoriartyPhoenix/Sakur
 ## Requirements
 
 - macOS 27 or later, Apple Silicon.
-- [Ollama](https://ollama.com) (`brew install ollama`). The app detects it at launch and offers to
-  install or start it and pull missing models. Required and optional models are listed in
+- Ollama is built in: on first launch the app downloads, verifies and runs its own private copy
+  (no Homebrew needed, works for every user account) and pulls missing models into
+  `/Users/Shared/SakuraAgent`, shared by all users. Settings → Ollama Server can instead connect to
+  an Ollama you run yourself. Required and optional models are listed in
   `SakuraAgent/Resources/RequiredModelManifest.json`.
 - Python 3 with [SymPy](https://www.sympy.org) for the deterministic math check.
 - Node.js 18+ (optional) for step-by-step algebra display.
 - Xcode (current) to build from source.
 
-The app is **not sandboxed** because it runs `brew` and `ollama` directly. That rules out Mac App
+The app is **not sandboxed** because it runs `ollama` (and optional helpers such as `brew`) directly. That rules out Mac App
 Store distribution. See
 [`Sandbox-And-Entitlements.md`](SakuraAgent/Docs/Decisions/Sandbox-And-Entitlements.md).
 

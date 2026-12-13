@@ -35,7 +35,7 @@ struct SearxngInstallationCheckerTests {
         #expect(await checker.isInstalled() == false)
     }
 
-    @Test func notInstalledWhenTheVersionFileDoesNotMatchThePinnedCommit() async throws {
+    @Test func notInstalledWhenTheVersionFileIsNotACommitHash() async throws {
         let paths = makeTempPaths()
         try makeExecutableVenvPython(at: paths)
         try writeVersionFile("some-other-commit", at: paths)
@@ -43,6 +43,15 @@ struct SearxngInstallationCheckerTests {
         let checker = SearxngInstallationChecker(paths: paths, commandRunner: commandRunner)
 
         #expect(await checker.isInstalled() == false)
+    }
+
+    @Test func aNewerUpgradedCommitCountsAsInstalled() async throws {
+        let paths = makeTempPaths()
+        try makeExecutableVenvPython(at: paths)
+        try writeVersionFile("0123456789abcdef\n", at: paths)
+        let commandRunner = SearxngCommandRunner(processRunner: ScriptedProcessRunner { _ in ["ok"] }, paths: paths)
+
+        #expect(await SearxngInstallationChecker(paths: paths, commandRunner: commandRunner).isInstalled() == true)
     }
 
     @Test func installedWhenEverythingMatchesAndImportPrintsOK() async throws {

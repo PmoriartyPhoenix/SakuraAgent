@@ -22,6 +22,10 @@ final class UpdateCheckCoordinator {
     private(set) var phase: UpdateCheckPhase = .idle
     let checklist = InstallStepChecklist(steps: [])
     private(set) var consoleLines: [String] = []
+    /// Real download progress (0...1) of the checklist rows downloading now.
+    private(set) var stepProgress: [String: Double] = [:]
+
+    func runningProgress(forStep stepID: String) -> Double? { stepProgress[stepID] }
 
     /// Node, Python, SymPy, mathsteps and the search packages with a newer
     /// version, found by the last `checkForUpdates()`.
@@ -30,15 +34,22 @@ final class UpdateCheckCoordinator {
     private let updateChecker: UpdateChecker
     private let commandRunner: AllowlistedCommandRunner
     private let runtimeUpdater: (any RuntimeDependencyUpdating)?
+    private let ollamaRuntime: any OllamaRuntimeManaging
+    /// Restarts the private search engine after it was upgraded, so it runs the new version.
+    private let restartSearchEngine: (@MainActor () async -> Void)?
     let manifest: RequiredModelManifest
     private var runningTask: Task<Void, Never>?
 
     init(
         updateChecker: UpdateChecker,
         commandRunner: AllowlistedCommandRunner,
+        ollamaRuntime: any OllamaRuntimeManaging,
         manifest: RequiredModelManifest = RequiredModelManifest(models: []),
-        runtimeUpdater: (any RuntimeDependencyUpdating)? = nil
+        runtimeUpdater: (any RuntimeDependencyUpdating)? = nil,
+        restartSearchEngine: (@MainActor () async -> Void)? = nil
     ) {
+        self.restartSearchEngine = restartSearchEngine
+        self.ollamaRuntime = ollamaRuntime
         self.updateChecker = updateChecker
         self.commandRunner = commandRunner
         self.manifest = manifest
@@ -86,13 +97,16 @@ final class UpdateCheckCoordinator {
         consoleLines = []
 
         if ollamaUpdateAvailable {
-            guard await runStep(id: "upgradeOllama", title: appString("Upgrade Ollama"), command: .upgradeOllama) else { return }
+            guard await runStep(id: "upgradeOllama", title: appString("Upgrade Ollama"), operation: { [ollamaRuntime] report in
+                try await ollamaRuntime.updateToLatest(report: report)
+            }) else { return }
         }
         // Runtime dependencies (Node, Python, SymPy, mathsteps) the user was shown.
         if let runtimeUpdater {
             for update in runtimeUpdates {
                 guard let command = update.upgrade else { continue }
                 guard await runStep(id: update.id, title: appString("Upgrade \(update.title)"), stream: { try runtimeUpdater.run(command) }) else { return }
+                if case .searxngUpgrade = command { await restartSearchEngine?() }
             }
             runtimeUpdates = []
         }
@@ -127,13 +141,44 @@ final class UpdateCheckCoordinator {
         await runStep(id: id, title: title, stream: { [commandRunner] in try commandRunner.run(command) })
     }
 
+    /// A step that is an async operation (such as installing the Ollama
+    /// server) rather than a command; it reports progress lines as it goes.
+    private func runStep(id: String, title: String, operation: (@escaping @Sendable (OllamaInstallEvent) -> Void) async throws -> Void) async -> Bool {
+        checklist.appendStep(id: id, title: title)
+        checklist.start(id)
+        do {
+            defer { stepProgress[id] = nil }
+            try await operation { [weak self] event in
+                Task { @MainActor [weak self] in
+                    switch event {
+                    case .message(let line): self?.consoleLines.append(line)
+                    case .progress(let fraction): self?.stepProgress[id] = fraction
+                    }
+                }
+            }
+            try Task.checkCancellation()
+            checklist.succeed(id)
+            return true
+        } catch is CancellationError {
+            checklist.cancel(id)
+            phase = .cancelled
+            return false
+        } catch {
+            checklist.fail(id, message: error.localizedDescription)
+            phase = .failed(message: appString("\(title) failed: \(error.localizedDescription)"))
+            return false
+        }
+    }
+
     private func runStep(id: String, title: String, stream: () throws -> AsyncStream<ProcessOutputLine>) async -> Bool {
         checklist.appendStep(id: id, title: title)
         checklist.start(id)
+        defer { stepProgress[id] = nil }
         do {
             for await line in try stream() {
                 try Task.checkCancellation()
                 consoleLines.append(line.text)
+                if let fraction = line.fraction { stepProgress[id] = fraction }
             }
             try Task.checkCancellation()
             checklist.succeed(id)

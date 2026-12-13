@@ -22,6 +22,11 @@ final class FakeRuntimeDependencyUpdater: RuntimeDependencyUpdating, @unchecked 
     }
 }
 
+private struct FakeSearxngLatestCommitFetcher: SearxngLatestCommitFetching {
+    let commit: String?
+    func latestCommit() async -> String? { commit }
+}
+
 struct RuntimeDependencyUpdaterTests {
     // MARK: - Parsing
 
@@ -58,7 +63,8 @@ struct RuntimeDependencyUpdaterTests {
         brew: URL? = URL(fileURLWithPath: "/opt/homebrew/bin/brew"),
         node: URL? = nil,
         python: URL? = URL(fileURLWithPath: "/usr/bin/python3"),
-        searxngRoot: URL = FileManager.default.temporaryDirectory.appendingPathComponent("updater-\(UUID().uuidString)")
+        searxngRoot: URL = FileManager.default.temporaryDirectory.appendingPathComponent("updater-\(UUID().uuidString)"),
+        latestSearxngCommit: String? = nil
     ) -> (RuntimeDependencyUpdater, ScriptedProcessRunner) {
         let runner = ScriptedProcessRunner(script: script)
         let updater = RuntimeDependencyUpdater(
@@ -67,7 +73,12 @@ struct RuntimeDependencyUpdaterTests {
             mathStepsPaths: MathStepsPaths(root: URL(fileURLWithPath: "/tmp/updater-mathsteps")),
             locateBrew: { brew },
             locateNode: { node },
-            locateVenvPython3: { python }
+            locateVenvPython3: { python },
+            searxngUpgrader: SearxngUpgrader(
+                paths: SearxngPaths(root: searxngRoot),
+                processRunner: runner,
+                latestCommitFetcher: FakeSearxngLatestCommitFetcher(commit: latestSearxngCommit)
+            )
         )
         return (updater, runner)
     }
@@ -117,12 +128,14 @@ struct RuntimeDependencyUpdaterTests {
 
     // MARK: - Checking
 
-    @Test func reportsNodePythonSympyMathstepsAndInformationalSearchPackages() async throws {
-        // A fake venv pip so the search-venv check runs.
+    @Test func reportsNodePythonSympyMathstepsAndTheSearchEngine() async throws {
+        // A fake installed search engine, recorded at an older commit than the newest one.
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("updater-venv-\(UUID().uuidString)")
-        let pip = SearxngPaths(root: root).venvPipURL
-        try FileManager.default.createDirectory(at: pip.deletingLastPathComponent(), withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: pip.path, contents: Data(), attributes: [.posixPermissions: 0o755])
+        let searxngPaths = SearxngPaths(root: root)
+        try FileManager.default.createDirectory(at: searxngPaths.venvPythonURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: searxngPaths.venvPythonURL.path, contents: Data(), attributes: [.posixPermissions: 0o755])
+        try FileManager.default.createDirectory(at: searxngPaths.sourceDirectory, withIntermediateDirectories: true)
+        try "ac11e14c5".write(to: searxngPaths.sourceVersionFile, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: root) }
 
         let prefix = FileManager.default.temporaryDirectory.appendingPathComponent("npm-prefix-\(UUID().uuidString)")
@@ -137,15 +150,16 @@ struct RuntimeDependencyUpdaterTests {
             if arguments.contains("--json") { return [#"{"mathsteps":{"current":"0.2.0","latest":"0.3.0"}}"#] }
             if arguments.first == "list" { return [#"[{"name":"flask","version":"3.0","latest_version":"3.1"}]"#] }
             return []
-        }, node: prefix.appendingPathComponent("bin/node"), searxngRoot: root)
+        }, node: prefix.appendingPathComponent("bin/node"), searxngRoot: root, latestSearxngCommit: "1234abcde")
 
         let updates = await updater.checkForUpdates()
 
-        #expect(updates.map(\.id) == ["brew.node", "brew.python@3.13", "pip.sympy", "npm.mathsteps", "pip.searxng"])
+        #expect(updates.map(\.id) == ["brew.node", "brew.python@3.13", "pip.sympy", "npm.mathsteps", "searxng"])
         #expect(updates.first { $0.id == "pip.sympy" }?.detail == "sympy 1.12 → 1.13")
         #expect(updates.first { $0.id == "brew.node" }?.upgrade == .brewUpgrade(formula: "node"))
-        // SearXNG's pinned packages are reported but never upgraded on their own.
-        #expect(updates.first { $0.id == "pip.searxng" }?.upgrade == nil)
+        // The search engine is upgraded as a whole, to the newest commit, with its packages.
+        #expect(updates.first { $0.id == "searxng" }?.upgrade == .searxngUpgrade(commit: "1234abcde"))
+        #expect(updates.first { $0.id == "searxng" }?.detail == "ac11e14c5 → 1234abcde, with its packages")
     }
 
     /// Regression: SymPy pins `mpmath<1.4`, so `pip install --upgrade sympy`

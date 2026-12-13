@@ -325,7 +325,8 @@ struct MainChatWindowView: View {
                 systemPromptPreview: coordinator.localizedBaseSystemPrompt(for: selectedMode),
                 declaredAgeRangeProvider: declaredAgeRangeProvider,
                 startupCoordinator: startupCoordinator,
-                searxngService: searxngService
+                searxngService: searxngService,
+                connectionMonitor: connectionMonitor
             ) {
                 Task {
                     coordinator.applyModeAndLanguage()

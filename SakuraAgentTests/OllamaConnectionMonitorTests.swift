@@ -3,22 +3,10 @@ import Foundation
 @testable import SakuraAgent
 
 struct OllamaConnectionMonitorTests {
-    private let manifest = RequiredModelManifest(models: [])
-
-    private func makeLauncher(script: @escaping @Sendable ([String]) -> [String]) -> HomebrewServiceLauncher {
-        let processRunner = ScriptedProcessRunner(script: script)
-        let commandRunner = AllowlistedCommandRunner(
-            processRunner: processRunner,
-            manifest: manifest,
-            locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
-        )
-        return HomebrewServiceLauncher(commandRunner: commandRunner)
-    }
-
     @Test @MainActor func startsReachableByDefaultBeforeAnyCheck() {
         let monitor = OllamaConnectionMonitor(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .succeed(modelNames: []))),
-            homebrewLauncher: makeLauncher { _ in [] }
+            ollamaRuntime: FakeOllamaRuntime()
         )
         #expect(monitor.isReachable)
     }
@@ -26,7 +14,7 @@ struct OllamaConnectionMonitorTests {
     @Test @MainActor func checkOnceReflectsAnUnreachableServer() async {
         let monitor = OllamaConnectionMonitor(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .fail)),
-            homebrewLauncher: makeLauncher { _ in [] }
+            ollamaRuntime: FakeOllamaRuntime()
         )
         await monitor.checkOnce()
         #expect(!monitor.isReachable)
@@ -35,7 +23,7 @@ struct OllamaConnectionMonitorTests {
     @Test @MainActor func checkOnceReflectsARecoveredServer() async {
         let monitor = OllamaConnectionMonitor(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .succeed(modelNames: ["qwen3:8b"]))),
-            homebrewLauncher: makeLauncher { _ in [] }
+            ollamaRuntime: FakeOllamaRuntime()
         )
         await monitor.checkOnce()
         #expect(monitor.isReachable)
@@ -44,7 +32,7 @@ struct OllamaConnectionMonitorTests {
     @Test @MainActor func startMonitoringPollsAtLeastOnce() async throws {
         let monitor = OllamaConnectionMonitor(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .fail)),
-            homebrewLauncher: makeLauncher { _ in [] },
+            ollamaRuntime: FakeOllamaRuntime(),
             pollInterval: .seconds(60)
         )
         monitor.startMonitoring()
@@ -54,9 +42,10 @@ struct OllamaConnectionMonitorTests {
     }
 
     @Test @MainActor func restartIsANoOpWhileAlreadyRestarting() async {
+        let runtime = FakeOllamaRuntime()
         let monitor = OllamaConnectionMonitor(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .succeed(modelNames: []))),
-            homebrewLauncher: makeLauncher { _ in [] }
+            ollamaRuntime: runtime
         )
         async let first = monitor.restart()
         async let second = monitor.restart()
@@ -64,22 +53,32 @@ struct OllamaConnectionMonitorTests {
         #expect(!monitor.isRestarting)
     }
 
-    @Test @MainActor func restartRunsTheStartServiceCommandAndRechecks() async {
-        let processRunner = ScriptedProcessRunner { _ in [] }
-        let commandRunner = AllowlistedCommandRunner(
-            processRunner: processRunner,
-            manifest: manifest,
-            locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
-        )
+    @Test @MainActor func restartStartsTheRuntimeAndRechecks() async {
+        let runtime = FakeOllamaRuntime()
         let monitor = OllamaConnectionMonitor(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .succeed(modelNames: []))),
-            homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner)
+            ollamaRuntime: runtime
         )
 
         await monitor.restart()
 
-        #expect(processRunner.invocations == [["services", "start", "ollama"]])
+        #expect(runtime.startCount == 1)
         #expect(monitor.isReachable)
+        #expect(!monitor.isRestarting)
+    }
+
+    @Test @MainActor func aFailedRestartLeavesReachabilityToTheNextPoll() async {
+        let runtime = FakeOllamaRuntime()
+        runtime.startError = OllamaRuntimeError.serverDidNotBecomeReady
+        let monitor = OllamaConnectionMonitor(
+            healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .fail)),
+            ollamaRuntime: runtime
+        )
+        await monitor.checkOnce()
+
+        await monitor.restart()
+
+        #expect(!monitor.isReachable)
         #expect(!monitor.isRestarting)
     }
 }

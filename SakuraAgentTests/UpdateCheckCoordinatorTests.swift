@@ -6,6 +6,7 @@ import Foundation
 struct UpdateCheckCoordinatorTests {
     private func makeCoordinator(
         manifest: RequiredModelManifest,
+        ollamaUpdateAvailable: Bool = false,
         script: @escaping @Sendable ([String]) -> [String]
     ) -> UpdateCheckCoordinator {
         let processRunner = ScriptedProcessRunner(script: script)
@@ -14,8 +15,10 @@ struct UpdateCheckCoordinatorTests {
             manifest: manifest,
             locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
         )
-        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { true })
-        return UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner, manifest: manifest)
+        let runtime = FakeOllamaRuntime()
+        runtime.updateAvailable = ollamaUpdateAvailable
+        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, isOllamaUpdateAvailable: { await runtime.isUpdateAvailable() })
+        return UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner, ollamaRuntime: runtime, manifest: manifest)
     }
 
     @Test func checkForUpdatesReportsUpToDateForAnEmptyManifestWithNothingOutdated() async {
@@ -29,9 +32,7 @@ struct UpdateCheckCoordinatorTests {
 
     @Test func checkForUpdatesReportsAvailableUpdatesWhenOllamaIsOutdated() async {
         let manifest = RequiredModelManifest(models: [ManifestModelEntry(name: "qwen3:8b", required: true)])
-        let coordinator = makeCoordinator(manifest: manifest) { arguments in
-            arguments == ["outdated", "ollama"] ? ["ollama (0.1.0) < 0.2.0"] : []
-        }
+        let coordinator = makeCoordinator(manifest: manifest, ollamaUpdateAvailable: true) { _ in [] }
         await coordinator.checkForUpdates()
         #expect(coordinator.phase == .updatesAvailable(ollamaUpdateAvailable: true, modelNamesToRecheck: ["qwen3:8b"]))
     }
@@ -45,9 +46,7 @@ struct UpdateCheckCoordinatorTests {
 
     @Test func applyUpdatesRunsUpgradeThenPullsAndSucceeds() async {
         let manifest = RequiredModelManifest(models: [ManifestModelEntry(name: "qwen3:8b", required: true)])
-        let coordinator = makeCoordinator(manifest: manifest) { arguments in
-            arguments == ["outdated", "ollama"] ? ["ollama (0.1.0) < 0.2.0"] : ["ok"]
-        }
+        let coordinator = makeCoordinator(manifest: manifest, ollamaUpdateAvailable: true) { _ in ["ok"] }
         await coordinator.checkForUpdates()
         coordinator.applyUpdates(modelNames: ["qwen3:8b"])
 
@@ -80,25 +79,6 @@ struct UpdateCheckCoordinatorTests {
         #expect(coordinator.checklist.steps.count == 1)
     }
 
-    @Test func checkForUpdatesReportsFailureWhenHomebrewIsNotInstalled() async {
-        let manifest = RequiredModelManifest(models: [])
-        let processRunner = ScriptedProcessRunner { _ in [] }
-        let commandRunner = AllowlistedCommandRunner(
-            processRunner: processRunner,
-            manifest: manifest,
-            locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
-        )
-        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { false })
-        let coordinator = UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner)
-
-        await coordinator.checkForUpdates()
-
-        guard case .failed = coordinator.phase else {
-            Issue.record("Expected .failed, got \(coordinator.phase)")
-            return
-        }
-    }
-
     @Test func applyUpdatesFailsWhenAModelNameIsRejectedByTheCommandRunner() async {
         // The command runner validates `pullModel` names against its own
         // manifest; a checker reporting a name that manifest doesn't
@@ -111,8 +91,8 @@ struct UpdateCheckCoordinatorTests {
             locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
         )
         let checkerManifest = RequiredModelManifest(models: [ManifestModelEntry(name: "ghost-model", required: true)])
-        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: checkerManifest, isHomebrewInstalled: { true })
-        let coordinator = UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner)
+        let updateChecker = UpdateChecker(commandRunner: commandRunner, manifest: checkerManifest)
+        let coordinator = UpdateCheckCoordinator(updateChecker: updateChecker, commandRunner: commandRunner, ollamaRuntime: FakeOllamaRuntime())
 
         await coordinator.checkForUpdates()
         coordinator.applyUpdates(modelNames: ["ghost-model"])

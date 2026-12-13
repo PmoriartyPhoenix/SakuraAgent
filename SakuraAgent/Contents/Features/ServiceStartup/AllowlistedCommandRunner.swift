@@ -4,58 +4,25 @@ import Foundation
 /// never reaches `Process` — every case here fully determines its arguments,
 /// and `ollama pull` validates the model name against the manifest before use.
 nonisolated enum AllowlistedCommand: Equatable, Sendable {
-    case installOllama
-    case upgradeOllama
-    case startOllamaService
     case pullModel(name: String)
     /// A model the user typed in by hand (the "Other" field in the missing-
     /// model prompt). Not limited to the manifest, but the name must be a
     /// plain Ollama model reference — see `isValidUserChosenModelName`.
     case pullUserChosenModel(name: String)
-    /// Refreshes Homebrew's own formula/tap metadata (`brew update`). This is
-    /// what makes Homebrew itself, and its record of Ollama's dependency
-    /// versions, current — it must run before `checkOllamaOutdated` can give
-    /// a meaningful answer.
-    case refreshHomebrewMetadata
-    /// Asks Homebrew whether a newer Ollama formula (and therefore its pinned
-    /// dependencies) is available, without installing it.
-    case checkOllamaOutdated
 
-    fileprivate var executableName: String {
-        switch self {
-        case .installOllama, .upgradeOllama, .startOllamaService, .refreshHomebrewMetadata, .checkOllamaOutdated:
-            return "brew"
-        case .pullModel, .pullUserChosenModel:
-            return "ollama"
-        }
-    }
+    fileprivate var executableName: String { "ollama" }
 
     fileprivate var arguments: [String] {
         switch self {
-        case .installOllama:
-            return ["install", "ollama"]
-        case .upgradeOllama:
-            return ["upgrade", "ollama"]
-        case .startOllamaService:
-            return ["services", "start", "ollama"]
         case .pullModel(let name), .pullUserChosenModel(let name):
             return ["pull", name]
-        case .refreshHomebrewMetadata:
-            return ["update"]
-        case .checkOllamaOutdated:
-            return ["outdated", "ollama"]
         }
     }
 
     /// A human-readable label for the install checklist and console output.
     var displayDescription: String {
         switch self {
-        case .installOllama: return "Install Ollama"
-        case .upgradeOllama: return "Upgrade Ollama"
-        case .startOllamaService: return "Start Ollama service"
         case .pullModel(let name), .pullUserChosenModel(let name): return "Pull \(name)"
-        case .refreshHomebrewMetadata: return "Refresh Homebrew"
-        case .checkOllamaOutdated: return "Check Ollama for updates"
         }
     }
 }
@@ -69,7 +36,7 @@ nonisolated enum AllowlistedCommandError: Error, Equatable {
     case invalidModelName(String)
 }
 
-/// Runs only the fixed `AllowlistedCommand` cases, resolving `brew`/`ollama`
+/// Runs only the fixed `AllowlistedCommand` cases, resolving `ollama`
 /// to an absolute path and never invoking a shell. Model names passed to
 /// `pullModel` are validated against `RequiredModelManifest` first, so no
 /// free-form text from the model, a command, or user input is ever executed.
@@ -77,15 +44,28 @@ nonisolated struct AllowlistedCommandRunner {
     private let processRunner: any ProcessRunner
     private let manifest: RequiredModelManifest
     private let locateExecutable: @Sendable (String) -> URL?
+    private let commandEnvironment: @Sendable () -> [String: String]?
+    private let modelPuller: (any ModelPulling)?
 
+    /// - Parameters:
+    ///   - locateExecutable: finds the `ollama` program; by default the app's
+    ///     own copy (or, for an external server, one already on the Mac).
+    ///   - commandEnvironment: the environment commands run with, which must
+    ///     point `ollama` at the active server; `nil` inherits the app's.
+    ///   - modelPuller: downloads models through the server's API with real
+    ///     progress; when `nil` the `ollama pull` program is run instead.
     init(
         processRunner: any ProcessRunner,
         manifest: RequiredModelManifest,
-        locateExecutable: @escaping @Sendable (String) -> URL? = AllowlistedCommandRunner.defaultLocateExecutable
+        locateExecutable: @escaping @Sendable (String) -> URL? = AllowlistedCommandRunner.defaultLocateOllama,
+        commandEnvironment: @escaping @Sendable () -> [String: String]? = AllowlistedCommandRunner.defaultOllamaEnvironment,
+        modelPuller: (any ModelPulling)? = nil
     ) {
+        self.modelPuller = modelPuller
         self.processRunner = processRunner
         self.manifest = manifest
         self.locateExecutable = locateExecutable
+        self.commandEnvironment = commandEnvironment
     }
 
     func run(_ command: AllowlistedCommand) throws -> AsyncStream<ProcessOutputLine> {
@@ -100,11 +80,19 @@ nonisolated struct AllowlistedCommandRunner {
             throw AllowlistedCommandError.invalidModelName(name)
         }
 
+        // Downloads through the server's API: exact progress, no program to find.
+        if let modelPuller {
+            switch command {
+            case .pullModel(let name), .pullUserChosenModel(let name):
+                return modelPuller.pull(modelName: name)
+            }
+        }
+
         guard let executableURL = locateExecutable(command.executableName) else {
             throw AllowlistedCommandError.executableNotFound(command.executableName)
         }
 
-        return processRunner.run(executableURL: executableURL, arguments: command.arguments)
+        return processRunner.run(executableURL: executableURL, arguments: command.arguments, environment: commandEnvironment())
     }
 
     /// Letters, digits and `. _ - / :` only, starting with a letter or digit
@@ -116,7 +104,34 @@ nonisolated struct AllowlistedCommandRunner {
         return name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-/:".contains($0)) }
     }
 
+    /// The `ollama` program to run pulls with: the app's own downloaded copy
+    /// when it manages the server, otherwise one already on the Mac, with the
+    /// app's own copy as a last resort (it works as a client for any server).
+    static func defaultLocateOllama(_ name: String) -> URL? {
+        let ownCopy = EmbeddedOllamaPaths().installedBinaryURL
+        if OllamaServerSettingsStore().mode == .builtIn { return ownCopy }
+        let knownLocations = [
+            "/opt/homebrew/bin/ollama",
+            "/usr/local/bin/ollama",
+            "/Applications/Ollama.app/Contents/Resources/ollama",
+        ]
+        for path in knownLocations where FileManager.default.isExecutableFile(atPath: path) {
+            return URL(fileURLWithPath: path)
+        }
+        return ownCopy
+    }
+
+    /// Points `ollama pull` at the active server (the CLI reads `OLLAMA_HOST`).
+    static func defaultOllamaEnvironment() -> [String: String]? {
+        let baseURL = OllamaServerSettingsStore().baseURL
+        guard let host = baseURL.host else { return nil }
+        var environment = ProcessInfo.processInfo.environment
+        environment["OLLAMA_HOST"] = baseURL.port.map { "\(host):\($0)" } ?? host
+        return environment
+    }
+
     /// Checks the two standard Homebrew install locations (Apple Silicon and Intel).
+    /// Still used to find Homebrew for the optional Node and Python offers.
     static func defaultLocateExecutable(_ name: String) -> URL? {
         let candidates = [
             "/opt/homebrew/bin/\(name)",

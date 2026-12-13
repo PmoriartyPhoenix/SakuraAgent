@@ -5,9 +5,9 @@ import Observation
 /// drop mid-chat surfaces an error banner with a one-click restart rather
 /// than failing silently inside ManifoldKit's own error handling (plan:
 /// "Error banners for Ollama dropping mid-chat, with a one-click restart
-/// prompt"). Reuses Phase 1's `OllamaServiceHealthChecker` and
-/// `HomebrewServiceLauncher` rather than building a second health-check
-/// path.
+/// prompt"). Reuses Phase 1's `OllamaServiceHealthChecker` and the
+/// `OllamaRuntimeManaging` runtime rather than building a second
+/// health-check path.
 @MainActor
 @Observable
 final class OllamaConnectionMonitor {
@@ -15,17 +15,17 @@ final class OllamaConnectionMonitor {
     private(set) var isRestarting = false
 
     private let healthChecker: OllamaServiceHealthChecker
-    private let homebrewLauncher: HomebrewServiceLauncher
+    private let ollamaRuntime: any OllamaRuntimeManaging
     private let pollInterval: Duration
     private var pollTask: Task<Void, Never>?
 
     init(
         healthChecker: OllamaServiceHealthChecker = OllamaServiceHealthChecker(),
-        homebrewLauncher: HomebrewServiceLauncher,
+        ollamaRuntime: any OllamaRuntimeManaging,
         pollInterval: Duration = .seconds(15)
     ) {
         self.healthChecker = healthChecker
-        self.homebrewLauncher = homebrewLauncher
+        self.ollamaRuntime = ollamaRuntime
         self.pollInterval = pollInterval
     }
 
@@ -61,7 +61,7 @@ final class OllamaConnectionMonitor {
         isRestarting = true
         defer { isRestarting = false }
         do {
-            for await _ in try homebrewLauncher.startOllamaService() {}
+            try await ollamaRuntime.start()
         } catch {
             // Leave `isReachable` as-is; the next poll tick reports the
             // real state rather than this call guessing at it.

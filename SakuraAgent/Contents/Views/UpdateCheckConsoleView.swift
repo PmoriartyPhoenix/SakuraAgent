@@ -97,7 +97,7 @@ struct UpdateCheckConsoleView: View {
                 .help(appString("Download and install the available updates"))
 
             case .applyingUpdates:
-                InstallStepChecklistView(checklist: coordinator.checklist)
+                InstallStepChecklistView(checklist: coordinator.checklist, runningProgress: { coordinator.runningProgress(forStep: $0) })
                 ScrollView {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(coordinator.consoleLines.enumerated()), id: \.offset) { _, line in

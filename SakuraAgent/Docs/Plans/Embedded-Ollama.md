@@ -1,6 +1,6 @@
 # Embedded Ollama (app-managed server, with external Ollama support)
 
-**Status:** Proposed — not started. Independent of `Cloud-Connectors.md` and `Homework-Page-Scan.md`.
+**Status:** Implemented (built-in server, no Homebrew for Ollama); manual verification on a second user account pending. See `Docs/Decisions/Embedded-Ollama.md`. Independent of `Cloud-Connectors.md` and `Homework-Page-Scan.md`.
 
 `AGENTS.md` says the app is **Ollama first**. Today that depends on the user installing Ollama through Homebrew and the app starting it (`HomebrewServiceLauncher`). This plan lets the app download and run its own private Ollama, the way it already manages SearXNG (`SearxngServiceController`), while still working with an Ollama the user already runs.
 
@@ -17,24 +17,24 @@
 | Integrity | Pin to a release tag, verify the published SHA-256, check the code signature with `codesign --verify`, refuse on mismatch. | The app executes what it downloads. |
 
 ## Checklist
-- [ ] Find the current official release and its asset name, checksum and signing details
-- [ ] Verify whether that release honours `OLLAMA_HOST=unix://…` on macOS (decide socket vs random loopback port)
-- [ ] `OllamaServerMode` setting: automatic (default), embedded, external — and its store
+- [x] Find the current official release and its asset name, checksum and signing details
+- [x] Verify whether that release honours `OLLAMA_HOST=unix://…` on macOS (decide socket vs random loopback port)
+- [x] `OllamaServerMode` setting: automatic (default), embedded, external — and its store
 - [ ] `ExternalOllamaDetector` (probe `/api/version` on the default and saved addresses)
-- [ ] `OllamaInstallPaths` / `OllamaInstaller` (download, checksum, signature check, extract, quarantine handling)
-- [ ] `OllamaServiceController` (start `ollama serve` as a child, readiness poll, stop on quit, crash restart limit)
-- [ ] Private environment for the child (`OLLAMA_HOST`, `OLLAMA_MODELS`, no inherited proxies or `OLLAMA_*` leakage)
-- [ ] Startup: Homebrew check becomes an informational, non-blocking step (passes with "not installed — optional"); new "Check Ollama" flow replaces the Homebrew install/start prompts when embedded
+- [x] `OllamaInstallPaths` / `OllamaInstaller` (download, checksum, signature check, extract, quarantine handling)
+- [x] `OllamaServiceController` (start `ollama serve` as a child, readiness poll, stop on quit, crash restart limit)
+- [x] Private environment for the child (`OLLAMA_HOST`, `OLLAMA_MODELS`, no inherited proxies or `OLLAMA_*` leakage)
+- [x] Startup: Homebrew check becomes an informational, non-blocking step (passes with "not installed — optional"); new "Check Ollama" flow replaces the Homebrew install/start prompts when embedded
 - [ ] Offer Homebrew without requiring it: an "Install with Homebrew instead" choice in the Ollama prompt and in Settings, shown only when Homebrew is present or the user opts in; Homebrew-managed Ollama is treated as an external server (start/stop through `brew services` only when the user picked it)
-- [ ] `UpdateChecker` and `OllamaConnectionMonitor` stop assuming Homebrew: embedded updates use the release check, Homebrew's `outdated` query runs only for a Homebrew-managed Ollama
+- [x] `UpdateChecker` and `OllamaConnectionMonitor` stop assuming Homebrew: embedded updates use the release check, Homebrew's `outdated` query runs only for a Homebrew-managed Ollama
 - [ ] SearXNG Python fallback: the Homebrew `python@3.13` install stays an offered step, not an assumed one; a missing Homebrew gives a clear message listing other ways to get Python
-- [ ] Base URL provider so every Ollama call site and ManifoldKit's `quickStart` use the active server's address
-- [ ] Settings → Ollama Server: mode picker, detected-external status, embedded version/state, models folder, Repair/Reinstall, "Use external instead"
-- [ ] Update path: check release version, offer update, keep the previous binary until the new one passes readiness
-- [ ] `AppDelegate` quit hook stops the embedded server (not an external one)
-- [ ] Model pulls use the active server (`ollama pull` via the embedded binary or the HTTP pull API)
-- [ ] Disk-space and first-run progress UI for the download
-- [ ] Tests (list below), build, full suite
+- [x] Base URL provider so every Ollama call site and ManifoldKit's `quickStart` use the active server's address
+- [x] Settings → Ollama Server: mode picker, detected-external status, embedded version/state, models folder, Repair/Reinstall, "Use external instead"
+- [x] Update path: check release version, offer update, keep the previous binary until the new one passes readiness
+- [x] `AppDelegate` quit hook stops the embedded server (not an external one)
+- [x] Model pulls use the active server (`ollama pull` via the embedded binary or the HTTP pull API)
+- [x] Disk-space and first-run progress UI for the download
+- [x] Tests (list below), build, full suite
 - [ ] Manual verification (list below)
 - [ ] Update `AGENTS.md` "Adding a new LLM / model" if any step changes; add a Phase 8 decision note
 

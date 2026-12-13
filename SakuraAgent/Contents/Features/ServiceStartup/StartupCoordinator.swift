@@ -5,12 +5,9 @@ import Observation
 /// splash screen shows.
 enum StartupPhase: Equatable {
     case checking
-    case homebrewMissing
     case promptInstallOllama
     case declinedInstallOllama
     case installingOllama
-    case promptStartOllama
-    case declinedStartOllama
     case startingOllama
     case promptPullMissingModels([String])
     case pullingModels
@@ -20,12 +17,12 @@ enum StartupPhase: Equatable {
 }
 
 private enum StartupStepID {
-    static let checkHomebrew = "checkHomebrew"
     static let checkOllamaInstalled = "checkOllamaInstalled"
     static let checkOllamaRunning = "checkOllamaRunning"
     static let checkRequiredModels = "checkRequiredModels"
     static let fetchKanjiGradeData = "fetchKanjiGradeData"
     static let fetchDictionaryData = "fetchDictionaryData"
+    static let updateDictionaryData = "updateDictionaryData"
     static let checkSympyAvailability = "checkSympyAvailability"
     static let checkForOllamaUpdates = "checkForOllamaUpdates"
     static let installSympy = "installSympy"
@@ -45,19 +42,19 @@ private enum StartupStepID {
 /// of all — the bottom of the right-hand column.
 nonisolated enum StartupChecklistLayout {
     static let longRunningStepIDs: Set<String> = [
-        "fetchKanjiGradeData", "fetchDictionaryData", "installSympy", "installMathSteps",
+        "fetchKanjiGradeData", "fetchDictionaryData", "updateDictionaryData", "installSympy", "installMathSteps",
         "upgradeDependencies", "checkSearxngInstalled", "startSearxng", "maintainUserPreferenceMemory",
     ]
     static let lastStepID = "checkForOllamaUpdates"
 }
 
-/// Drives the Phase 1 startup flow end to end: Homebrew present, Ollama
-/// installed, Ollama running, required models present — prompting before any
-/// fix-it action and polling after starting the service, per the plan's
-/// "Startup flow" and "Error states" sections. `SplashScreenView` and
-/// `InstallProgressConsoleView` render `phase`, `checklist`, and
-/// `consoleLines`; neither talks to `ProcessRunner` or
-/// `OllamaServiceHealthChecker` directly.
+/// Drives the Phase 1 startup flow end to end: Ollama installed, Ollama
+/// running, required models present — prompting before any fix-it action and
+/// polling after starting the service, per the plan's "Startup flow" and
+/// "Error states" sections. Ollama is the app's own built-in copy (or the
+/// user's external server), so no package manager is involved. `SplashScreenView` renders
+/// `phase`, `checklist`, and `consoleLines`; it never talks to `ProcessRunner`
+/// or `OllamaServiceHealthChecker` directly.
 ///
 /// All user-facing text here is wrapped in `String(localized:)` so it goes
 /// through the String Catalog (Phase 3) instead of staying hardcoded
@@ -70,6 +67,11 @@ final class StartupCoordinator {
     /// Live output from whatever allowlisted command is currently running,
     /// for the install console pane. Cleared at the start of each action.
     private(set) var consoleLines: [String] = []
+    /// Real download progress (0...1) for the checklist rows that are
+    /// downloading right now, keyed by step ID.
+    private(set) var stepProgress: [String: Double] = [:]
+    /// The most recent download progress, for the bar at the bottom of the window.
+    private(set) var currentDownloadFraction: Double?
     /// Optional models not currently installed, offered once `phase` reaches
     /// `.ready` (plan: "optional models are offered but never block
     /// startup"). Pulling one (`userConfirmedPullOptionalModel`) doesn't
@@ -150,7 +152,7 @@ final class StartupCoordinator {
     private let searxngService: SearxngServiceController
     private var modelCatalog: ModelCapabilityCatalog
     private let healthChecker: OllamaServiceHealthChecker
-    private let homebrewLauncher: HomebrewServiceLauncher
+    private let ollamaRuntime: any OllamaRuntimeManaging
     private let commandRunner: AllowlistedCommandRunner
     private let manifest: RequiredModelManifest
     private let kyoikuKanjiFetcher: KyoikuKanjiFetcher
@@ -163,8 +165,6 @@ final class StartupCoordinator {
     private let updateChecker: UpdateChecker
     private let userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer
     private let enabledConnectorServices: @Sendable () -> [ConnectorService]
-    private let isHomebrewInstalled: @Sendable () -> Bool
-    private let isOllamaInstalled: @Sendable () -> Bool
     private let hasSufficientDiskSpace: @Sendable () -> Bool
     private let pollInterval: Duration
     private let maxPollAttempts: Int
@@ -185,7 +185,7 @@ final class StartupCoordinator {
 
     init(
         healthChecker: OllamaServiceHealthChecker,
-        homebrewLauncher: HomebrewServiceLauncher,
+        ollamaRuntime: any OllamaRuntimeManaging,
         commandRunner: AllowlistedCommandRunner,
         manifest: RequiredModelManifest,
         searxngService: SearxngServiceController,
@@ -199,8 +199,6 @@ final class StartupCoordinator {
         runtimeUpdater: (any RuntimeDependencyUpdating)? = nil,
         updateChecker: UpdateChecker? = nil,
         userPreferenceMemoryMaintainer: UserPreferenceMemoryMaintainer = UserPreferenceMemoryMaintainer(store: UserPreferenceMemoryStore()),
-        isHomebrewInstalled: @escaping @Sendable () -> Bool = HomebrewServiceLauncher.defaultIsHomebrewInstalled,
-        isOllamaInstalled: @escaping @Sendable () -> Bool = { AllowlistedCommandRunner.defaultLocateExecutable("ollama") != nil },
         hasSufficientDiskSpace: @escaping @Sendable () -> Bool = { DiskSpaceChecker.hasSufficientSpaceForModelPull() },
         enabledConnectorServices: @escaping @Sendable () -> [ConnectorService] = { ConnectorAvailability().enabledReadyCloudServices() },
         pollInterval: Duration = .seconds(1),
@@ -208,7 +206,7 @@ final class StartupCoordinator {
         stepPacingDelay: Duration = .milliseconds(350)
     ) {
         self.healthChecker = healthChecker
-        self.homebrewLauncher = homebrewLauncher
+        self.ollamaRuntime = ollamaRuntime
         self.commandRunner = commandRunner
         self.manifest = manifest
         self.searxngService = searxngService
@@ -220,10 +218,8 @@ final class StartupCoordinator {
         self.nodeCommandRunner = nodeCommandRunner
         self.runtimeUpdater = runtimeUpdater
         self.mathStepsAvailabilityChecker = mathStepsAvailabilityChecker ?? MathStepsAvailabilityChecker(commandRunner: nodeCommandRunner)
-        self.updateChecker = updateChecker ?? UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: isHomebrewInstalled)
+        self.updateChecker = updateChecker ?? UpdateChecker(commandRunner: commandRunner, manifest: manifest, isOllamaUpdateAvailable: { await ollamaRuntime.isUpdateAvailable() })
         self.userPreferenceMemoryMaintainer = userPreferenceMemoryMaintainer
-        self.isHomebrewInstalled = isHomebrewInstalled
-        self.isOllamaInstalled = isOllamaInstalled
         self.hasSufficientDiskSpace = hasSufficientDiskSpace
         self.enabledConnectorServices = enabledConnectorServices
         self.pollInterval = pollInterval
@@ -231,7 +227,6 @@ final class StartupCoordinator {
         self.stepPacingDelay = stepPacingDelay
 
         self.checklist = InstallStepChecklist(steps: [
-            InstallStep(id: StartupStepID.checkHomebrew, title: appString("Check Homebrew")),
             InstallStep(id: StartupStepID.checkOllamaInstalled, title: appString("Check Ollama is installed")),
             InstallStep(id: StartupStepID.checkOllamaRunning, title: appString("Check Ollama is running")),
             InstallStep(id: StartupStepID.checkRequiredModels, title: appString("Check required models")),
@@ -243,18 +238,9 @@ final class StartupCoordinator {
     func start() async {
         phase = .checking
 
-        checklist.start(StartupStepID.checkHomebrew)
-        await pace()
-        guard isHomebrewInstalled() else {
-            checklist.fail(StartupStepID.checkHomebrew, message: appString("Homebrew was not found"))
-            phase = .homebrewMissing
-            return
-        }
-        checklist.succeed(StartupStepID.checkHomebrew)
-
         checklist.start(StartupStepID.checkOllamaInstalled)
         await pace()
-        guard isOllamaInstalled() else {
+        guard ollamaRuntime.isInstalled else {
             checklist.fail(StartupStepID.checkOllamaInstalled, message: appString("Ollama is not installed"))
             phase = .promptInstallOllama
             return
@@ -285,14 +271,6 @@ final class StartupCoordinator {
     /// with a Retry path, rather than silently doing nothing.
     func userDeclinedInstallOllama() {
         phase = .declinedInstallOllama
-    }
-
-    func userConfirmedStartOllama() {
-        runningTask = Task { [weak self] in await self?.performStartOllama() }
-    }
-
-    func userDeclinedStartOllama() {
-        phase = .declinedStartOllama
     }
 
     func userConfirmedPullMissingModels() {
@@ -331,10 +309,18 @@ final class StartupCoordinator {
     /// itself never throws, so there's no failure state to show here beyond
     /// the checklist row simply not appearing to succeed.
     func fetchDictionaryDataIfNeeded() async {
-        checklist.appendStep(id: StartupStepID.fetchDictionaryData, title: appString("Fetch dictionary data"))
+        // Step 1: load what is already on disk, so lookups work right away.
+        checklist.appendStep(id: StartupStepID.fetchDictionaryData, title: appString("Load dictionaries"))
         checklist.start(StartupStepID.fetchDictionaryData)
-        await dictionaryUpdateCoordinator.updateIfNeeded()
+        dictionaryUpdateCoordinator.loadEnabledFromDiskCache()
         checklist.succeed(StartupStepID.fetchDictionaryData)
+
+        // Step 2, its own row: download newer data for any dictionary that is due.
+        // Never fails the row — offline just keeps the loaded copy.
+        checklist.appendStep(id: StartupStepID.updateDictionaryData, title: appString("Update dictionaries"))
+        checklist.start(StartupStepID.updateDictionaryData)
+        await dictionaryUpdateCoordinator.updateDueDatasets()
+        checklist.succeed(StartupStepID.updateDictionaryData)
     }
 
     /// Checks whether `sympy` is importable by the system's `python3` —
@@ -503,10 +489,45 @@ final class StartupCoordinator {
         }
     }
 
+    /// Records real download progress for a checklist row, scaled into
+    /// `lower...upper` when the row covers several downloads in turn.
+    private func setProgress(_ fraction: Double, step stepID: String, from lower: Double = 0, to upper: Double = 1) {
+        let scaled = lower + (upper - lower) * min(max(fraction, 0), 1)
+        stepProgress[stepID] = scaled
+        currentDownloadFraction = scaled
+    }
+
+    private func clearProgress(step stepID: String) {
+        stepProgress[stepID] = nil
+        currentDownloadFraction = stepProgress.values.max()
+    }
+
+    /// Passes an install's console lines and real progress on to the UI.
+    private func installReporter(step stepID: String, from lower: Double = 0, to upper: Double = 1) -> @Sendable (OllamaInstallEvent) -> Void {
+        { [weak self] event in
+            Task { @MainActor [weak self] in
+                switch event {
+                case .message(let line): self?.consoleLines.append(line)
+                case .progress(let fraction): self?.setProgress(fraction, step: stepID, from: lower, to: upper)
+                }
+            }
+        }
+    }
+
+    /// Runs a pull, appending its output and following its real progress.
+    private func streamPull(_ command: AllowlistedCommand, step stepID: String, from lower: Double = 0, to upper: Double = 1) async throws {
+        for await line in try commandRunner.run(command) {
+            try Task.checkCancellation()
+            consoleLines.append(line.text)
+            if let fraction = line.fraction { setProgress(fraction, step: stepID, from: lower, to: upper) }
+        }
+    }
+
     /// Progress (0...1) for a checklist row that belongs to the search
     /// engine while it installs or starts; `nil` for every other row, which
     /// keeps its normal spinner.
     func runningProgress(forStep stepID: String) -> Double? {
+        if let downloadProgress = stepProgress[stepID] { return downloadProgress }
         guard isSearchSetupInProgress, stepID == StartupStepID.checkSearxngInstalled || stepID == StartupStepID.startSearxng else { return nil }
         return searxngService.overallProgress()
     }
@@ -607,13 +628,21 @@ final class StartupCoordinator {
     /// happens through Settings' confirmed `UpdateCheckCoordinator` flow.
     func checkForOllamaUpdatesIfNeeded() async {
         checklist.appendStep(id: StartupStepID.checkForOllamaUpdates, title: appString("Check for updates"))
+        // This runs alongside the Ollama checks, so the server may not be up yet. Comparing
+        // models needs the server's list of installed models; without it every model looks
+        // "not installed" and nothing would ever be reported as outdated. Wait for it first.
+        guard await waitForOllamaToAnswer() else {
+            checklist.cancel(StartupStepID.checkForOllamaUpdates)
+            hasFinishedUpdateCheck = true
+            return
+        }
         checklist.start(StartupStepID.checkForOllamaUpdates)
         do {
             let result = try await updateChecker.checkForUpdates()
             isOllamaUpgradeAvailable = result.ollamaUpdateAvailable
             outdatedModelNames = result.outdatedModelNames ?? []
             let runtimeUpdates = await runtimeUpdater?.checkForUpdates() ?? []
-            // Only system tools (Homebrew's Node and Python, Ollama) are
+            // Only system tools (Homebrew's Node and Python) are
             // offered. SymPy and mathsteps live in the app's own venv/folder,
             // so their upgrades are applied quietly.
             runtimeUpdatesAvailable = runtimeUpdates.filter { !Self.isAppLocalRuntimeUpdate($0) }
@@ -623,6 +652,31 @@ final class StartupCoordinator {
             checklist.fail(StartupStepID.checkForOllamaUpdates, message: "\(error)")
         }
         hasFinishedUpdateCheck = true
+    }
+
+    /// Waits until Ollama answers, so the update check sees the installed models.
+    /// - Returns `false` when startup ended without a running server (declined, failed or
+    ///   cancelled install) or the task was cancelled: the check is skipped.
+    /// - While the user is deciding on the install prompt, or Ollama is being installed or
+    ///   started, it keeps waiting, since the check is only useful afterwards.
+    /// - If startup itself never moves on from `.checking` (no start in progress), it stops
+    ///   waiting after `maxPollAttempts` tries and returns `true`, so it can never hang.
+    private func waitForOllamaToAnswer() async -> Bool {
+        var attemptsWhileChecking = 0
+        while !Task.isCancelled {
+            if case .reachable = await healthChecker.checkHealth() { return true }
+            switch phase {
+            case .failed, .cancelled, .declinedInstallOllama:
+                return false
+            case .checking:
+                attemptsWhileChecking += 1
+                if attemptsWhileChecking >= maxPollAttempts { return true }
+            default:
+                break
+            }
+            try? await Task.sleep(for: pollInterval)
+        }
+        return false
     }
 
     /// SymPy (app venv) and mathsteps (app folder) — nothing outside the
@@ -654,12 +708,17 @@ final class StartupCoordinator {
         consoleLines = []
         checklist.appendStep(id: StartupStepID.upgradeDependencies, title: appString("Upgrade Ollama, models and runtime tools"))
         checklist.start(StartupStepID.upgradeDependencies)
+        defer { clearProgress(step: StartupStepID.upgradeDependencies) }
         do {
+            // The row covers the server update and each model in turn; each part
+            // fills its own share of the ring with its real progress.
+            let partCount = (isOllamaUpgradeAvailable ? 1 : 0) + outdatedModelNames.count
+            var partIndex = 0
+            func share(_ index: Int) -> (Double, Double) { (Double(index) / Double(max(partCount, 1)), Double(index + 1) / Double(max(partCount, 1))) }
             if isOllamaUpgradeAvailable {
-                for await line in try commandRunner.run(.upgradeOllama) {
-                    try Task.checkCancellation()
-                    consoleLines.append(line.text)
-                }
+                let (lower, upper) = share(partIndex)
+                try await ollamaRuntime.updateToLatest(report: installReporter(step: StartupStepID.upgradeDependencies, from: lower, to: upper))
+                partIndex += 1
                 isOllamaUpgradeAvailable = false
             }
             if let runtimeUpdater {
@@ -669,16 +728,17 @@ final class StartupCoordinator {
                         try Task.checkCancellation()
                         consoleLines.append(line.text)
                     }
+                    // The search engine keeps running the old version until it is restarted.
+                    if case .searxngUpgrade = command { await searxngService.restart() }
                 }
                 // Informational entries stay listed; everything upgradable is done.
                 runtimeUpdatesAvailable = runtimeUpdatesAvailable.filter { $0.upgrade == nil }
             }
             // Model updates: `ollama pull` only downloads the layers that changed.
             for modelName in outdatedModelNames {
-                for await line in try commandRunner.run(.pullModel(name: modelName)) {
-                    try Task.checkCancellation()
-                    consoleLines.append(line.text)
-                }
+                let (lower, upper) = share(partIndex)
+                try await streamPull(.pullModel(name: modelName), step: StartupStepID.upgradeDependencies, from: lower, to: upper)
+                partIndex += 1
             }
             outdatedModelNames = []
             try Task.checkCancellation()
@@ -751,11 +811,9 @@ final class StartupCoordinator {
         phase = .installingOllama
         consoleLines = []
         checklist.start(StartupStepID.checkOllamaInstalled)
+        defer { clearProgress(step: StartupStepID.checkOllamaInstalled) }
         do {
-            for await line in try homebrewLauncher.installOllama() {
-                try Task.checkCancellation()
-                consoleLines.append(line.text)
-            }
+            try await ollamaRuntime.install(report: installReporter(step: StartupStepID.checkOllamaInstalled))
             try Task.checkCancellation()
         } catch is CancellationError {
             checklist.cancel(StartupStepID.checkOllamaInstalled)
@@ -766,7 +824,7 @@ final class StartupCoordinator {
             phase = .failed(message: appString("Couldn't install Ollama: \(String(describing: error))"))
             return
         }
-        guard isOllamaInstalled() else {
+        guard ollamaRuntime.isInstalled else {
             let message = appString("Install finished but Ollama still isn't found")
             checklist.fail(StartupStepID.checkOllamaInstalled, message: message)
             phase = .failed(message: message)
@@ -781,18 +839,16 @@ final class StartupCoordinator {
         consoleLines = []
         checklist.start(StartupStepID.checkOllamaRunning)
         do {
-            for await line in try homebrewLauncher.startOllamaService() {
-                try Task.checkCancellation()
-                consoleLines.append(line.text)
-            }
+            // Returns once the server answers, so the poll below confirms the model list.
+            try await ollamaRuntime.start()
             try Task.checkCancellation()
         } catch is CancellationError {
             checklist.cancel(StartupStepID.checkOllamaRunning)
             phase = .cancelled
             return
         } catch {
-            checklist.fail(StartupStepID.checkOllamaRunning, message: "\(error)")
-            phase = .failed(message: appString("Couldn't start Ollama: \(String(describing: error))"))
+            checklist.fail(StartupStepID.checkOllamaRunning, message: error.localizedDescription)
+            phase = .failed(message: appString("Couldn't start Ollama: \(error.localizedDescription)"))
             return
         }
 
@@ -832,11 +888,9 @@ final class StartupCoordinator {
             let stepID = StartupStepID.pullModel(modelName)
             checklist.appendStep(id: stepID, title: appString("Pull \(modelName)"))
             checklist.start(stepID)
+            defer { clearProgress(step: stepID) }
             do {
-                for await line in try commandRunner.run(.pullModel(name: modelName)) {
-                    try Task.checkCancellation()
-                    consoleLines.append(line.text)
-                }
+                try await streamPull(.pullModel(name: modelName), step: stepID)
                 try Task.checkCancellation()
                 checklist.succeed(stepID)
                 installedAfterPull.append(modelName)
@@ -866,11 +920,9 @@ final class StartupCoordinator {
         let stepID = StartupStepID.pullModel(modelName)
         checklist.appendStep(id: stepID, title: appString("Pull \(modelName)"))
         checklist.start(stepID)
+        defer { clearProgress(step: stepID) }
         do {
-            for await line in try commandRunner.run(.pullModel(name: modelName)) {
-                try Task.checkCancellation()
-                consoleLines.append(line.text)
-            }
+            try await streamPull(.pullModel(name: modelName), step: stepID)
             try Task.checkCancellation()
             checklist.succeed(stepID)
             optionalModelNamesAvailable.removeAll { $0 == modelName }
@@ -888,7 +940,13 @@ final class StartupCoordinator {
         switch await healthChecker.checkHealth() {
         case .unreachable:
             checklist.fail(StartupStepID.checkOllamaRunning, message: appString("Ollama isn't running"))
-            phase = .promptStartOllama
+            if ollamaRuntime.managesServerProcess {
+                // The app's own private server: starting it needs no prompt.
+                await performStartOllama()
+            } else {
+                // An external server is the user's to run; say where we looked.
+                phase = .failed(message: appString("Couldn't reach Ollama at \(OllamaServerSettingsStore().baseURL.absoluteString). Start it, or switch to the built-in server in Settings, then retry."))
+            }
         case .reachable(let installedModelNames):
             checklist.succeed(StartupStepID.checkOllamaRunning)
             await checkRequiredModels(installedModelNames: installedModelNames)
@@ -982,10 +1040,8 @@ final class StartupCoordinator {
         isInstallingCoverageModels = true
         consoleLines = []
         do {
-            for await line in try commandRunner.run(.pullUserChosenModel(name: name)) {
-                try Task.checkCancellation()
-                consoleLines.append(line.text)
-            }
+            defer { clearProgress(step: "pullCustomModel") }
+            try await streamPull(.pullUserChosenModel(name: name), step: "pullCustomModel")
         } catch {
             lastCustomInstallError = appString("Couldn't install \(name): \(String(describing: error))")
             isInstallingCoverageModels = false

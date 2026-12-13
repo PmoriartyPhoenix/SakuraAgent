@@ -7,6 +7,7 @@ import SwiftUI
 struct StartupStatusSectionView: View {
     let startupCoordinator: StartupCoordinator
     let searxngService: SearxngServiceController
+    let connectionMonitor: OllamaConnectionMonitor
 
     @State private var isRerunningChecks = false
 
@@ -18,6 +19,13 @@ struct StartupStatusSectionView: View {
                 onDismiss: { startupCoordinator.dismissFailedStep($0) },
                 runningProgress: { startupCoordinator.runningProgress(forStep: $0) }
             )
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(appString("Ollama"))
+                ollamaStatusRow
+            }
 
             Divider()
 
@@ -57,6 +65,38 @@ struct StartupStatusSectionView: View {
             }
         }
         .padding(.horizontal, 24)
+        // Refresh the Ollama status each time the section is shown.
+        .task { await connectionMonitor.checkOnce() }
+    }
+
+    /// Mirrors the search engine's row: green "Running" with a Restart button,
+    /// or red "Not running" with a Start button.
+    @ViewBuilder
+    private var ollamaStatusRow: some View {
+        HStack {
+            if connectionMonitor.isRestarting {
+                Text(appString("Starting…"))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                ProgressView().controlSize(.small)
+            } else if connectionMonitor.isReachable {
+                Text(appString("Running"))
+                    .foregroundStyle(.green)
+                Spacer()
+                Button(appString("Restart")) {
+                    Task { await connectionMonitor.restart() }
+                }
+                .help(appString("Restart the Ollama service"))
+            } else {
+                Text(appString("Not running"))
+                    .foregroundStyle(.red)
+                Spacer()
+                Button(appString("Start")) {
+                    Task { await connectionMonitor.restart() }
+                }
+                .help(appString("Start the Ollama service"))
+            }
+        }
     }
 
     @ViewBuilder

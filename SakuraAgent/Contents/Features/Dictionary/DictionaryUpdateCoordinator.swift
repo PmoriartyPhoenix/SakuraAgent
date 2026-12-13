@@ -40,10 +40,23 @@ nonisolated struct DictionaryUpdateCoordinator {
     /// Never throws — a failed fetch for one dataset just leaves that
     /// dataset's existing (possibly empty) data in place.
     func updateIfNeeded() async {
-        for dataset in DictionaryCatalog.all {
-            guard fetchCache.isEnabled(dataset.id) else { continue }
+        loadEnabledFromDiskCache()
+        await updateDueDatasets()
+    }
+
+    /// Startup step 1: puts every enabled dataset's cached copy into the
+    /// index, so lookups work immediately and offline.
+    func loadEnabledFromDiskCache() {
+        for dataset in DictionaryCatalog.all where fetchCache.isEnabled(dataset.id) {
             loadFromDiskCacheIfPresent(dataset.id)
-            guard fetchCache.isDue(for: dataset.id) else { continue }
+        }
+    }
+
+    /// Startup step 2: downloads and re-indexes each enabled dataset that was
+    /// never fetched or is due for its periodic re-check. Never throws.
+    func updateDueDatasets() async {
+        for dataset in DictionaryCatalog.all {
+            guard fetchCache.isEnabled(dataset.id), fetchCache.isDue(for: dataset.id) else { continue }
             await fetchParseAndIndex(dataset)
         }
     }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Tells whether the app's private SearXNG instance is fully provisioned at
-/// the pinned commit, so `StartupCoordinator` can skip straight to starting
+/// Tells whether the app's private SearXNG instance is fully provisioned (at the
+/// pinned commit or a newer one the upgrade installed), so `StartupCoordinator` can skip straight to starting
 /// it instead of re-running every install step on every launch.
 nonisolated struct SearxngInstallationChecker: Sendable {
     private let paths: SearxngPaths
@@ -14,9 +14,10 @@ nonisolated struct SearxngInstallationChecker: Sendable {
 
     func isInstalled() async -> Bool {
         guard FileManager.default.isExecutableFile(atPath: paths.venvPythonURL.path) else { return false }
+        // Any recorded commit counts: the upgrade moves the install past the pinned one.
         guard
             let recordedVersion = try? String(contentsOf: paths.sourceVersionFile, encoding: .utf8),
-            recordedVersion.trimmingCharacters(in: .whitespacesAndNewlines) == SearxngSourceDownloader.pinnedCommit
+            SearxngSourceDownloader.isValidCommit(recordedVersion.trimmingCharacters(in: .whitespacesAndNewlines))
         else { return false }
         guard let stream = try? commandRunner.run(.checkSearxngImportable) else { return false }
         var sawOK = false

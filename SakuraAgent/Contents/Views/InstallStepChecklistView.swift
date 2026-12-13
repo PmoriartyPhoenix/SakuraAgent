@@ -1,14 +1,13 @@
 import SwiftUI
 
 /// Renders an `InstallStepChecklist` as a list of rows, each with an icon for
-/// its current state. Shared by `SplashScreenView` and
-/// `InstallProgressConsoleView` so the two surfaces never drift apart.
+/// its current state. Shared by `SplashScreenView` and the Settings update list.
 ///
 /// `onRetry`/`onDismiss` are only passed by `SplashScreenView`, for its
 /// non-blocking checks (kanji data, update check) that can fail without
 /// blocking startup: a failed row there shows inline Retry/Dismiss buttons.
-/// `InstallProgressConsoleView` leaves both `nil` — its failures already
-/// have a phase-level Retry button, so no per-row action is offered.
+/// Other callers leave both `nil` — their failures already have a
+/// phase-level Retry button, so no per-row action is offered.
 struct InstallStepChecklistView: View {
     let checklist: InstallStepChecklist
     var onRetry: ((String) -> Void)? = nil

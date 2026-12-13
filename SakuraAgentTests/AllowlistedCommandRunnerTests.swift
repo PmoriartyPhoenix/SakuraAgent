@@ -38,25 +38,32 @@ struct AllowlistedCommandRunnerTests {
             locateExecutable: { _ in nil }
         )
 
-        #expect(throws: AllowlistedCommandError.executableNotFound("brew")) {
-            try runner.run(.installOllama)
+        #expect(throws: AllowlistedCommandError.executableNotFound("ollama")) {
+            try runner.run(.pullModel(name: "qwen3:8b"))
         }
     }
 
-    @Test func runsTheExactArgumentsForEachCommand() async throws {
+    @Test func runsThePullWithTheExactArgumentsAndTheActiveServerEnvironment() async throws {
         let processRunner = FakeProcessRunner()
         let runner = AllowlistedCommandRunner(
             processRunner: processRunner,
             manifest: manifest,
-            locateExecutable: { name in URL(fileURLWithPath: "/opt/homebrew/bin/\(name)") }
+            locateExecutable: { name in URL(fileURLWithPath: "/somewhere/\(name)") },
+            commandEnvironment: { ["OLLAMA_HOST": "127.0.0.1:40501"] }
         )
 
-        for await _ in try runner.run(.startOllamaService) {}
+        for await _ in try runner.run(.pullModel(name: "qwen3:8b")) {}
 
         let invocations = processRunner.invocations
         #expect(invocations.count == 1)
-        #expect(invocations[0].arguments == ["services", "start", "ollama"])
-        #expect(invocations[0].executableURL.lastPathComponent == "brew")
+        #expect(invocations[0].arguments == ["pull", "qwen3:8b"])
+        #expect(invocations[0].executableURL.lastPathComponent == "ollama")
+        #expect(processRunner.lastEnvironment == ["OLLAMA_HOST": "127.0.0.1:40501"])
+    }
+
+    @Test func pointsPullsAtTheSavedServerAddress() {
+        let environment = AllowlistedCommandRunner.defaultOllamaEnvironment()
+        #expect(environment?["OLLAMA_HOST"]?.isEmpty == false)
     }
 
     @Test func defaultLocateExecutableReturnsNilWhenNotOnDisk() {

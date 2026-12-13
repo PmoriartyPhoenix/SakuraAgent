@@ -25,14 +25,18 @@ enum InstallActivitySummary {
 
 /// A progress bar pinned to the bottom of the window while an install runs,
 /// with a toggle that reveals the live console output in a box above it.
-/// The bar is indeterminate because installers (brew, pip, ollama pull) don't
-/// report a reliable overall fraction.
+/// The bar fills with the real download progress when there is one (the
+/// Ollama download and model pulls report it); other installs don't report a
+/// fraction, so the bar then just shows that work is happening.
 struct InstallActivityBarView: View {
     let title: String
     let lines: [String]
+    /// Real progress (0...1) of the download in progress, or `nil` when unknown.
+    var fraction: Double? = nil
 
-    /// Whether the console box is open. Remembered across launches.
-    @AppStorage("SakuraAgent.installConsoleExpanded") private var isConsoleExpanded = false
+    /// Whether the console box is open. Not remembered: every install starts
+    /// with it closed, and only the console button opens it.
+    @State private var isConsoleExpanded = false
 
     private static var bottomAnchorID: String { "install-activity-console-bottom" }
 
@@ -42,7 +46,7 @@ struct InstallActivityBarView: View {
                 consoleBox
             }
             HStack(spacing: 10) {
-                Text(title)
+                Text(fraction.map { "\(title) \(Int($0 * 100))%" } ?? title)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Button {
@@ -58,9 +62,10 @@ struct InstallActivityBarView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.accentColor)
             }
-            ProgressView()
+            ProgressView(value: fraction)
                 .progressViewStyle(.linear)
                 .accessibilityLabel(title)
+                .accessibilityValue(fraction.map { "\(Int($0 * 100))%" } ?? "")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

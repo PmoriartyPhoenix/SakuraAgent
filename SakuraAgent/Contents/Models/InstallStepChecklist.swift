@@ -24,8 +24,7 @@ nonisolated struct InstallStep: Identifiable, Equatable, Sendable {
 }
 
 /// Ordered list of startup/install steps, shared by `SplashScreenView` (shown
-/// on every launch) and `InstallProgressConsoleView` (shown when an install
-/// or update action needs to run). Observable so both views update live as
+/// on every launch) and the Settings update list. Observable so the views update live as
 /// `StartupCoordinator` drives steps through their states.
 @Observable
 final class InstallStepChecklist {

@@ -10,8 +10,7 @@ struct StartupCoordinatorTests {
     ])
 
     private func makeCoordinator(
-        homebrewInstalled: Bool = true,
-        ollamaInstalled: Bool = true,
+        ollamaRuntime providedRuntime: FakeOllamaRuntime? = nil,
         health: FakeOllamaModelListing.Behavior = .succeed(modelNames: ["qwen3:8b", "qwen3:4b"]),
         hasSufficientDiskSpace: Bool = true,
         processRunner: FakeProcessRunner = FakeProcessRunner(),
@@ -27,6 +26,7 @@ struct StartupCoordinatorTests {
         ]),
         enabledConnectors: [ConnectorService] = []
     ) -> StartupCoordinator {
+        let ollamaRuntime = providedRuntime ?? FakeOllamaRuntime()
         // Never exercised by these tests (none call `checkSearxngIfNeeded()`
         // or trigger an install/start) — a real `SearxngServiceController`
         // pointed at a throwaway temp directory, with a `FakeProcessRunner`
@@ -54,7 +54,7 @@ struct StartupCoordinatorTests {
         )
         return StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: health)),
-            homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner, isHomebrewInstalled: { homebrewInstalled }),
+            ollamaRuntime: ollamaRuntime,
             commandRunner: commandRunner,
             manifest: manifest,
             searxngService: searxngService,
@@ -62,9 +62,7 @@ struct StartupCoordinatorTests {
             kyoikuKanjiFetcher: kyoikuKanjiFetcher,
             sympyAvailabilityChecker: sympyAvailabilityChecker,
             pythonEnvironmentCommandRunner: pythonEnvironmentCommandRunner,
-            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { homebrewInstalled }),
-            isHomebrewInstalled: { homebrewInstalled },
-            isOllamaInstalled: { ollamaInstalled },
+            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, isOllamaUpdateAvailable: { await ollamaRuntime.isUpdateAvailable() }),
             hasSufficientDiskSpace: { hasSufficientDiskSpace },
             enabledConnectorServices: { enabledConnectors },
             pollInterval: .milliseconds(1),
@@ -97,28 +95,52 @@ struct StartupCoordinatorTests {
         }
     }
 
-    @Test func homebrewMissingStopsBeforeAnyOtherCheck() async {
-        let coordinator = makeCoordinator(homebrewInstalled: false)
+    @Test func startupNeverChecksForHomebrew() async {
+        let coordinator = makeCoordinator()
 
         await coordinator.start()
 
-        #expect(coordinator.phase == .homebrewMissing)
+        #expect(!coordinator.checklist.steps.contains { $0.title.localizedCaseInsensitiveContains("homebrew") })
+        #expect(coordinator.phase == .ready)
     }
 
     @Test func ollamaNotInstalledPromptsToInstall() async {
-        let coordinator = makeCoordinator(ollamaInstalled: false)
+        let coordinator = makeCoordinator(ollamaRuntime: FakeOllamaRuntime(isInstalled: false))
 
         await coordinator.start()
 
         #expect(coordinator.phase == .promptInstallOllama)
     }
 
-    @Test func ollamaUnreachablePromptsToStart() async {
-        let coordinator = makeCoordinator(health: .fail)
+    @Test func unreachableBuiltInOllamaIsStartedAutomatically() async {
+        let runtime = FakeOllamaRuntime()
+        let coordinator = makeCoordinator(ollamaRuntime: runtime, health: .fail)
 
         await coordinator.start()
 
-        #expect(coordinator.phase == .promptStartOllama)
+        #expect(runtime.startCount == 1)
+        // The fake server never answers the health check, so startup gives up with a message.
+        if case .failed = coordinator.phase {} else { Issue.record("Expected .failed, got \(coordinator.phase)") }
+    }
+
+    @Test func unreachableExternalOllamaFailsWithoutStartingAnything() async {
+        let runtime = FakeOllamaRuntime(managesServerProcess: false)
+        let coordinator = makeCoordinator(ollamaRuntime: runtime, health: .fail)
+
+        await coordinator.start()
+
+        #expect(runtime.startCount == 0)
+        if case .failed = coordinator.phase {} else { Issue.record("Expected .failed, got \(coordinator.phase)") }
+    }
+
+    @Test func aBuiltInServerThatFailsToStartReportsTheReason() async {
+        let runtime = FakeOllamaRuntime()
+        runtime.startError = OllamaRuntimeError.serverDidNotBecomeReady
+        let coordinator = makeCoordinator(ollamaRuntime: runtime, health: .fail)
+
+        await coordinator.start()
+
+        #expect(coordinator.phase == .failed(message: "Couldn't start Ollama: \(OllamaRuntimeError.serverDidNotBecomeReady.localizedDescription)"))
     }
 
     @Test func missingRequiredModelPromptsToPull() async {
@@ -216,21 +238,29 @@ struct StartupCoordinatorTests {
         #expect(coordinator.checklist.isComplete)
     }
 
-    @Test func confirmingInstallRunsBrewInstallThenContinuesTheFlow() async throws {
-        let processRunner = FakeProcessRunner()
-        let coordinator = makeCoordinator(ollamaInstalled: false, processRunner: processRunner)
+    @Test func confirmingInstallDownloadsOllamaThenContinuesTheFlow() async throws {
+        let runtime = FakeOllamaRuntime(isInstalled: false)
+        let coordinator = makeCoordinator(ollamaRuntime: runtime)
         await coordinator.start()
         #expect(coordinator.phase == .promptInstallOllama)
 
-        // The fake always reports installed=false even after "installing",
-        // since isOllamaInstalled is a fixed closure here — this exercises
-        // the "install finished but still not found" failure path.
         coordinator.userConfirmedInstallOllama()
-        await waitUntilPhase(coordinator, equals: .failed(message: "Install finished but Ollama still isn't found"))
+        await waitUntilPhase(coordinator, equals: .ready)
 
-        let invocations = processRunner.invocations
-        #expect(invocations.first?.arguments == ["install", "ollama"])
-        #expect(coordinator.phase == .failed(message: "Install finished but Ollama still isn't found"))
+        #expect(runtime.installCount == 1)
+        #expect(coordinator.phase == .ready)
+    }
+
+    @Test func aFailedInstallReportsTheError() async {
+        let runtime = FakeOllamaRuntime(isInstalled: false)
+        runtime.installError = EmbeddedOllamaInstallError.checksumMismatch
+        let coordinator = makeCoordinator(ollamaRuntime: runtime)
+        await coordinator.start()
+
+        coordinator.userConfirmedInstallOllama()
+        await waitUntil { if case .failed = coordinator.phase { return true } else { return false } }
+
+        if case .failed = coordinator.phase {} else { Issue.record("Expected .failed, got \(coordinator.phase)") }
     }
 
     @Test func confirmingPullMissingModelsRunsOllamaPullAndReachesReady() async throws {
@@ -264,34 +294,13 @@ struct StartupCoordinatorTests {
     }
 
     @Test func decliningInstallLeavesAReadableMessageWithRetry() async {
-        let coordinator = makeCoordinator(ollamaInstalled: false)
+        let coordinator = makeCoordinator(ollamaRuntime: FakeOllamaRuntime(isInstalled: false))
         await coordinator.start()
         #expect(coordinator.phase == .promptInstallOllama)
 
         coordinator.userDeclinedInstallOllama()
 
         #expect(coordinator.phase == .declinedInstallOllama)
-    }
-
-    @Test func decliningStartLeavesAReadableMessageWithRetry() async {
-        let coordinator = makeCoordinator(health: .fail)
-        await coordinator.start()
-        #expect(coordinator.phase == .promptStartOllama)
-
-        coordinator.userDeclinedStartOllama()
-
-        #expect(coordinator.phase == .declinedStartOllama)
-    }
-
-    @Test func retryAfterDecliningReRunsTheChecks() async {
-        let coordinator = makeCoordinator(health: .fail)
-        await coordinator.start()
-        coordinator.userDeclinedStartOllama()
-        #expect(coordinator.phase == .declinedStartOllama)
-
-        await coordinator.retry()
-
-        #expect(coordinator.phase == .promptStartOllama)
     }
 
     @Test func readyOffersMissingOptionalModelsWithoutBlocking() async {
@@ -310,7 +319,10 @@ struct StartupCoordinatorTests {
         #expect(coordinator.optionalModelNamesAvailable == ["qwen3:4b"])
 
         coordinator.userConfirmedPullOptionalModel("qwen3:4b")
-        try await Task.sleep(for: .milliseconds(50))
+        // Wait for the pull to finish rather than a fixed sleep, which is too short on a loaded machine.
+        for _ in 0..<400 where coordinator.optionalModelPullInProgress != nil || !coordinator.optionalModelNamesAvailable.isEmpty {
+            try await Task.sleep(for: .milliseconds(5))
+        }
 
         #expect(processRunner.invocations.first?.arguments == ["pull", "qwen3:4b"])
         #expect(coordinator.phase == .ready)
@@ -365,7 +377,7 @@ struct StartupCoordinatorTests {
         // Regression test for a real report: on a machine where every check
         // passes instantly, `.checking` -> `.ready` could resolve inside a
         // single SwiftUI frame, so the splash's checklist never visibly
-        // progressed. A non-zero pacing delay between each of the 4 checks
+        // progressed. A non-zero pacing delay between each of the 3 checks
         // guarantees a minimum elapsed time.
         let coordinator = makeCoordinator(stepPacingDelay: .milliseconds(20))
 
@@ -373,7 +385,7 @@ struct StartupCoordinatorTests {
         await coordinator.start()
         let elapsed = Date().timeIntervalSince(start)
 
-        #expect(elapsed >= 0.08) // 4 steps * 20ms, allowing scheduling slack
+        #expect(elapsed >= 0.05) // 3 steps * 20ms = 60ms, allowing scheduling slack
         #expect(coordinator.phase == .ready)
     }
 
@@ -384,7 +396,7 @@ struct StartupCoordinatorTests {
 
         await coordinator.retry()
 
-        #expect(coordinator.phase == .promptStartOllama)
+        if case .failed = coordinator.phase {} else { Issue.record("Expected .failed, got \(coordinator.phase)") }
     }
 
     @Test func fetchingKanjiGradeDataAppendsAndSucceedsItsOwnStepWithoutTouchingPhase() async {
@@ -463,16 +475,20 @@ struct StartupCoordinatorTests {
         #expect(coordinator.phase == .checking)
     }
 
-    @Test func checkForOllamaUpdatesFailsItsOwnStepWhenHomebrewIsMissing() async {
-        let coordinator = makeCoordinator(homebrewInstalled: false)
+    @Test func ollamaServerUpdatesAreOfferedAndAppliedWithoutHomebrew() async {
+        let runtime = FakeOllamaRuntime()
+        runtime.updateAvailable = true
+        let coordinator = makeCoordinator(ollamaRuntime: runtime)
 
         await coordinator.checkForOllamaUpdatesIfNeeded()
+        #expect(coordinator.isOllamaUpgradeAvailable)
+        #expect(coordinator.upgradeOfferSummary.contains("Ollama"))
 
-        let step = coordinator.checklist.steps.first { $0.id == "checkForOllamaUpdates" }
-        if case .failed = step?.state {
-            // expected
-        } else {
-            Issue.record("Expected .failed, got \(String(describing: step?.state))")
-        }
+        coordinator.userConfirmedUpgrade()
+        await waitUntil { !coordinator.isOllamaUpgradeAvailable && !coordinator.isUpgradeInProgress }
+
+        #expect(runtime.updateCount == 1)
+        #expect(!coordinator.isOllamaUpgradeAvailable)
     }
+
 }

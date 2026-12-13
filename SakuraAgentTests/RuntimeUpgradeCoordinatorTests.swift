@@ -17,21 +17,21 @@ struct RuntimeUpgradeCoordinatorTests {
     }
 
     private func makeStartupCoordinator(updater: FakeRuntimeDependencyUpdater, ollamaOutdated: Bool) -> StartupCoordinator {
-        let commandRunner = makeCommandRunner { arguments in
-            arguments == ["outdated", "ollama"] && ollamaOutdated ? ["ollama (0.1.0) < 0.2.0"] : []
-        }
+        let commandRunner = makeCommandRunner()
+        let runtime = FakeOllamaRuntime()
+        runtime.updateAvailable = ollamaOutdated
         let searxng = SearxngServiceController(
             paths: SearxngPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("upgrade-tests-\(UUID().uuidString)")),
             processRunner: FakeProcessRunner()
         )
         return StartupCoordinator(
             healthChecker: OllamaServiceHealthChecker(modelListing: FakeOllamaModelListing(behavior: .succeed(modelNames: ["qwen3:8b"]))),
-            homebrewLauncher: HomebrewServiceLauncher(commandRunner: commandRunner, isHomebrewInstalled: { true }),
+            ollamaRuntime: runtime,
             commandRunner: commandRunner,
             manifest: manifest,
             searxngService: searxng,
             runtimeUpdater: updater,
-            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, isHomebrewInstalled: { true }),
+            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: manifest, isOllamaUpdateAvailable: { await runtime.isUpdateAvailable() }),
             stepPacingDelay: .zero
         )
     }
@@ -88,8 +88,9 @@ struct RuntimeUpgradeCoordinatorTests {
     private func makeUpdateCoordinator(updater: FakeRuntimeDependencyUpdater) -> UpdateCheckCoordinator {
         let commandRunner = makeCommandRunner { _ in ["ok"] }
         return UpdateCheckCoordinator(
-            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: RequiredModelManifest(models: []), isHomebrewInstalled: { true }),
+            updateChecker: UpdateChecker(commandRunner: commandRunner, manifest: RequiredModelManifest(models: [])),
             commandRunner: commandRunner,
+            ollamaRuntime: FakeOllamaRuntime(),
             manifest: RequiredModelManifest(models: []),
             runtimeUpdater: updater
         )
