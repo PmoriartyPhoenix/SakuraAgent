@@ -6,6 +6,7 @@ import SwiftUI
 /// stacked on top of each other instead of side by side), so this picks a
 /// section explicitly and shows only that section's content.
 private enum SettingsSection: CaseIterable, Identifiable {
+    case language
     case modes
     case webSearch
     case japaneseOutput
@@ -22,6 +23,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .language: return appString("Language")
         case .modes: return appString("Modes")
         case .webSearch: return appString("Web Search")
         case .japaneseOutput: return appString("Japanese Output")
@@ -43,6 +45,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
     /// content, and doubles as each segment's accessibility label.
     var icon: String {
         switch self {
+        case .language: return "globe"
         case .modes: return "square.stack.3d.up"
         case .webSearch: return "magnifyingglass"
         case .japaneseOutput: return "character.book.closed"
@@ -82,6 +85,8 @@ struct SakuraAgentSettingsView: View {
     let searxngService: SearxngServiceController
     /// Shown as the Ollama "Running" row in the Startup Status section.
     let connectionMonitor: OllamaConnectionMonitor
+    /// Drives the Language section (the first one shown).
+    let languageController: LanguagePreferenceController
     var onSettingsChanged: () -> Void = {}
 
     @State private var isWebsiteHelperSearchEnabled: Bool
@@ -105,7 +110,7 @@ struct SakuraAgentSettingsView: View {
     @State private var temperature: Double
     @State private var customSystemPromptAddition: String
     @State private var isReadAloudEnabled: Bool
-    @State private var selectedSection: SettingsSection = .modes
+    @State private var selectedSection: SettingsSection = .language
     @State private var isCheckingCustomAddition = false
     @State private var customAdditionRejectionReason: String?
 
@@ -128,9 +133,11 @@ struct SakuraAgentSettingsView: View {
         startupCoordinator: StartupCoordinator,
         searxngService: SearxngServiceController,
         connectionMonitor: OllamaConnectionMonitor,
+        languageController: LanguagePreferenceController,
         onSettingsChanged: @escaping () -> Void = {}
     ) {
         self.webSearchSettings = webSearchSettings
+        self.languageController = languageController
         self.updateCheckCoordinator = updateCheckCoordinator
         self.kanjiGradeLevelStore = kanjiGradeLevelStore
         self.systemPromptPreview = systemPromptPreview
@@ -254,6 +261,7 @@ struct SakuraAgentSettingsView: View {
     @ViewBuilder
     private var sectionContent: some View {
         switch selectedSection {
+        case .language: LanguageSettingsSectionView(controller: languageController)
         case .modes: ModeSettingsSectionView(declaredAgeRangeProvider: declaredAgeRangeProvider)
         case .webSearch: webSearchForm
         case .japaneseOutput: japaneseOutputForm

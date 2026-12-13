@@ -369,9 +369,8 @@ final class ChatRuntimeCoordinator {
             // a mode like that in the first place — this wording is the
             // second, belt-and-suspenders layer for whichever tones
             // remain selectable.
-            if let toneInstruction = responseToneSettings.tone(for: selectedMode).promptInstruction {
-                prompt += "\n\n\(toneGate) \(toneInstruction)"
-            }
+            let toneInstruction = responseToneSettings.tone(for: selectedMode).promptInstruction
+            prompt += "\n\n\(toneGate) \(toneInstruction)"
             // Checked by `PromptSafetyChecker` at save time (see
             // `SakuraAgentSettingsView`'s Modes section) before ever
             // reaching this point — unlike `customAddition` below, which

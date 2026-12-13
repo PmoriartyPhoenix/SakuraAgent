@@ -326,7 +326,8 @@ struct MainChatWindowView: View {
                 declaredAgeRangeProvider: declaredAgeRangeProvider,
                 startupCoordinator: startupCoordinator,
                 searxngService: searxngService,
-                connectionMonitor: connectionMonitor
+                connectionMonitor: connectionMonitor,
+                languageController: languageController
             ) {
                 Task {
                     coordinator.applyModeAndLanguage()

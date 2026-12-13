@@ -10,8 +10,9 @@ struct LanguageSelectorView: View {
     var body: some View {
         Picker(appString("Language"), selection: manualSelectionBinding) {
             Text(autoLabel).tag(SupportedLanguage?.none)
-            Text("日本語").tag(SupportedLanguage?.some(.japanese))
-            Text("English").tag(SupportedLanguage?.some(.english))
+            ForEach(SupportedLanguage.allCases, id: \.self) { language in
+                Text(language.nativeName).tag(SupportedLanguage?.some(language))
+            }
         }
         .pickerStyle(.menu)
         .help(appString("Choose the language for replies, or let it detect automatically"))

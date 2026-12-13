@@ -229,7 +229,7 @@ struct ModeSettingsSectionView: View {
     /// `AssistantMode` case needs no new state here.
     private func toneBinding(for mode: AssistantMode) -> Binding<ResponseToneStyle> {
         Binding(
-            get: { toneByMode[mode] ?? .standard },
+            get: { toneByMode[mode] ?? .defaultTone },
             set: { newValue in
                 toneByMode[mode] = newValue
                 responseToneSettings.setTone(newValue, for: mode)
@@ -260,7 +260,7 @@ private struct CustomModeDraft: Identifiable {
         title = existing?.title ?? ""
         description = existing?.description ?? ""
         ownInstructions = existing?.ownInstructionsAddition ?? ""
-        ownTone = existing?.ownTone ?? .standard
+        ownTone = existing?.ownTone ?? .defaultTone
         parent = existing?.parent
     }
 }
@@ -330,9 +330,7 @@ private struct CustomModeEditorView: View {
     }
 
     private var composedTonePreview: String {
-        [resolvedParent.toneInstructionLine, ownTone.promptInstruction ?? ""]
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        mergedToneInstructionLine(parentLine: resolvedParent.toneInstructionLine, ownTone: ownTone)
     }
 
     private var isHomeworkDerived: Bool { resolvedParent.isHomeworkDerived }
@@ -389,7 +387,7 @@ private struct CustomModeEditorView: View {
             // never leave an own-tone choice selected that's no longer
             // offered once a Homework-Helper-derived parent is picked.
             if !ownTone.isAllowed(isHomeworkDerived: isHomeworkDerived) {
-                ownTone = .standard
+                ownTone = .defaultTone
             }
         }
         .toolbar {

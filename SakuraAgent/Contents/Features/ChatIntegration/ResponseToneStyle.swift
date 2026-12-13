@@ -5,19 +5,28 @@ import Foundation
 /// content: every case's `promptInstruction` describes *how* to sound,
 /// never *what* to say, do, or skip, so it can never contradict a mode's
 /// own guardrails (e.g. Homework Helper never stating the final answer).
-/// `.standard` adds nothing, keeping today's behavior as the default.
+/// `.friendlyEncouraging` is the default: it is what every mode uses until a
+/// different tone is picked, and the picker always names the tone in use.
 nonisolated enum ResponseToneStyle: String, CaseIterable, Identifiable, Equatable, Sendable, Codable {
-    case standard
     case friendlyEncouraging
     case formalProfessional
     case playfulLighthearted
     case directConcise
 
+    /// The tone used when none has been chosen.
+    static let defaultTone: ResponseToneStyle = .friendlyEncouraging
+
     var id: String { rawValue }
+
+    /// Reads a saved tone; anything unrecognised (including the old "standard"
+    /// value from before there was a default tone) becomes the default tone.
+    init(from decoder: Decoder) throws {
+        let storedValue = try decoder.singleValueContainer().decode(String.self)
+        self = ResponseToneStyle(rawValue: storedValue) ?? .defaultTone
+    }
 
     var displayName: String {
         switch self {
-        case .standard: appString("Default")
         case .friendlyEncouraging: appString("Friendly & Encouraging")
         case .formalProfessional: appString("Formal & Professional")
         case .playfulLighthearted: appString("Playful & Lighthearted")
@@ -25,12 +34,8 @@ nonisolated enum ResponseToneStyle: String, CaseIterable, Identifiable, Equatabl
         }
     }
 
-    /// `nil` for `.standard` — callers skip adding a section entirely
-    /// rather than appending a no-op instruction.
-    var promptInstruction: String? {
+    var promptInstruction: String {
         switch self {
-        case .standard:
-            return nil
         case .friendlyEncouraging:
             return "Sound warm, friendly, and encouraging."
         case .formalProfessional:
@@ -83,7 +88,7 @@ nonisolated struct ResponseToneSettingsStore {
         self.defaults = defaults
     }
 
-    /// Falls back to `.standard` both when nothing's stored and when
+    /// Falls back to the default tone both when nothing's stored and when
     /// what's stored isn't allowed for `mode` — e.g. if `.directConcise`
     /// was picked while `mode` was something else and the setting was
     /// never re-saved after switching modes, or `ResponseToneStyle.isAllowed`
@@ -95,7 +100,7 @@ nonisolated struct ResponseToneSettingsStore {
             let tone = ResponseToneStyle(rawValue: stored),
             tone.isAllowed(for: mode)
         else {
-            return .standard
+            return .defaultTone
         }
         return tone
     }

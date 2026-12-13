@@ -38,7 +38,7 @@ nonisolated func resolveParentComposition(
     case .builtIn(let mode):
         return ResolvedParentComposition(
             instructions: mode.systemPrompt(language: .english),
-            toneInstructionLine: toneSettings.tone(for: mode).promptInstruction ?? "",
+            toneInstructionLine: toneSettings.tone(for: mode).promptInstruction,
             isHomeworkDerived: mode == .homeworkHelper
         )
     case .custom(let parentID):
@@ -86,10 +86,7 @@ nonisolated func composeMode(
     // subordination/gate sentence, which `ChatRuntimeCoordinator` wraps
     // around whatever this resolves to, exactly once, at the point it's
     // actually injected into a system prompt.
-    let ownToneText = ownTone.promptInstruction ?? ""
-    let toneInstructionLine = [base.toneInstructionLine, ownToneText]
-        .filter { !$0.isEmpty }
-        .joined(separator: " ")
+    let toneInstructionLine = mergedToneInstructionLine(parentLine: base.toneInstructionLine, ownTone: ownTone)
 
     return CustomModeDefinition(
         id: id,
@@ -143,4 +140,13 @@ nonisolated struct ModeDefinition: Identifiable, Equatable, Sendable {
         }
         return builtIns + customs
     }
+}
+
+/// The parent's tone line followed by the mode's own tone. A tone the parent
+/// already carries is not repeated.
+nonisolated func mergedToneInstructionLine(parentLine: String, ownTone: ResponseToneStyle) -> String {
+    let ownToneText = parentLine.contains(ownTone.promptInstruction) ? "" : ownTone.promptInstruction
+    return [parentLine, ownToneText]
+        .filter { !$0.isEmpty }
+        .joined(separator: " ")
 }

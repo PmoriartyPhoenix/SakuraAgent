@@ -5,6 +5,14 @@ import Foundation
 nonisolated enum SupportedLanguage: String, Equatable, Sendable, CaseIterable {
     case japanese = "ja"
     case english = "en"
+
+    /// The language's name in itself, so it is recognisable whatever language the app is showing.
+    var nativeName: String {
+        switch self {
+        case .japanese: return "日本語"
+        case .english: return "English"
+        }
+    }
 }
 
 /// Current language state. `.manual` always wins over detection (objective:
