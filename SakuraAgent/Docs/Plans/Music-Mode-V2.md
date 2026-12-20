@@ -3,14 +3,12 @@
 **Status:** Planned, nothing built. Ships as version 2.0 (`MARKETING_VERSION` 1.0 → 2.0, see Phase 12). All product decisions below are made; the technical facts marked "spike" are verified in Phase 0 before building on them.
 
 ## Checklist
-- [ ] Phase 0: Spike (partly done, checked 2026-12-19)
+- [x] Phase 0: Spike (the checks that block building are done, 2026-12-19; real-world checks moved to "Later" below)
   - [x] **App sandbox is off** (`ENABLE_APP_SANDBOX = NO`), so no sandbox limits on the microphone, network, child processes or downloaded runtimes; the microphone usage string already exists (voice input) and should be reworded to mention music
   - [x] (Superseded by the Audiveris finding below) Homebrew `openjdk@25` and Adoptium Temurin 25 exist; no longer needed
   - [x] Audiveris 5.11.0 (2026-07-11) is **AGPL-3.0**, published as macOS `.dmg` installers (arm64 about 85 MB, x86_64 about 87 MB), **not** as Maven jars; Maven Central query timed out (inconclusive, not needed if the installer is used)
   - [x] python-build-standalone exists (latest release tag 20261215)
   - [x] **Audiveris installer bundles its own Java** (checked 2026-12-19 after you installed it): `Audiveris.app` is 162 MB with OpenJDK 25.0.3 LTS (Azul Zulu) in `Contents/runtime` and Tesseract OCR. Headless mode works: `-batch -export -output <folder> <file>` writes MusicXML. So scanning needs no separate Java and Phase 8/9 Java work is dropped
-  - [ ] Run Audiveris on a real page of piano music and judge accuracy (needs a photo or PDF)
-  - [ ] Real-instrument check: microphone capture, pitch accuracy and latency with her clarinet and piano
 - [ ] Phase 1: Music model, MusicXML/MIDI import, sample scores (including Für Elise)
   - [x] Model: `MusicPitch`, `MusicScore` (clef, note, measure, part), `PlaybackOrder` (repeats and first/second endings)
   - [x] `MusicXMLParser` for uncompressed `score-partwise` files (parts, staves, voices, chords, backup/forward, ties, grace notes, clefs, key and time, tempo, repeats, endings)
@@ -33,6 +31,12 @@
 - [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
 - [ ] Phase 12: Tests, build and warnings check, manual QA, version bump to 2.0, package
 - [x] `THIRD_PARTY_LICENSES.md` updated (runtime-downloaded components, Node/Python runtimes, bundled Java note, fonts and scores)
+
+### Later (real-world checks, not blocking the build)
+Do these once the pieces exist to try them on:
+- [ ] Run Audiveris on a real photo/PDF of piano music (for example a Für Elise page) and judge accuracy; decide whether a lighter engine is worth adding (do this after Phase 9's bridge exists)
+- [ ] Unpack the Audiveris `.dmg` without mounting it (license-agreement step) and confirm the extraction works (during Phase 9)
+- [ ] Real-instrument check: microphone capture, pitch accuracy and latency with her clarinet and piano (after microphone capture and the Tuner, Phases 4-5)
 
 ## Summary
 Add a music-learning area for a young, advanced student (piano and B♭ clarinet, pieces like Für Elise). It lives in its own **Music window**, opened from the main toolbar.
@@ -108,7 +112,7 @@ Conventions: `@Observable` coordinators, `nonisolated` pure logic with protocols
 ### Phase 0: Spike
 Small throwaway checks before building:
 - Microphone and `AVAudioEngine` tap work in the sandbox (existing speech input already uses `AVAudioEngine`); FFT pitch tracking reaches the latency target on real piano and clarinet.
-- Audiveris (done 2026-12-19): official `.dmg` includes its own Java 25 runtime; batch CLI confirmed. Still to check: a sample page's accuracy on piano music, and the license of its bundled dependencies.
+- Audiveris (done 2026-12-19): official `.dmg` includes its own Java 25 runtime; batch CLI confirmed. Accuracy on a real piano page is checked later (see "Later" in the checklist); the license of its bundled dependencies is confirmed when Phase 9 is built.
 - Python standalone build source for the own-copy option; sandbox allows running a downloaded interpreter (Embedded-Ollama is the precedent).
 - Outgoing-network entitlement is already granted for the existing web features.
 
