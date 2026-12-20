@@ -42,6 +42,27 @@ nonisolated enum SMuFL {
     static let flag32ndUp: UInt32 = 0xE244
     static let flag64thUp: UInt32 = 0xE246
 
+    // Ornaments and fermata
+    static let ornamentTrill: UInt32 = 0xE566
+    static let ornamentTurn: UInt32 = 0xE567
+    /// The short trill, drawn for MusicXML's "inverted mordent".
+    static let ornamentShortTrill: UInt32 = 0xE56C
+    static let ornamentMordent: UInt32 = 0xE56D
+    static let fermataAbove: UInt32 = 0xE4C0
+    // Piano pedal
+    static let pedalMark: UInt32 = 0xE650
+    static let pedalUp: UInt32 = 0xE655
+    // Tuplet digits start at 0xE880 ("0") ... 0xE889 ("9")
+    static let tupletZero: UInt32 = 0xE880
+    // Dynamics
+    static let dynamicCodepoints: [String: UInt32] = [
+        "p": 0xE520, "m": 0xE521, "f": 0xE522, "r": 0xE523, "s": 0xE524, "z": 0xE525, "n": 0xE526,
+        "pppp": 0xE529, "ppp": 0xE52A, "pp": 0xE52B, "mp": 0xE52C, "mf": 0xE52D, "pf": 0xE52E,
+        "ff": 0xE52F, "fff": 0xE530, "ffff": 0xE531, "fp": 0xE534, "fz": 0xE535, "sf": 0xE536,
+        "sfp": 0xE537, "sfpp": 0xE538, "rfz": 0xE539, "rf": 0xE53A, "sfz": 0xE53B, "sffz": 0xE53C,
+        "sfzp": 0xE53D,
+    ]
+
     // Sizes in staff spaces, from Bravura's engraving defaults.
     static let staffLineThickness = 0.13
     static let stemThickness = 0.12

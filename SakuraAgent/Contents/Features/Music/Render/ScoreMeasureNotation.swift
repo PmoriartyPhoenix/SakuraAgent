@@ -67,7 +67,14 @@ nonisolated extension ScoreLayoutBuilder {
             }
             if !unit.isRest {
                 units[unitIndex].ys = unit.noteIndices.map { noteIndex in
-                    measure.notes[noteIndex].pitch.map { StaffGeometry.y(for: $0, clef: clef) } ?? StaffGeometry.middleLineY
+                    let note = measure.notes[noteIndex]
+                    // Under an octave bracket the note is written higher or lower than it sounds.
+                    return note.pitch.map {
+                        StaffGeometry.y(
+                            for: MusicPitch(step: $0.step, alter: $0.alter, octave: $0.octave + note.writtenOctaveOffset),
+                            clef: clef
+                        )
+                    } ?? StaffGeometry.middleLineY
                 }
             }
             let headScale = unit.isGrace ? 0.66 : 1.0
@@ -93,6 +100,8 @@ nonisolated extension ScoreLayoutBuilder {
             }
         }
         placeStemsFlagsAndBeams(units: units, rowTop: rowTop)
+        placeOrnaments(units: units, measure: measure, rowTop: rowTop)
+        placeTupletMarks(units: units, measure: measure, rowTop: rowTop)
     }
 
     // MARK: Building units

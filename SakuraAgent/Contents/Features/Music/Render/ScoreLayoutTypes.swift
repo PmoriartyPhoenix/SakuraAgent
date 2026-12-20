@@ -112,6 +112,8 @@ nonisolated struct ScoreLayout: Equatable, Sendable {
     var texts: [PlacedText] = []
     /// Brackets above endings ("1.", "2."), as lines.
     var endingBrackets: [PlacedLine] = []
+    /// Tuplet brackets, hairpins, octave brackets: thin lines for markings.
+    var markingLines: [PlacedLine] = []
     /// Small filled circles (the dots of repeat signs), as centers.
     var repeatDots: [CGPoint] = []
     var columns: [ColumnPosition] = []
@@ -140,6 +142,7 @@ nonisolated struct ScoreLayout: Equatable, Sendable {
             && lhs.staffLines == rhs.staffLines && lhs.barlines == rhs.barlines && lhs.stems == rhs.stems
             && lhs.glyphs == rhs.glyphs && lhs.notes == rhs.notes && lhs.beams == rhs.beams
             && lhs.arcs == rhs.arcs && lhs.texts == rhs.texts && lhs.endingBrackets == rhs.endingBrackets
+            && lhs.markingLines == rhs.markingLines
             && lhs.repeatDots == rhs.repeatDots
             && lhs.columns == rhs.columns
             && lhs.braces.count == rhs.braces.count

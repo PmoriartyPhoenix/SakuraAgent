@@ -27,6 +27,40 @@ nonisolated struct MusicTupletRatio: Equatable, Sendable {
     let normalNotes: Int
 }
 
+/// A decoration on one note.
+nonisolated enum MusicOrnament: Equatable, Sendable {
+    case trill
+    /// The short trill (an upper mordent: main note, the note above, main note).
+    case invertedMordent
+    /// The mordent with a line through it (main note, the note below, main note).
+    case mordent
+    case turn
+    case fermata
+}
+
+/// A mark between notes, tied to a staff and a position in the measure.
+nonisolated enum MusicDirectionKind: Equatable, Sendable {
+    /// A loudness mark such as "p", "mf" or "sfz".
+    case dynamic(String)
+    case pedalStart
+    case pedalChange
+    case pedalStop
+    /// A hairpin: `true` for a crescendo (opening), `false` for a diminuendo (closing).
+    case wedgeStart(isCrescendo: Bool)
+    case wedgeStop
+    /// An octave bracket such as "8va" or "8vb"; notes under it are written
+    /// `octaveOffset` octaves from where they sound.
+    case octaveShiftStart(label: String, octaveOffset: Int)
+    case octaveShiftStop
+}
+
+nonisolated struct MusicDirection: Equatable, Sendable {
+    /// Offset from the start of the measure, in divisions.
+    let startDivision: Int
+    let staffNumber: Int
+    let kind: MusicDirectionKind
+}
+
 /// One note or rest inside a measure. Times are in "divisions", the
 /// measure's own subdivision of a quarter note (`MusicMeasure.divisionsPerQuarter`),
 /// so a chord is several notes sharing one `startDivision`.
@@ -51,6 +85,9 @@ nonisolated struct MusicNote: Equatable, Sendable {
     var slurStartCount = 0
     /// Slurs that end on this note.
     var slurStopCount = 0
+    var ornaments: [MusicOrnament] = []
+    /// Octaves between where the note sounds and where it is written (an 8va bracket gives -1).
+    var writtenOctaveOffset = 0
 
     var isRest: Bool { pitch == nil }
 }
@@ -95,6 +132,8 @@ nonisolated struct MusicMeasure: Equatable, Sendable {
     var tempoBeatsPerMinute: Double?
     /// D.C./D.S./coda/fine marks; empty for most measures.
     var navigation = MusicNavigationMarks()
+    /// Dynamics, pedal, hairpins and octave brackets, in the order they appear.
+    var directions: [MusicDirection] = []
 
     /// Length of a full measure in divisions, from the time signature.
     var fullMeasureDivisions: Int {

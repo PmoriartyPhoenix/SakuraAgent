@@ -18,12 +18,13 @@
   - [x] Tuplets (`MusicTupletRatio`) and slurs in the model and MusicXML parser; MIDI import writes triplets as plain durations (no tuplet marks) for now
   - [x] Bundled sample: Für Elise (`Resources/Music/Samples/Fur-Elise-WoO59.mid`, Mutopia, public domain, LilyPond-generated so timing is exact; source in `SOURCES.md` and `THIRD_PARTY_LICENSES.md`); `BundledSampleScores` loader; imports as a two-staff 3/8 piece and opens with the E-D♯ motif. A MusicXML copy and a simpler piece such as "Ode to Joy" can be added later; MIDI has no tuplet or ornament marks
   - [x] Phase 1 complete: 101 Music tests passing (Phases 1 and 4), build clean with no warnings
-- [ ] Phase 2: Sheet music renderer (read-only, then interactive): working, with Für Elise rendering correctly
+- [x] Phase 2: Sheet music renderer (read-only, then interactive): working, with Für Elise rendering correctly (ghost notes and drag/drop come with Phases 6 and 7; the visible-only drawing and 3+ voice rests are optional polish)
   - [x] Bravura font bundled (SIL OFL, license file beside it); glyphs drawn from the font's vector outlines (`MusicFontGlyphs`, `SMuFL`)
   - [x] `StaffGeometry` (treble/bass/alto/tenor, ledger lines, key signatures, stem rule) and `ScoreLayoutEngine` (system breaking, spacing, grand staff and braces, accidentals with measure memory, chord seconds, stems, beams with secondary beams, flags, rests incl. whole-measure, dots, ties and slurs incl. across systems, grace notes, voices, repeats, endings, measure numbers, mid-piece key/meter/clef changes); pickup (anacrusis) measures
   - [x] `ScoreCanvasView`/`ScoreSheetView` (SwiftUI `Canvas`): per-note colors with check/cross markers, tap hit-testing, playback cursor, VoiceOver description per note (English and Japanese); layout computed off the main thread; Xcode preview of Für Elise
   - [x] 55 layout/geometry tests plus pickup tests, build clean
-  - [ ] Not yet: ornaments (trill, mordent), 8va/8vb brackets, dynamics, pedal (the model does not carry them yet), tuplet brackets/numbers, drawing only visible systems, voice-aware rest placement beyond two voices, ghost notes (Phase 6), drag and drop (Phase 7)
+  - [x] Markings: trill, mordent, inverted mordent, turn and fermata; dynamics (p to ffff, fp, sfz and more); pedal; crescendo/diminuendo hairpins (also across line breaks); 8va/8vb/15ma brackets (notes redrawn an octave off, as printed); tuplet numbers and brackets (number only when beamed). Read from MusicXML; 10 more tests
+  - [ ] Not yet: drawing only visible systems (Für Elise draws fast enough as is), voice-aware rest placement beyond two voices, ghost notes (Phase 6), drag and drop (Phase 7)
 - [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled). **Primary way to get scores: needs no Java or Python.** Build this before Phase 9
   - [ ] Direct sources first: OpenScore (CC0 MusicXML), Mutopia (public domain; MIDI/LilyPond), IMSLP (some MusicXML); search is the fallback
 - [ ] Phase 4: Swift audio analysis engine (Accelerate FFT, instrument profiles for B♭ clarinet and piano)

@@ -44,6 +44,13 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var measureRepeatPlayCount = 2
     private var measureTempo: Double?
     private var measureNavigation = MusicNavigationMarks()
+    private var measureDirections: [MusicDirection] = []
+    /// Written-octave offset in force per staff (set by octave brackets, carried across measures).
+    private var octaveOffsetByStaff: [Int: Int] = [:]
+
+    // MARK: Direction state
+    private var directionStaff = 1
+    private var pendingDirectionKinds: [MusicDirectionKind] = []
 
     // MARK: Note state
     private var noteStep: MusicPitchStep?
@@ -63,6 +70,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var noteTupletNormal: Int?
     private var noteSlurStartCount = 0
     private var noteSlurStopCount = 0
+    private var noteOrnaments: [MusicOrnament] = []
 
     // MARK: Clef state
     private var clefStaffNumber = 1
@@ -100,6 +108,35 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         case "slur":
             if attributeDict["type"] == "start" { noteSlurStartCount += 1 }
             if attributeDict["type"] == "stop" { noteSlurStopCount += 1 }
+        case "direction":
+            directionStaff = 1
+            pendingDirectionKinds = []
+        case "trill-mark":
+            noteOrnaments.append(.trill)
+        case "mordent":
+            noteOrnaments.append(.mordent)
+        case "inverted-mordent":
+            noteOrnaments.append(.invertedMordent)
+        case "turn":
+            noteOrnaments.append(.turn)
+        case "fermata":
+            if elementStack.dropLast().last == "notations" { noteOrnaments.append(.fermata) }
+        case "pedal":
+            switch attributeDict["type"] {
+            case "start": pendingDirectionKinds.append(.pedalStart)
+            case "change": pendingDirectionKinds.append(.pedalChange)
+            case "stop": pendingDirectionKinds.append(.pedalStop)
+            default: break
+            }
+        case "wedge":
+            switch attributeDict["type"] {
+            case "crescendo": pendingDirectionKinds.append(.wedgeStart(isCrescendo: true))
+            case "diminuendo": pendingDirectionKinds.append(.wedgeStart(isCrescendo: false))
+            case "stop": pendingDirectionKinds.append(.wedgeStop)
+            default: break
+            }
+        case "octave-shift":
+            recordOctaveShift(attributes: attributeDict)
         case "clef":
             clefStaffNumber = Int(attributeDict["number"] ?? "") ?? 1
             clefSign = "G"
@@ -120,7 +157,10 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             }
             recordNavigationMarks(from: attributeDict)
         default:
-            break
+            // A child of <dynamics> is the dynamic itself ("p", "mf", "sfz", ...).
+            if elementStack.dropLast().last == "dynamics", elementName != "other-dynamics" {
+                pendingDirectionKinds.append(.dynamic(elementName))
+            }
         }
     }
 
@@ -174,12 +214,15 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             if parentElement == "note" { noteVoice = Int(text) ?? 1 }
         case "staff":
             if parentElement == "note" { noteStaff = Int(text) ?? 1 }
+            if parentElement == "direction" { directionStaff = Int(text) ?? 1 }
         case "type":
             if parentElement == "note" { noteType = MusicNoteType(rawValue: text) }
         case "actual-notes":
             if parentElement == "time-modification" { noteTupletActual = Int(text) }
         case "normal-notes":
             if parentElement == "time-modification" { noteTupletNormal = Int(text) }
+        case "direction":
+            finishDirection()
         case "note":
             finishNote()
         case "measure":
@@ -209,6 +252,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         clefsByStaff = [1: .treble]
         activeEndingNumbers = []
         endingStopsAfterThisMeasure = false
+        octaveOffsetByStaff = [:]
     }
 
     private func startMeasure(number: String) {
@@ -221,6 +265,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         measureRepeatPlayCount = 2
         measureTempo = nil
         measureNavigation = MusicNavigationMarks()
+        measureDirections = []
     }
 
     private func finishMeasure() {
@@ -237,7 +282,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             repeatPlayCount: measureRepeatPlayCount,
             endingNumbers: activeEndingNumbers,
             tempoBeatsPerMinute: measureTempo,
-            navigation: measureNavigation
+            navigation: measureNavigation,
+            directions: measureDirections
         ))
         // An ending's right barline closes it after its own measure.
         if endingStopsAfterThisMeasure {
@@ -263,6 +309,38 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         if let label = attributes["dalsegno"] { measureNavigation.dalSegnoLabel = label }
         if attributes["dacapo"] == "yes" { measureNavigation.isDaCapo = true }
         if attributes["fine"] != nil { measureNavigation.isFine = true }
+    }
+
+    /// Octave brackets: the notes' pitches are as played, so the staff position
+    /// is moved by the bracket ("down" = 8va, written an octave lower).
+    private func recordOctaveShift(attributes: [String: String]) {
+        let size = Int(attributes["size"] ?? "") ?? 8
+        let octaves = size >= 22 ? 3 : (size >= 15 ? 2 : 1)
+        switch attributes["type"] {
+        case "down":
+            let label = octaves == 1 ? "8va" : (octaves == 2 ? "15ma" : "22ma")
+            pendingDirectionKinds.append(.octaveShiftStart(label: label, octaveOffset: -octaves))
+        case "up":
+            let label = octaves == 1 ? "8vb" : (octaves == 2 ? "15mb" : "22mb")
+            pendingDirectionKinds.append(.octaveShiftStart(label: label, octaveOffset: octaves))
+        case "stop":
+            pendingDirectionKinds.append(.octaveShiftStop)
+        default:
+            break
+        }
+    }
+
+    private func finishDirection() {
+        for kind in pendingDirectionKinds {
+            measureDirections.append(MusicDirection(startDivision: measurePosition, staffNumber: directionStaff, kind: kind))
+            // Octave brackets change how the following notes of the staff are written.
+            switch kind {
+            case .octaveShiftStart(_, let offset): octaveOffsetByStaff[directionStaff] = offset
+            case .octaveShiftStop: octaveOffsetByStaff[directionStaff] = 0
+            default: break
+            }
+        }
+        pendingDirectionKinds = []
     }
 
     private func handleEnding(attributes: [String: String]) {
@@ -298,6 +376,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         noteTupletNormal = nil
         noteSlurStartCount = 0
         noteSlurStopCount = 0
+        noteOrnaments = []
     }
 
     private func handleDuration(text: String, parentElement: String) {
@@ -342,6 +421,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         }
         note.slurStartCount = noteSlurStartCount
         note.slurStopCount = noteSlurStopCount
+        note.ornaments = noteOrnaments
+        note.writtenOctaveOffset = octaveOffsetByStaff[noteStaff] ?? 0
         measureNotes.append(note)
         highestStaffUsed = max(highestStaffUsed, noteStaff)
 

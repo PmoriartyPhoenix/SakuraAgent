@@ -72,6 +72,7 @@ struct ScoreCanvasView: View {
         for line in layout.barlines { stroke(line, in: &context, space: space, color: ink) }
         for line in layout.stems { stroke(line, in: &context, space: space, color: ink) }
         for line in layout.endingBrackets { stroke(line, in: &context, space: space, color: ink) }
+        for line in layout.markingLines { stroke(line, in: &context, space: space, color: ink) }
         for glyph in layout.glyphs { draw(glyph, in: &context, space: space, color: ink) }
         for beam in layout.beams { fill(beam, in: &context, space: space, color: ink) }
         for arc in layout.arcs { fill(arc, in: &context, space: space, color: ink) }
@@ -266,5 +267,53 @@ private struct FurElisePreviewHost: View {
         .task {
             score = try? await BundledSampleScores.load(BundledSampleScores.all[0])
         }
+    }
+}
+
+#Preview("Markings") {
+    ScoreSheetView(score: MarkingsPreviewScore.make())
+        .frame(width: 700, height: 420)
+}
+
+/// A short made-up piece that shows ornaments, tuplets, dynamics, pedal, hairpins and an 8va bracket.
+private enum MarkingsPreviewScore {
+    static func make() -> MusicScore {
+        func note(_ step: String, _ octave: Int, _ duration: Int, _ type: String, _ extra: String = "") -> String {
+            "<note><pitch><step>\(step)</step><octave>\(octave)</octave></pitch><duration>\(duration)</duration><type>\(type)</type>\(extra)</note>"
+        }
+        let triplet = "<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>"
+        let xml = """
+        <?xml version="1.0"?>
+        <score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+        <measure number="1"><attributes><divisions>6</divisions><staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+        <direction><direction-type><dynamics><mf/></dynamics></direction-type><staff>1</staff></direction>
+        \(note("E", 5, 6, "quarter", "<notations><ornaments><trill-mark/></ornaments></notations>"))
+        \(note("D", 5, 6, "quarter", "<notations><ornaments><mordent/></ornaments></notations>"))
+        \(note("C", 5, 6, "quarter", "<notations><ornaments><turn/></ornaments></notations>"))
+        \(note("B", 4, 6, "quarter", "<notations><fermata/></notations>"))
+        <backup><duration>24</duration></backup>
+        <direction><direction-type><pedal type="start"/></direction-type><staff>2</staff></direction>
+        \(note("C", 3, 24, "whole").replacingOccurrences(of: "<type>whole</type>", with: "<type>whole</type><staff>2</staff>"))
+        <direction><direction-type><pedal type="stop"/></direction-type><staff>2</staff></direction>
+        </measure>
+        <measure number="2">
+        <direction><direction-type><wedge type="crescendo"/></direction-type><staff>1</staff></direction>
+        \(note("C", 5, 4, "quarter", triplet)) \(note("D", 5, 4, "quarter", triplet)) \(note("E", 5, 4, "quarter", triplet))
+        \(note("F", 5, 2, "eighth", triplet)) \(note("E", 5, 2, "eighth", triplet)) \(note("D", 5, 2, "eighth", triplet))
+        <direction><direction-type><wedge type="stop"/></direction-type><staff>1</staff></direction>
+        <direction><direction-type><dynamics><ff/></dynamics></direction-type><staff>1</staff></direction>
+        \(note("C", 5, 6, "quarter"))
+        </measure>
+        <measure number="3">
+        <direction><direction-type><octave-shift type="down" size="8"/></direction-type><staff>1</staff></direction>
+        \(note("C", 6, 6, "quarter")) \(note("E", 6, 6, "quarter")) \(note("G", 6, 6, "quarter"))
+        <direction><direction-type><octave-shift type="stop" size="8"/></direction-type><staff>1</staff></direction>
+        \(note("C", 5, 6, "quarter"))
+        </measure>
+        </part></score-partwise>
+        """
+        return (try? MusicXMLParser.parse(data: Data(xml.utf8))) ?? MusicScore(title: "", composer: "", parts: [])
     }
 }

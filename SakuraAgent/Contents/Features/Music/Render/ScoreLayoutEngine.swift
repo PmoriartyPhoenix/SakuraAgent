@@ -75,6 +75,8 @@ nonisolated struct ScoreLayoutBuilder {
     var heads: [PlacedHead] = []
     /// Beamed groups of the staff and measure being engraved (see `ScoreMeasureNotation.swift`).
     var beamGroups: [BeamGroup] = []
+    /// Starts and ends of hairpins and octave brackets, joined after all systems are placed.
+    var spanEvents: [SpanEvent] = []
 
     // Vertical spacing, in staff spaces.
     private let firstSystemTop = 7.0
@@ -107,6 +109,7 @@ nonisolated struct ScoreLayoutBuilder {
         layout.width = options.availableWidth
         layout.height = (layout.systems.last?.bottomY ?? 0) + 4
         joinTiesAndSlurs()
+        joinSpans()
         return layout
     }
 
@@ -277,6 +280,11 @@ nonisolated struct ScoreLayoutBuilder {
             )
             for rowIndex in rows.indices {
                 placeNotation(
+                    row: rows[rowIndex], measureIndex: measureIndex, plan: plan, columnStarts: columnStarts,
+                    contentLeft: contentLeft, contentWidth: plan.contentWidth * stretch,
+                    rowTop: rowTops[rowIndex], systemIndex: systemIndex
+                )
+                placeDirections(
                     row: rows[rowIndex], measureIndex: measureIndex, plan: plan, columnStarts: columnStarts,
                     contentLeft: contentLeft, contentWidth: plan.contentWidth * stretch,
                     rowTop: rowTops[rowIndex], systemIndex: systemIndex
