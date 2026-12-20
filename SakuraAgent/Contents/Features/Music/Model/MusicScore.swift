@@ -42,6 +42,25 @@ nonisolated struct MusicNote: Equatable, Sendable {
     var isRest: Bool { pitch == nil }
 }
 
+/// Navigation marks on a measure (MusicXML `<sound>` attributes): the signs
+/// and jump instructions behind D.C., D.S., coda and fine.
+nonisolated struct MusicNavigationMarks: Equatable, Sendable {
+    /// This measure carries a segno sign with this label.
+    var segnoLabel: String?
+    /// This measure carries the coda sign (the landing spot) with this label.
+    var codaLabel: String?
+    /// After the jump, play up to here and jump to the coda with this label ("To Coda").
+    var toCodaLabel: String?
+    /// "D.C.": after this measure, go back to the start.
+    var isDaCapo = false
+    /// "D.S.": after this measure, go back to the segno with this label.
+    var dalSegnoLabel: String?
+    /// "Fine": after a D.C./D.S. jump, the piece ends after this measure.
+    var isFine = false
+
+    var isEmpty: Bool { self == MusicNavigationMarks() }
+}
+
 /// One measure with the attributes in force for it (they carry forward from
 /// earlier measures in the file, so each measure is self-contained).
 nonisolated struct MusicMeasure: Equatable, Sendable {
@@ -61,6 +80,8 @@ nonisolated struct MusicMeasure: Equatable, Sendable {
     /// First/second-ending numbers this measure belongs to; empty when none.
     var endingNumbers: [Int]
     var tempoBeatsPerMinute: Double?
+    /// D.C./D.S./coda/fine marks; empty for most measures.
+    var navigation = MusicNavigationMarks()
 
     /// Length of a full measure in divisions, from the time signature.
     var fullMeasureDivisions: Int {

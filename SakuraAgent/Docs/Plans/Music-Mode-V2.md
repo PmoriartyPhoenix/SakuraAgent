@@ -12,8 +12,10 @@
 - [ ] Phase 1: Music model, MusicXML/MIDI import, sample scores (including Für Elise)
   - [x] Model: `MusicPitch`, `MusicScore` (clef, note, measure, part), `PlaybackOrder` (repeats and first/second endings)
   - [x] `MusicXMLParser` for uncompressed `score-partwise` files (parts, staves, voices, chords, backup/forward, ties, grace notes, clefs, key and time, tempo, repeats, endings)
-  - [x] Unit tests (`MusicPitchTests`, `PlaybackOrderTests`, `MusicXMLParserTests`): 32 passing in Xcode
-  - [ ] `.mxl` (zipped MusicXML) import, MIDI import, D.C./D.S./coda in `PlaybackOrder`, tuplets and slurs in the model
+  - [x] Unit tests (`MusicPitchTests`, `PlaybackOrderTests`, `MusicXMLParserTests`): 32 passing in Xcode (more below)
+  - [x] `.mxl` import (`MXLArchiveReader`: system `unzip`, container manifest, safe paths, size cap), Standard MIDI import (`MIDIFileParser`, `MIDIScoreBuilder`: quantizing, hand split at middle C, chords, voices, ties, rests), `ScoreImporter` (one entry for `.musicxml/.xml/.mxl/.mid/.midi`)
+  - [x] D.C./D.S./coda/fine in `PlaybackOrder` (`MusicNavigationMarks`, read from `<sound>`); 59 Phase 1 tests passing, build clean with no warnings
+  - [ ] Tuplets and slurs in the model (MusicXML `time-modification`, `slur`); MIDI import writes triplets as plain durations for now
   - [ ] Bundled sample scores (Für Elise needs a real public-domain MusicXML file with its source recorded)
 - [ ] Phase 2: Sheet music renderer (read-only, then interactive)
 - [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled). **Primary way to get scores: needs no Java or Python.** Build this before Phase 9

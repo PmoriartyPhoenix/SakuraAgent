@@ -71,15 +71,20 @@ nonisolated struct MusicPitch: Equatable, Hashable, Sendable {
         return "\(step.rawValue)\(accidental)\(octave)"
     }
 
-    /// Builds the spelled pitch for a MIDI number using sharps for the black keys.
-    static func fromMidiNumber(_ midiNumber: Int) -> MusicPitch {
+    /// Builds the spelled pitch for a MIDI number: sharps for the black keys,
+    /// or flats when `preferFlats` is set (for flat keys such as B♭ major).
+    static func fromMidiNumber(_ midiNumber: Int, preferFlats: Bool = false) -> MusicPitch {
         let octave = Int((Double(midiNumber) / 12).rounded(.down)) - 1
         let semitone = ((midiNumber % 12) + 12) % 12
-        let spelling: [(MusicPitchStep, Int)] = [
+        let sharpSpelling: [(MusicPitchStep, Int)] = [
             (.c, 0), (.c, 1), (.d, 0), (.d, 1), (.e, 0), (.f, 0),
             (.f, 1), (.g, 0), (.g, 1), (.a, 0), (.a, 1), (.b, 0)
         ]
-        let (step, alter) = spelling[semitone]
+        let flatSpelling: [(MusicPitchStep, Int)] = [
+            (.c, 0), (.d, -1), (.d, 0), (.e, -1), (.e, 0), (.f, 0),
+            (.g, -1), (.g, 0), (.a, -1), (.a, 0), (.b, -1), (.b, 0)
+        ]
+        let (step, alter) = (preferFlats ? flatSpelling : sharpSpelling)[semitone]
         return MusicPitch(step: step, alter: alter, octave: octave)
     }
 }

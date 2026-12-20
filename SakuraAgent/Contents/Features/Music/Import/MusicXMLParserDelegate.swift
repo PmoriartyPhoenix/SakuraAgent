@@ -43,6 +43,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var measureEndsRepeat = false
     private var measureRepeatPlayCount = 2
     private var measureTempo: Double?
+    private var measureNavigation = MusicNavigationMarks()
 
     // MARK: Note state
     private var noteStep: MusicPitchStep?
@@ -110,6 +111,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
                 if measureTempo == nil { measureTempo = tempo }
                 if initialTempo == nil { initialTempo = tempo }
             }
+            recordNavigationMarks(from: attributeDict)
         default:
             break
         }
@@ -207,6 +209,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         measureEndsRepeat = false
         measureRepeatPlayCount = 2
         measureTempo = nil
+        measureNavigation = MusicNavigationMarks()
     }
 
     private func finishMeasure() {
@@ -222,7 +225,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             endsRepeat: measureEndsRepeat,
             repeatPlayCount: measureRepeatPlayCount,
             endingNumbers: activeEndingNumbers,
-            tempoBeatsPerMinute: measureTempo
+            tempoBeatsPerMinute: measureTempo,
+            navigation: measureNavigation
         ))
         // An ending's right barline closes it after its own measure.
         if endingStopsAfterThisMeasure {
@@ -238,6 +242,16 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             staffCount: max(declaredStaffCount, highestStaffUsed),
             measures: partMeasures
         ))
+    }
+
+    /// Reads segno/coda/D.C./D.S./fine attributes of a `<sound>` element.
+    private func recordNavigationMarks(from attributes: [String: String]) {
+        if let label = attributes["segno"] { measureNavigation.segnoLabel = label }
+        if let label = attributes["coda"] { measureNavigation.codaLabel = label }
+        if let label = attributes["tocoda"] { measureNavigation.toCodaLabel = label }
+        if let label = attributes["dalsegno"] { measureNavigation.dalSegnoLabel = label }
+        if attributes["dacapo"] == "yes" { measureNavigation.isDaCapo = true }
+        if attributes["fine"] != nil { measureNavigation.isFine = true }
     }
 
     private func handleEnding(attributes: [String: String]) {
