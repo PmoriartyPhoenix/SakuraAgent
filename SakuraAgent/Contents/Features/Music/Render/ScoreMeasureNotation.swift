@@ -100,7 +100,7 @@ nonisolated extension ScoreLayoutBuilder {
             }
         }
         placeStemsFlagsAndBeams(units: units, rowTop: rowTop)
-        placeOrnaments(units: units, measure: measure, rowTop: rowTop)
+        placeNoteMarks(units: units, measure: measure, plan: plan, row: row, measureIndex: measureIndex, rowTop: rowTop)
         placeTupletMarks(units: units, measure: measure, rowTop: rowTop)
     }
 

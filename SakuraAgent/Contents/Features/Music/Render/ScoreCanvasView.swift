@@ -84,8 +84,10 @@ struct ScoreCanvasView: View {
         }
         for brace in layout.braces { drawBrace(brace, in: &context, space: space, color: ink) }
         for text in layout.texts {
+            var label = Text(text.text).font(.system(size: text.size * space, weight: text.style == .bold ? .bold : .regular, design: .serif))
+            if text.style == .italic { label = label.italic() }
             context.draw(
-                Text(text.text).font(.system(size: text.size * space, weight: .regular, design: .serif)).foregroundStyle(ink),
+                label.foregroundStyle(ink),
                 at: CGPoint(x: text.x * space, y: text.y * space), anchor: .bottomLeading
             )
         }
@@ -311,6 +313,54 @@ private enum MarkingsPreviewScore {
         \(note("C", 6, 6, "quarter")) \(note("E", 6, 6, "quarter")) \(note("G", 6, 6, "quarter"))
         <direction><direction-type><octave-shift type="stop" size="8"/></direction-type><staff>1</staff></direction>
         \(note("C", 5, 6, "quarter"))
+        </measure>
+        </part></score-partwise>
+        """
+        return (try? MusicXMLParser.parse(data: Data(xml.utf8))) ?? MusicScore(title: "", composer: "", parts: [])
+    }
+}
+
+#Preview("Notations") {
+    ScoreSheetView(score: NotationsPreviewScore.make())
+        .frame(width: 760, height: 520)
+}
+
+/// A made-up piece showing articulations, finger numbers, arpeggio, tremolo, grace slash, breath mark, glissando and text marks.
+private enum NotationsPreviewScore {
+    static func make() -> MusicScore {
+        func note(_ step: String, _ octave: Int, _ duration: Int = 6, _ type: String = "quarter", _ extra: String = "", chord: Bool = false) -> String {
+            "<note>\(chord ? "<chord/>" : "")<pitch><step>\(step)</step><octave>\(octave)</octave></pitch><duration>\(duration)</duration><type>\(type)</type>\(extra)</note>"
+        }
+        func notations(_ inner: String) -> String { "<notations>\(inner)</notations>" }
+        let xml = """
+        <?xml version="1.0"?>
+        <score-partwise><part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+        <part id="P1">
+        <measure number="1"><attributes><divisions>6</divisions></attributes>
+        <direction><direction-type><rehearsal>A</rehearsal></direction-type></direction>
+        <direction><direction-type><words>Allegro</words></direction-type><sound tempo="120"/></direction>
+        <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>120</per-minute></metronome></direction-type></direction>
+        \(note("C", 5, 6, "quarter", notations("<articulations><staccato/></articulations><technical><fingering>1</fingering></technical>")))
+        \(note("D", 5, 6, "quarter", notations("<articulations><accent/></articulations>")))
+        \(note("E", 5, 6, "quarter", notations("<articulations><tenuto/></articulations>")))
+        \(note("F", 5, 6, "quarter", notations("<articulations><strong-accent/><staccatissimo/></articulations>")))
+        </measure>
+        <measure number="2">
+        <direction><direction-type><words>dolce</words></direction-type></direction>
+        \(note("C", 5, 6, "quarter", notations("<arpeggiate/>")))
+        \(note("E", 5, 6, "quarter", notations("<arpeggiate/>"), chord: true))
+        \(note("G", 5, 6, "quarter", notations("<arpeggiate/>"), chord: true))
+        \(note("G", 4, 6, "quarter", notations("<ornaments><tremolo type=\"single\">3</tremolo></ornaments>")))
+        <note><grace slash="yes"/><pitch><step>A</step><octave>4</octave></pitch><type>eighth</type></note>
+        \(note("B", 4, 6, "quarter", notations("<articulations><breath-mark/></articulations>")))
+        \(note("C", 5, 6, "quarter", notations("<glissando type=\"start\"/>")))
+        </measure>
+        <measure number="3">
+        \(note("C", 6, 6, "quarter", notations("<glissando type=\"stop\"/>")))
+        \(note("D", 5, 6, "quarter", notations("<technical><fingering>3</fingering></technical>")))
+        <direction><direction-type><segno/></direction-type></direction>
+        \(note("C", 5, 12, "half", notations("<fermata/>")))
+        <barline location="right"><bar-style>light-light</bar-style></barline>
         </measure>
         </part></score-partwise>
         """

@@ -38,6 +38,28 @@ nonisolated enum MusicOrnament: Equatable, Sendable {
     case fermata
 }
 
+/// A mark on the note itself: how it is played, or a pause after it.
+nonisolated enum MusicArticulation: Equatable, Sendable {
+    case staccato
+    case staccatissimo
+    case accent
+    case tenuto
+    /// The "^" marcato (MusicXML `strong-accent`).
+    case marcato
+    /// A breath mark (comma) after the note, important for wind players.
+    case breathMark
+    /// A caesura ("railroad tracks"): a full stop in the music.
+    case caesura
+}
+
+/// How a measure's right barline is drawn.
+nonisolated enum MusicBarStyle: Equatable, Sendable {
+    case regular
+    case double
+    /// Thin then thick: the end of the piece or a section.
+    case final
+}
+
 /// A mark between notes, tied to a staff and a position in the measure.
 nonisolated enum MusicDirectionKind: Equatable, Sendable {
     /// A loudness mark such as "p", "mf" or "sfz".
@@ -52,6 +74,14 @@ nonisolated enum MusicDirectionKind: Equatable, Sendable {
     /// `octaveOffset` octaves from where they sound.
     case octaveShiftStart(label: String, octaveOffset: Int)
     case octaveShiftStop
+    /// Words in the music: "dolce", "rit.", "Allegro".
+    case words(String)
+    /// A tempo mark such as "♩ = 120".
+    case metronome(String)
+    /// A rehearsal letter or number.
+    case rehearsal(String)
+    case segno
+    case coda
 }
 
 nonisolated struct MusicDirection: Equatable, Sendable {
@@ -86,6 +116,17 @@ nonisolated struct MusicNote: Equatable, Sendable {
     /// Slurs that end on this note.
     var slurStopCount = 0
     var ornaments: [MusicOrnament] = []
+    var articulations: [MusicArticulation] = []
+    /// A rolled chord (arpeggio line before the chord).
+    var isArpeggiated = false
+    /// Slashes through the stem for a single-note tremolo (0 = none).
+    var tremoloSlashes = 0
+    /// Finger number text, such as "3" or "5-4".
+    var fingering: String?
+    var glissandoStarts = false
+    var glissandoStops = false
+    /// A grace note with a slash through the stem (acciaccatura).
+    var isSlashedGrace = false
     /// Octaves between where the note sounds and where it is written (an 8va bracket gives -1).
     var writtenOctaveOffset = 0
 
@@ -134,6 +175,7 @@ nonisolated struct MusicMeasure: Equatable, Sendable {
     var navigation = MusicNavigationMarks()
     /// Dynamics, pedal, hairpins and octave brackets, in the order they appear.
     var directions: [MusicDirection] = []
+    var endBarStyle = MusicBarStyle.regular
 
     /// Length of a full measure in divisions, from the time signature.
     var fullMeasureDivisions: Int {

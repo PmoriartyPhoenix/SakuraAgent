@@ -151,4 +151,82 @@ struct ScoreMarkingsTests {
         let layout = ScoreLayoutEngine.layout(score: try score(body))
         #expect(layout.markingLines.count == 2)
     }
+
+    // MARK: More notations (articulations and the rest)
+
+    @Test func articulationsFingeringAndTremoloAreRead() throws {
+        let body = note(extra: "<notations><articulations><staccato/><accent/></articulations><technical><fingering>3</fingering></technical></notations>")
+            + note(extra: "<notations><articulations><strong-accent/><tenuto/><breath-mark/></articulations><arpeggiate/><ornaments><tremolo type=\"single\">2</tremolo></ornaments></notations>")
+        let notes = try #require(score(body).parts.first?.measures.first?.notes)
+        #expect(notes[0].articulations == [.staccato, .accent])
+        #expect(notes[0].fingering == "3")
+        #expect(notes[1].articulations == [.marcato, .tenuto, .breathMark])
+        #expect(notes[1].isArpeggiated)
+        #expect(notes[1].tremoloSlashes == 2)
+    }
+
+    @Test func wordsTempoRehearsalAndSignsAreRead() throws {
+        let body = """
+        <direction><direction-type><rehearsal>B</rehearsal></direction-type></direction>
+        <direction><direction-type><words>dolce</words></direction-type></direction>
+        <direction><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>96</per-minute></metronome></direction-type></direction>
+        <direction><direction-type><segno/></direction-type></direction>
+        <direction><direction-type><coda/></direction-type></direction>
+        \(note())
+        """
+        let kinds = try #require(score(body).parts.first?.measures.first?.directions.map(\.kind))
+        #expect(kinds == [.rehearsal("B"), .words("dolce"), .metronome("\u{2669} = 96"), .segno, .coda])
+    }
+
+    @Test func graceSlashAndBarStyleAreRead() throws {
+        let body = "<note><grace slash=\"yes\"/><pitch><step>D</step><octave>5</octave></pitch><type>eighth</type></note>"
+            + note() + "<barline location=\"right\"><bar-style>light-light</bar-style></barline>"
+        let measure = try #require(score(body).parts.first?.measures.first)
+        #expect(measure.notes.first?.isSlashedGrace == true)
+        #expect(measure.notes.last?.isSlashedGrace == false)
+        #expect(measure.endBarStyle == .double)
+    }
+
+    @Test func articulationsAreDrawnOnTheNoteheadSide() throws {
+        // C5 is above the middle line, so its stem points down and the articulation goes above the head.
+        let body = note(extra: "<notations><articulations><staccato/></articulations></notations>")
+        let layout = ScoreLayoutEngine.layout(score: try score(body))
+        let head = try #require(layout.notes.first)
+        let dot = try #require(layout.glyphs.first { $0.codepoint == SMuFL.staccatoAbove })
+        // Glyphs are drawn with y flipped, so a smaller y is higher on the page.
+        #expect(dot.y < head.centerY)
+    }
+
+    @Test func fingeringTremoloArpeggioAndGraceSlashProduceMarks() throws {
+        let body = """
+        <note><grace slash="yes"/><pitch><step>D</step><octave>5</octave></pitch><type>eighth</type></note>
+        \(note(extra: "<notations><technical><fingering>2</fingering></technical></notations>"))
+        \(note("E", extra: "<notations><arpeggiate/></notations>").replacingOccurrences(of: "<note>", with: "<note><chord/>"))
+        \(note("G", octave: 4, extra: "<notations><ornaments><tremolo type=\"single\">3</tremolo></ornaments></notations>"))
+        """
+        let layout = ScoreLayoutEngine.layout(score: try score(body))
+        #expect(layout.texts.contains { $0.text == "2" })
+        #expect(layout.glyphs.contains { $0.codepoint == SMuFL.arpeggioSegment })
+        #expect(layout.glyphs.contains { $0.codepoint == SMuFL.tremoloOne + 2 })
+        // The grace-note slash is a marking line.
+        #expect(!layout.markingLines.isEmpty)
+    }
+
+    @Test func glissandoJoinsTwoNotesWithALine() throws {
+        let body = note(extra: "<notations><glissando type=\"start\"/></notations>")
+            + note("G", extra: "<notations><glissando type=\"stop\"/></notations>")
+        let layout = ScoreLayoutEngine.layout(score: try score(body))
+        #expect(layout.markingLines.count == 1)
+    }
+
+    @Test func wordsAtOneSpotDoNotOverlap() throws {
+        let body = """
+        <direction><direction-type><rehearsal>A</rehearsal></direction-type></direction>
+        <direction><direction-type><words>Allegro</words></direction-type></direction>
+        \(note())
+        """
+        let texts = ScoreLayoutEngine.layout(score: try score(body)).texts.filter { $0.text == "A" || $0.text == "Allegro" }
+        #expect(texts.count == 2)
+        #expect(texts[1].x > texts[0].x + 0.5)
+    }
 }

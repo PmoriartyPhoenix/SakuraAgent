@@ -56,6 +56,15 @@ nonisolated struct PlacedText: Equatable, Sendable {
     let y: Double
     /// Font size in staff spaces.
     let size: Double
+    var style = Style.regular
+
+    enum Style: Sendable {
+        case regular
+        /// Expression and tempo words ("dolce", "rit.").
+        case italic
+        /// Rehearsal marks and tempo names.
+        case bold
+    }
 }
 
 /// One note or rest as drawn: the notehead(s) and everything attached to it.

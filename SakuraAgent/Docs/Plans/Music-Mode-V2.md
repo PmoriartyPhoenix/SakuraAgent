@@ -1,6 +1,6 @@
 # Music Mode and Runtime Choice (Version 2.0)
 
-**Status:** Planned, nothing built. Ships as version 2.0 (`MARKETING_VERSION` 1.0 → 2.0, see Phase 12). All product decisions below are made; the technical facts marked "spike" are verified in Phase 0 before building on them.
+**Status:** Planned, nothing built. Ships as version 2.0 (`MARKETING_VERSION` 1.0 → 2.0, see Phase 13). All product decisions below are made; the technical facts marked "spike" are verified in Phase 0 before building on them.
 
 ## Checklist
 - [x] Phase 0: Spike (the checks that block building are done, 2026-12-19; real-world checks moved to "Later" below)
@@ -24,6 +24,8 @@
   - [x] `ScoreCanvasView`/`ScoreSheetView` (SwiftUI `Canvas`): per-note colors with check/cross markers, tap hit-testing, playback cursor, VoiceOver description per note (English and Japanese); layout computed off the main thread; Xcode preview of Für Elise
   - [x] 55 layout/geometry tests plus pickup tests, build clean
   - [x] Markings: trill, mordent, inverted mordent, turn and fermata; dynamics (p to ffff, fp, sfz and more); pedal; crescendo/diminuendo hairpins (also across line breaks); 8va/8vb/15ma brackets (notes redrawn an octave off, as printed); tuplet numbers and brackets (number only when beamed). Read from MusicXML; 10 more tests
+  - [x] Piano and clarinet notation coverage: articulations (staccato, staccatissimo, accent, tenuto, marcato), breath marks and caesuras (clarinet), arpeggio (rolled chords), single-note tremolo, finger numbers, grace-note slashes, glissando lines, tempo/metronome marks, expression words (dolce, rit.), rehearsal marks, segno/coda signs, double barlines; 17 tests in `ScoreMarkingsTests`
+  - [ ] Still missing for full piano/clarinet coverage: multi-measure rests, measure-repeat signs, two-note (start/stop) tremolo, cross-staff beaming, pedal lines (only Ped./star signs), extended trill wavy lines, cue notes, harmonics-style noteheads, glissando across a line break. Add these as real scores show a need
   - [ ] Not yet: drawing only visible systems (Für Elise draws fast enough as is), voice-aware rest placement beyond two voices, ghost notes (Phase 6), drag and drop (Phase 7)
 - [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled). **Primary way to get scores: needs no Java or Python.** Build this before Phase 9
   - [ ] Direct sources first: OpenScore (CC0 MusicXML), Mutopia (public domain; MIDI/LilyPond), IMSLP (some MusicXML); search is the fallback
@@ -38,7 +40,8 @@
 - [ ] Phase 9: **Scan sheet music** (**optional, built after Phase 3**; for photos/scans of her own books). Audiveris engine (best accuracy; downloaded at first use with its own Java, license warning, update checks only when installed) plus optionally a lighter Python engine (oemer or homr, labeled less accurate; license and quality checked first)
 - [ ] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
 - [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
-- [ ] Phase 12: Tests, build and warnings check, manual QA, version bump to 2.0, package
+- [ ] Phase 12: **Compose (final use case): a gallery of notes and notations for the chosen instrument, dragged and dropped into the score to write her own music**
+- [ ] Phase 13: Tests, build and warnings check, manual QA, version bump to 2.0, package
 - [x] `THIRD_PARTY_LICENSES.md` updated (runtime-downloaded components, Node/Python runtimes, bundled Java note, fonts and scores)
 
 ### Later (real-world checks, not blocking the build)
@@ -261,7 +264,18 @@ Apple's frameworks have no optical music recognition (Vision reads text, not not
 - **Localization:** every new string through `appString("…")` and added to `Localizable.xcstrings` with a Japanese translation.
 - **Docs:** a Music section in `Docs/User-Guide.md` and `Docs/Manual-QA-Script.md`; a Decisions note for anything the spike changes.
 
-### Phase 12: Tests, build, QA, and release
+### Phase 12: Compose (final use case)
+The last feature: she writes her own piece by dragging from a gallery into the score, with no recording needed. It builds on Learn to Write (Phase 7), so the drag/snap code, `MusicScore` editing, playback and the renderer are shared.
+- **Gallery (palette) per instrument**, shown beside the score and switched when she picks Piano or Clarinet (B♭):
+  - Both: whole to 32nd notes and matching rests, dots, ties, slurs, accidentals (sharp, flat, natural), clefs, key and time signatures, repeats and endings, dynamics (pp to ff, crescendo/diminuendo), articulations (staccato, accent, tenuto, marcato), fermata, trill, mordent, turn, tempo and expression words.
+  - Piano only: grand staff, pedal marks, arpeggio, finger numbers, tremolo, 8va brackets, two voices per staff.
+  - Clarinet only: single staff, breath mark and caesura, glissando, grace notes, flutter-tongue tremolo; the written range (E3–C7) is shown and out-of-range notes are flagged, never silently moved.
+- **Drag and drop:** drag a gallery item onto the staff; it snaps to the nearest line/space and beat, with the note name shown while dragging. Dropping a notation (articulation, dynamic, ornament) on a note attaches it. A measure that would overflow shows why and refuses the drop. Move, copy, delete and undo/redo use the same drag model; keyboard and VoiceOver alternatives exist for every drop (color/drag is never the only way).
+- **Hear and keep it:** Play uses `ScorePlayer`; save to her Music folder and export MusicXML/MIDI (needs a `MusicXMLWriter`, the inverse of the parser, round-trip tested).
+- **Never writes for her:** nothing in this mode generates notes; the live hint strip from Phase 7 stays optional.
+- **Tests:** drop snapping math, measure-capacity checks, attach/detach notations, undo/redo, instrument-specific gallery contents and range flags, MusicXML round trip (write then parse gives the same score).
+
+### Phase 13: Tests, build, QA, and release
 - **Build and issues:** build after each phase, then check the Issue Navigator at warning level and fix every warning and error in project code (standard 8). Tests for all touched code at 90% coverage (standard 5), using fakes so no test needs a microphone, network, Homebrew or Java.
 - **Unit tests (Testing framework):**
   - DSP on generated audio: tones at known pitches (±20 cents), octave and 12th errors, click tracks at known tempo (±3 BPM), noise rejection, fast-passage fixtures (trills, repeated notes, 16th/32nd runs).

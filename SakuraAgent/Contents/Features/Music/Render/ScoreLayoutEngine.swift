@@ -63,6 +63,8 @@ nonisolated struct PlacedHead {
     let tiedFromPrevious: Bool
     let slurStartCount: Int
     let slurStopCount: Int
+    let glissandoStarts: Bool
+    let glissandoStops: Bool
     let systemIndex: Int
 }
 
@@ -77,6 +79,8 @@ nonisolated struct ScoreLayoutBuilder {
     var beamGroups: [BeamGroup] = []
     /// Starts and ends of hairpins and octave brackets, joined after all systems are placed.
     var spanEvents: [SpanEvent] = []
+    /// Right end of the last words placed on each line of text (keyed by its y), so the next ones start after it.
+    var wordsRightEdges: [Double: Double] = [:]
 
     // Vertical spacing, in staff spaces.
     private let firstSystemTop = 7.0
@@ -110,6 +114,7 @@ nonisolated struct ScoreLayoutBuilder {
         layout.height = (layout.systems.last?.bottomY ?? 0) + 4
         joinTiesAndSlurs()
         joinSpans()
+        joinGlissandi()
         return layout
     }
 
@@ -142,6 +147,8 @@ nonisolated struct ScoreLayoutBuilder {
                 let key = Int((quarterStart * 10080).rounded())
                 var column = columnsByKey[key] ?? MeasureColumn(key: key, quarterOffset: quarterStart)
                 if note.isGraceNote, !note.isChordMember { column.graceCount += 1 }
+                // A rolled-chord wiggle sits left of the chord, like an accidental.
+                if note.isArpeggiated { column.accidentalSpace = max(column.accidentalSpace, 1.3) }
                 contentEnd = max(contentEnd, quarterStart + Double(note.durationDivisions) / divisionsPerQuarter)
 
                 if let pitch = note.pitch {
@@ -411,6 +418,12 @@ nonisolated struct ScoreLayoutBuilder {
                 vertical(measureRight - 0.35, thickness: SMuFL.thickBarlineThickness)
                 dots(atX: measureRight - 1.55)
             } else if isLastMeasureOfScore {
+                vertical(measureRight - 0.75, thickness: SMuFL.barlineThickness)
+                vertical(measureRight - 0.25, thickness: SMuFL.thickBarlineThickness)
+            } else if measure.endBarStyle == .double {
+                vertical(measureRight - 0.4, thickness: SMuFL.barlineThickness)
+                vertical(measureRight, thickness: SMuFL.barlineThickness)
+            } else if measure.endBarStyle == .final {
                 vertical(measureRight - 0.75, thickness: SMuFL.barlineThickness)
                 vertical(measureRight - 0.25, thickness: SMuFL.thickBarlineThickness)
             } else {

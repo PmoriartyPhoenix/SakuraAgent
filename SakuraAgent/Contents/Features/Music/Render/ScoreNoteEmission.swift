@@ -91,7 +91,8 @@ nonisolated extension ScoreLayoutBuilder {
                 partIndex: row.partIndex, staffNumber: row.staffNumber, midiNumber: midiNumber,
                 centerX: x + headWidth / 2, y: rowTop + y, stemPointsUp: unit.stemUp,
                 tiesToNext: note.tiesToNext, tiedFromPrevious: note.tiedFromPrevious,
-                slurStartCount: note.slurStartCount, slurStopCount: note.slurStopCount, systemIndex: systemIndex
+                slurStartCount: note.slurStartCount, slurStopCount: note.slurStopCount,
+                glissandoStarts: note.glissandoStarts, glissandoStops: note.glissandoStops, systemIndex: systemIndex
             ))
         }
     }

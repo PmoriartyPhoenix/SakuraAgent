@@ -24,38 +24,6 @@ nonisolated struct SpanEvent {
 nonisolated extension ScoreLayoutBuilder {
     private var markingThickness: Double { 0.12 }
 
-    // MARK: Ornaments and fermatas
-
-    /// Draws trills, mordents, turns and fermatas above their notes.
-    mutating func placeOrnaments(units: [NotationUnit], measure: MusicMeasure, rowTop: Double) {
-        for unit in units where !unit.isRest && !unit.isGrace {
-            var ornaments: [MusicOrnament] = []
-            for noteIndex in unit.noteIndices {
-                for ornament in measure.notes[noteIndex].ornaments where !ornaments.contains(ornament) {
-                    ornaments.append(ornament)
-                }
-            }
-            guard !ornaments.isEmpty else { continue }
-            // Above the highest part of the chord (its stem, when the stem points up) and the staff.
-            let top = unit.needsStem && unit.stemUp ? unit.tipY : (unit.ys.min() ?? 0)
-            var baseline = min(top, 0) - 0.9
-            for ornament in ornaments {
-                let codepoint: UInt32
-                let width: Double
-                switch ornament {
-                case .trill: (codepoint, width) = (SMuFL.ornamentTrill, 2.4)
-                case .invertedMordent: (codepoint, width) = (SMuFL.ornamentShortTrill, 1.6)
-                case .mordent: (codepoint, width) = (SMuFL.ornamentMordent, 1.6)
-                case .turn: (codepoint, width) = (SMuFL.ornamentTurn, 1.8)
-                case .fermata: (codepoint, width) = (SMuFL.fermataAbove, 2.4)
-                }
-                let centerX = unit.headX + unit.headWidth / 2
-                layout.glyphs.append(PlacedGlyph(codepoint: codepoint, x: centerX - width / 2, y: rowTop + baseline))
-                baseline -= 1.5
-            }
-        }
-    }
-
     // MARK: Tuplets
 
     /// Draws the number (and a bracket, when the notes are not beamed together) of each tuplet.
@@ -172,8 +140,27 @@ nonisolated extension ScoreLayoutBuilder {
                 record(.octaveStart(label: label, isBelow: offset > 0), row: row, systemIndex: systemIndex, x: x, rowTop: rowTop)
             case .octaveShiftStop:
                 record(.octaveStop, row: row, systemIndex: systemIndex, x: x, rowTop: rowTop)
+            case .words(let text):
+                placeWords(text, style: .italic, x: x, row: row, rowTop: rowTop)
+            case .metronome(let text):
+                placeWords(text, style: .bold, x: x, row: row, rowTop: rowTop)
+            case .rehearsal(let text):
+                placeWords(text, style: .bold, x: x, row: row, rowTop: rowTop, size: 1.7)
+            case .segno:
+                layout.glyphs.append(centeredGlyph(SMuFL.segno, centerX: x + 0.5, centerY: rowTop - 2.6))
+            case .coda:
+                layout.glyphs.append(centeredGlyph(SMuFL.coda, centerX: x + 0.5, centerY: rowTop - 2.6))
             }
         }
+    }
+
+    /// Text above the top staff of a part, or under the lower staves.
+    private mutating func placeWords(_ text: String, style: PlacedText.Style, x: Double, row: StaffRow, rowTop: Double, size: Double = 1.5) {
+        let y = row.staffNumber == 1 ? rowTop - 1.2 : rowTop + 4 + 4.7
+        // Several marks at one spot (rehearsal letter, tempo word, metronome) run left to right.
+        let startX = max(x - 0.3, (wordsRightEdges[y] ?? -100) + 0.9)
+        layout.texts.append(PlacedText(text: text, x: startX, y: y, size: size, style: style))
+        wordsRightEdges[y] = startX + size * 0.55 * Double(text.count)
     }
 
     private mutating func record(_ kind: SpanEvent.Kind, row: StaffRow, systemIndex: Int, x: Double, rowTop: Double) {

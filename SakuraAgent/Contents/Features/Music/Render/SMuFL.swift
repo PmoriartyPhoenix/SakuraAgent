@@ -49,6 +49,24 @@ nonisolated enum SMuFL {
     static let ornamentShortTrill: UInt32 = 0xE56C
     static let ornamentMordent: UInt32 = 0xE56D
     static let fermataAbove: UInt32 = 0xE4C0
+    // Articulations (above / below the note)
+    static let staccatoAbove: UInt32 = 0xE4A2
+    static let staccatoBelow: UInt32 = 0xE4A3
+    static let accentAbove: UInt32 = 0xE4A0
+    static let accentBelow: UInt32 = 0xE4A1
+    static let tenutoAbove: UInt32 = 0xE4A4
+    static let tenutoBelow: UInt32 = 0xE4A5
+    static let staccatissimoAbove: UInt32 = 0xE4A6
+    static let staccatissimoBelow: UInt32 = 0xE4A7
+    static let marcatoAbove: UInt32 = 0xE4AC
+    static let marcatoBelow: UInt32 = 0xE4AD
+    static let breathMarkComma: UInt32 = 0xE4CE
+    static let caesura: UInt32 = 0xE4D1
+    // Arpeggio, single-note tremolo (one to five slashes), signs
+    static let arpeggioSegment: UInt32 = 0xE63C
+    static let tremoloOne: UInt32 = 0xE220
+    static let segno: UInt32 = 0xE047
+    static let coda: UInt32 = 0xE048
     // Piano pedal
     static let pedalMark: UInt32 = 0xE650
     static let pedalUp: UInt32 = 0xE655

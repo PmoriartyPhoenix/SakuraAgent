@@ -45,6 +45,11 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var measureTempo: Double?
     private var measureNavigation = MusicNavigationMarks()
     private var measureDirections: [MusicDirection] = []
+    private var measureEndBarStyle = MusicBarStyle.regular
+    private var barlineIsOnLeft = false
+    private var metronomeUnit = ""
+    private var metronomeDots = 0
+    private var metronomeText = ""
     /// Written-octave offset in force per staff (set by octave brackets, carried across measures).
     private var octaveOffsetByStaff: [Int: Int] = [:]
 
@@ -71,6 +76,14 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var noteSlurStartCount = 0
     private var noteSlurStopCount = 0
     private var noteOrnaments: [MusicOrnament] = []
+    private var noteArticulations: [MusicArticulation] = []
+    private var noteIsArpeggiated = false
+    private var noteTremoloSlashes = 0
+    private var noteTremoloIsSingle = false
+    private var noteFingering: String?
+    private var noteGlissandoStarts = false
+    private var noteGlissandoStops = false
+    private var noteIsSlashedGrace = false
 
     // MARK: Clef state
     private var clefStaffNumber = 1
@@ -96,6 +109,33 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             resetNoteState()
         case "grace":
             noteIsGrace = true
+            noteIsSlashedGrace = attributeDict["slash"] == "yes"
+        case "barline":
+            barlineIsOnLeft = attributeDict["location"] == "left"
+        case "staccato": if inside("articulations") { noteArticulations.append(.staccato) }
+        case "staccatissimo": if inside("articulations") { noteArticulations.append(.staccatissimo) }
+        case "accent": if inside("articulations") { noteArticulations.append(.accent) }
+        case "tenuto": if inside("articulations") { noteArticulations.append(.tenuto) }
+        case "strong-accent": if inside("articulations") { noteArticulations.append(.marcato) }
+        case "breath-mark": if inside("articulations") { noteArticulations.append(.breathMark) }
+        case "caesura": if inside("articulations") { noteArticulations.append(.caesura) }
+        case "arpeggiate":
+            noteIsArpeggiated = true
+        case "tremolo":
+            noteTremoloIsSingle = (attributeDict["type"] ?? "single") == "single"
+        case "glissando":
+            if attributeDict["type"] == "start" { noteGlissandoStarts = true }
+            if attributeDict["type"] == "stop" { noteGlissandoStops = true }
+        case "metronome":
+            metronomeUnit = ""
+            metronomeDots = 0
+            metronomeText = ""
+        case "beat-unit-dot":
+            metronomeDots += 1
+        case "segno":
+            if inside("direction-type") { pendingDirectionKinds.append(.segno) }
+        case "coda":
+            if inside("direction-type") { pendingDirectionKinds.append(.coda) }
         case "chord":
             noteIsChordMember = true
         case "rest":
@@ -223,6 +263,28 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             if parentElement == "time-modification" { noteTupletNormal = Int(text) }
         case "direction":
             finishDirection()
+        case "words":
+            if parentElement == "direction-type", !text.isEmpty { pendingDirectionKinds.append(.words(text)) }
+        case "rehearsal":
+            if !text.isEmpty { pendingDirectionKinds.append(.rehearsal(text)) }
+        case "beat-unit":
+            if parentElement == "metronome" { metronomeUnit = text }
+        case "per-minute":
+            if parentElement == "metronome" { metronomeText = text }
+        case "metronome":
+            finishMetronome()
+        case "tremolo":
+            if noteTremoloIsSingle { noteTremoloSlashes = Int(text) ?? 3 }
+        case "fingering":
+            if !text.isEmpty { noteFingering = text }
+        case "bar-style":
+            if parentElement == "barline", !barlineIsOnLeft {
+                switch text {
+                case "light-light", "dashed", "dotted": measureEndBarStyle = .double
+                case "light-heavy": measureEndBarStyle = .final
+                default: break
+                }
+            }
         case "note":
             finishNote()
         case "measure":
@@ -266,6 +328,19 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         measureTempo = nil
         measureNavigation = MusicNavigationMarks()
         measureDirections = []
+        measureEndBarStyle = .regular
+    }
+
+    /// True when the element being read sits directly inside `parent`.
+    private func inside(_ parent: String) -> Bool {
+        elementStack.dropLast().last == parent
+    }
+
+    private func finishMetronome() {
+        guard !metronomeText.isEmpty else { return }
+        let symbols = ["quarter": "♩", "eighth": "♪", "half": "𝅗𝅥", "whole": "𝅝", "16th": "𝅘𝅥𝅯"]
+        let unit = (symbols[metronomeUnit] ?? metronomeUnit) + String(repeating: ".", count: metronomeDots)
+        pendingDirectionKinds.append(.metronome("\(unit) = \(metronomeText)"))
     }
 
     private func finishMeasure() {
@@ -283,7 +358,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             endingNumbers: activeEndingNumbers,
             tempoBeatsPerMinute: measureTempo,
             navigation: measureNavigation,
-            directions: measureDirections
+            directions: measureDirections,
+            endBarStyle: measureEndBarStyle
         ))
         // An ending's right barline closes it after its own measure.
         if endingStopsAfterThisMeasure {
@@ -377,6 +453,14 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         noteSlurStartCount = 0
         noteSlurStopCount = 0
         noteOrnaments = []
+        noteArticulations = []
+        noteIsArpeggiated = false
+        noteTremoloSlashes = 0
+        noteTremoloIsSingle = false
+        noteFingering = nil
+        noteGlissandoStarts = false
+        noteGlissandoStops = false
+        noteIsSlashedGrace = false
     }
 
     private func handleDuration(text: String, parentElement: String) {
@@ -422,6 +506,13 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         note.slurStartCount = noteSlurStartCount
         note.slurStopCount = noteSlurStopCount
         note.ornaments = noteOrnaments
+        note.articulations = noteArticulations
+        note.isArpeggiated = noteIsArpeggiated
+        note.tremoloSlashes = noteTremoloSlashes
+        note.fingering = noteFingering
+        note.glissandoStarts = noteGlissandoStarts
+        note.glissandoStops = noteGlissandoStops
+        note.isSlashedGrace = noteIsGrace && noteIsSlashedGrace
         note.writtenOctaveOffset = octaveOffsetByStaff[noteStaff] ?? 0
         measureNotes.append(note)
         highestStaffUsed = max(highestStaffUsed, noteStaff)
