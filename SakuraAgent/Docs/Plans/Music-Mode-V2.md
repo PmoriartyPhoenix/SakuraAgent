@@ -278,9 +278,14 @@ The last feature: she writes her own piece by dragging from a gallery into the s
   - Dynamics (pp, p, mp, mf, f, ff, sfz), ornaments (trill, mordent, turn), articulations, ties/slurs direction, octave bracket (8va, 8vb, 15ma), pedal (down, change, up), repeat/ending numbers, barline style (single, double, final), fermata, arpeggio direction, tremolo slash count (1 to 3), and finger number.
   - The same menu on an already placed note edits or removes its marks (Change to, Remove).
   Each option set is data (`NotationOptionSet`) so the gallery and menus come from one list per instrument, and the menu only offers choices valid for the selected note or measure (for example no tuplet that would overflow the measure).
+- **Resizable (spanning) marks:** anything that lasts over time is dropped at its start, then stretched or shrunk to length by dragging its end handle, snapping to beats and measure lines and continuing across line breaks:
+  - Piano: pedal (down to up, with change marks inside), hairpins, 8va/8vb brackets, slurs and ties, trill extension lines, glissando.
+  - Clarinet: slurs, ties, hairpins, trill and flutter-tongue extension, glissando.
+  - Both: fermata/hold lengthening a note (also dragged on the note's end, it extends the note's duration), tuplet brackets (drag to include more notes), and repeat/ending brackets.
+  - Handles are keyboard and VoiceOver reachable too (adjustable "length in beats"); the span's end is stored as a measure and beat, so resizing, undo and MusicXML export use one rule. The renderer already draws hairpins, 8va and slurs across line breaks, so resizing only changes the end position; pedal lines (Ped. ___ *) get drawn as part of this.
 - **Hear and keep it:** Play uses `ScorePlayer`; save to her Music folder and export MusicXML/MIDI (needs a `MusicXMLWriter`, the inverse of the parser, round-trip tested).
 - **Never writes for her:** nothing in this mode generates notes; the live hint strip from Phase 7 stays optional.
-- **Tests:** drop snapping math, measure-capacity checks, option menus offer only valid choices (tuplet ratios, time signatures), attach/detach notations, undo/redo, instrument-specific gallery contents and range flags, MusicXML round trip (write then parse gives the same score).
+- **Tests:** drop snapping math, measure-capacity checks, option menus offer only valid choices (tuplet ratios, time signatures), span resize snapping and clamping (can't end before it starts or past the score, survives line breaks), attach/detach notations, undo/redo, instrument-specific gallery contents and range flags, MusicXML round trip (write then parse gives the same score).
 
 ### Phase 13: Tests, build, QA, and release
 - **Build and issues:** build after each phase, then check the Issue Navigator at warning level and fix every warning and error in project code (standard 8). Tests for all touched code at 90% coverage (standard 5), using fakes so no test needs a microphone, network, Homebrew or Java.
