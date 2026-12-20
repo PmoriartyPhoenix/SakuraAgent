@@ -38,8 +38,10 @@
   - [x] `PitchMath` (frequency/MIDI/cents, A4 reference, calibration offset), `InstrumentTransposition` (B♭ clarinet written vs sounding)
   - [x] `PitchTracker` (YIN with `vDSP`, octave-error resistant, silence and noise rejection); 23 tests passing, ±5 cents from C2 to C7
   - [ ] Microphone capture (`AVAudioEngine`), onset detection, tempo, polyphonic/expected-note detection, `InstrumentProfile`s, latency check on real instruments
-- [ ] Phase 5: Instrument selector (Auto default) and **Tuner mode** (tune prompt at first use per session)
+- [ ] Phase 5: Instrument selector (Auto default), **Tuner mode** (tune prompt at first use per session), the shared **Pitch Meter** and a **Teach the note** tuner mode
+  - [ ] `PitchMeterModel` and `PitchMeterView` (EQ-style bar, note name, works with or without a score); `TeachTheNoteCoordinator`
 - [ ] Phase 6: **Play Along** (blue hit, red miss/late, ghost notes, chords with partial credit)
+  - [ ] Small **Pitch Meter window** on the right side of Play Along: the note being heard and an EQ-style bar for how far above or below the expected note she is
 - [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
 - [ ] Phase 8: **Runtime source choice** for Node and Python (system/Homebrew, own copy, or chosen location; chosen once and kept)
 - [ ] Phase 9: **Scan sheet music** (**optional, built after Phase 3**; for photos/scans of her own books). Audiveris engine (best accuracy; downloaded at first use with its own Java, license warning, update checks only when installed) plus optionally a lighter Python engine (oemer or homr, labeled less accurate; license and quality checked first)
@@ -115,7 +117,8 @@ New code lives in `Contents/Features/Music/` (and `Contents/Features/Runtimes/` 
 | Search | `SheetMusicSearchToolSource` (a `SessionToolSource`, like `CategorizedWebSearchToolSource`), `SheetMusicQueryBuilder`, `SheetMusicSourceCatalog`, `SheetMusicResultRanker`, `SheetMusicDownloader`, `SheetMusicSearchView` |
 | Rendering | `StaffView`, `ScoreLayoutEngine`, Bravura SMuFL font (SIL OFL) |
 | Audio | `MicrophoneCapture`, `AudioFileReader`, `SpectrumAnalyzer`, `PitchTracker`, `OnsetDetector`, `TempoEstimator`, `ChromaExtractor`, `SpectralFeatures`, `InstrumentProfile`, `InstrumentDetector` |
-| Tuner | `TunerCoordinator`, `TunerView`, `ReferenceToneGenerator`, `TuningCalibrationStore` (session only), `TunePromptPolicy` |
+| Tuner | `TunerCoordinator`, `TunerView`, `ReferenceToneGenerator`, `TuningCalibrationStore` (session only), `TunePromptPolicy`, `TeachTheNoteCoordinator` |
+| Pitch Meter | `PitchMeterModel` (cents from expected or nearest note, smoothing, states), `PitchMeterView` (EQ-style bar), `PitchMeterPanel` (small window) |
 | Scoring/Learning | `PlayAlongScorer`, `NoteJudgement`, `LearnToWriteCoordinator`, `NoteHintPolicy`, `NotePalette`, `ScorePlayer` (`AVAudioEngine` + `AVAudioUnitSampler`) |
 | Scanning | `ScoreScanCoordinator`, `ScorePagePreprocessor`, `PDFScorePageRenderer`, `ScoreScanTextReader`, `AudiverisBridge`, `MusicReaderInstallState`, `ScoreRecognitionValidator`, `StaffLineDetector`/`NoteheadRecognizer` (small fallback), `ScanCorrectionView` |
 | Runtimes | `RuntimeSource`, `RuntimeSourceChoiceStore`, `RuntimeLocator`, `RuntimeSourcePickerView`, `LicenseWarningPolicy`, `MusicReaderDownloadWarningView`, `MusicReaderLicenseAcceptanceStore`, `RuntimesSettingsView` |
@@ -183,11 +186,20 @@ Reuses the web search stack (`WebSearchCoordinator`, `RawWebSearchClient`, SearX
 - `InstrumentDetector` listens for about 2 seconds, then re-checks with hysteresis. It scores: polyphony (piano) vs a single sustained line (clarinet), odd/even harmonic ratio, attack/decay envelope, and range (notes outside clarinet range rule it out). Below a confidence threshold it uses Generic and says so.
 - The toolbar shows "Auto: Piano/Clarinet" with a confidence cue and one click to switch to manual; the detected instrument is shown before the first graded run, since grading with the wrong profile is the main risk. Tuned on real recordings of both instruments.
 
+**Pitch Meter (shared by Play Along, Tuner and Teach the note)**
+- A small window (a compact panel docked to the right side of the Music window, detachable and resizable, remembers its place) that shows the note being heard and a vertical **EQ-style bar** with **0 at the center, dead on the note**. Segments light upward (sharp, +) and downward (flat, -) from the center, the way an equalizer fills, with a gradient from green (near 0) through yellow and orange to red as she drifts away. The same `PitchTracker` feeds it, in the lower-latency setting; it updates about 30 times a second.
+- **With sheet music (Play Along):** the bar is measured from the **expected note**, not the nearest one. The scale runs to one semitone (100 cents) each way, labelled -1 and +1, so a note that is a quarter tone flat shows half way down. The bar keeps filling past about 50 cents until she is nearer the neighbouring note, then the display switches to "playing C♯ instead of C" (the heard note's name, with the expected note still shown), so a wrong note is told apart from an out-of-tune one. The note name shown follows the instrument: written pitch for B♭ clarinet (sounding pitch in smaller text), concert pitch for piano.
+- **Without sheet music (free play, Tuner, or no score open):** the bar is measured from the **nearest note** with a scale of 50 cents each way (±0.5 semitone, the point where the next note becomes nearer), labelled with the note name, so she can see what she is getting while playing a clarinet by ear.
+- States: no sound ("Play a note"), too quiet, unsteady (low confidence, bar dims rather than jumping), in tune (green zone about ±5 cents with a check and the word "In tune"). A short hold (about 150 ms) and median smoothing stop the bar flickering at note changes.
+- Accessibility: color is never the only cue. The bar also shows arrows and a number of cents ("12 cents sharp"); VoiceOver reads the note and "sharp/flat/in tune" as it settles (not every frame); Reduce Motion replaces the sliding with step changes; colors pass the contrast check in light and dark mode.
+- It does not grade. Play Along's blue and red come from `PlayAlongScorer`; the meter is a live aid only, and can be turned off in Settings > Music.
+
 **Tuner mode**
 - Note name, cents needle and a green "in tune" zone (about ±5 cents) with ✓ and text; same `PitchTracker` in a high-precision setting (about 8192 samples, median of recent frames).
 - A4 = 440 Hz by default, adjustable (about 438–445). A Play button sounds the reference tone (`ReferenceToneGenerator`).
 - **Clarinet:** shows sounding and written note; she picks the target (concert B♭ for band or concert A for orchestra); advice such as "sharp: pull the barrel out a little / flat: push it in" and a reminder that pitch rises as the instrument warms.
 - **Piano:** can't be tuned, so the tuner measures how far it is from A440 and offers "Use this piano's tuning for grading", storing a cents offset (`TuningCalibrationStore`) so a slightly flat piano doesn't make correct notes look wrong. The same offset works for a clarinet that is consistently a few cents off.
+- **Teach the note (a Tuner mode for learning, not only checking):** she picks a note (or takes the next note of the open piece, or a scale or long-tone exercise: chromatic, a major scale, or her piece's key). The app shows it on a staff with its name and fingering (clarinet: written note, the register, and the standard fingering for the chosen key as a text description; piano: the key on a small keyboard), plays the **reference tone** (`ReferenceToneGenerator`), then she plays it while the Pitch Meter (nearest-note scale, or target-note scale) shows how to move. A hold of about one second inside the green zone earns a check and moves to the next note; "Hear it again" and "Skip" are always available, and nothing is graded or saved. Clarinet advice: breathing, voicing and embouchure hints for sharp or flat, "check the register key" when a 12th appears, and a note on warming up. Piano: finds the key by ear (which octave she played); the meter only checks the chosen key, since a piano cannot be tuned by the player. Coordinator: `TeachTheNoteCoordinator` (steps, hold timer, reference tone) with `PitchMeterModel` for the display.
 - **Tune prompt:** the first time the microphone starts in the Music window in an app session, a non-blocking banner asks "Tune your instrument first?" (**Tune now** / **Skip**). `TunePromptPolicy` is in-memory only, so it returns each launch, shows once per session, and can be turned off in Settings > Music. Transcribing from an audio file skips it.
 
 ### Phase 6: Play Along
@@ -198,6 +210,7 @@ Reuses the web search stack (`WebSearchCoordinator`, `RawWebSearchClient`, SearX
    - **Late → red**, with a "late" marker and a ghost note at the time and pitch she played. Early outside the window is red with an "early" marker. Only blue and red are used.
    - **Chords:** each note is judged on its own (blue or red); extra or wrong notes get red ghost notes. **Partial credit:** 2 of 3 right scores 2 of 3 and the chord shows "2 of 3"; it is a full hit only when all notes are blue and on time. A right-hand / left-hand / both selector supports practicing one staff first. Clarinet stays one note at a time.
 3. **Practice tools:** tempo scaling (about 50–100%), hands separate, loop over a measure range, "wait for me", repeats and endings followed through `PlaybackOrder`.
+3a. **Pitch Meter window:** the small panel from Phase 5 sits on the right side while she plays, pointing at the **expected note** at the cursor (and the nearest note when the cursor is on a rest or she is not following a score). It never changes the blue/red result.
 4. End summary: per-note accuracy, measures to retry, "practice just this measure". Optional LLM coaching message from per-measure stats using `ResponseToneStyle`; the judgement is never LLM-made.
 5. A scanned score is not graded until its correction step is confirmed (Phase 9).
 
@@ -299,6 +312,7 @@ The last feature: she writes her own piece by dragging from a gallery into the s
   - MusicXML parser (clefs, accidentals, ties, tuplets, multi-part), MIDI import, and the Für Elise fixture through parser → model → `PlaybackOrder` (repeats, endings) → layout; voices, grace notes, 6/8, key/meter changes.
   - `PlayAlongScorer`: hit, wrong, late (red), early, extra, missed, octave error; chords with per-note partial credit (all right, one missing, one wrong, extra note, staggered notes, one hand only); ornament-group scoring; tempo scaling; hands separate.
   - Instruments: clarinet-like and piano-like synthesized fixtures for `InstrumentDetector`; B♭ transposition both ways; hysteresis; manual overrides Auto. Real recordings used for tuning, kept out of git if large.
+  - Pitch Meter: cents from the expected note vs the nearest note, +1/-1 semitone scale, switch to "playing another note" past the halfway point, B♭ written vs sounding name, smoothing and hold, states (silent, quiet, unsteady, in tune), VoiceOver text. Teach the note: hold timer, advance on success, skip, replay.
   - Tuner: cents accuracy (±2), A4 changes, B♭ sounding/written display, calibration offset applied to grading, `TunePromptPolicy` (once per session, not after Skip or tune, respects the setting).
   - Learn to Write: `NoteHintPolicy`, drag-snap math, Check never auto-corrects, no auto-fill path exists.
   - Search: open vs link-only classification, `SheetMusicQueryBuilder`, ranking, allowlist and downloader limits (size, type, host) with a fake transport; prompt-injection text in a result stays inert.
