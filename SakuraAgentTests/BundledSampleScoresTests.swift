@@ -51,4 +51,44 @@ struct BundledSampleScoresTests {
         let order = PlaybackOrder.measureIndices(for: measures)
         #expect(Set(order).count == measures.count)
     }
+
+    // MARK: Ode to Joy (MusicXML, piano and clarinet)
+
+    @Test func odeToJoyPianoHasTwoStavesAndItsMarks() async throws {
+        let score = try await BundledSampleScores.load(BundledSampleScores.all[1])
+        let part = try #require(score.parts.first)
+        #expect(part.staffCount == 2)
+        #expect(part.measures.count == 8)
+        #expect(part.measures[0].directions.contains { $0.kind == .dynamic("mf") })
+        #expect(part.measures[0].notes.first?.fingering == "3")
+        #expect(part.measures[7].notes.contains { $0.ornaments.contains(.fermata) })
+        #expect(part.measures[7].endBarStyle == .final)
+        // Every measure is filled in both hands.
+        for measure in part.measures {
+            for staff in 1...2 {
+                let total = measure.notes.filter { $0.staffNumber == staff }.reduce(0) { $0 + $1.durationDivisions }
+                #expect(total == measure.fullMeasureDivisions)
+            }
+        }
+    }
+
+    @Test func odeToJoyClarinetIsWrittenInDMajorAndSoundsInC() async throws {
+        let score = try await BundledSampleScores.load(BundledSampleScores.all[2])
+        let part = try #require(score.parts.first)
+        #expect(part.transposeSemitones == -2)
+        #expect(part.measures[0].keyFifths == 2)
+        #expect(part.measures[3].notes.contains { $0.articulations.contains(.breathMark) })
+        // Written F♯4 sounds as E4 (MIDI 64), the piece's first note in C.
+        let events = ScorePlaybackBuilder.build(score: score).events
+        #expect(events.first?.midiNumber == 64)
+        #expect(events.count == 30)
+    }
+
+    @Test func bothOdeToJoyVersionsSoundTheSameNotes() async throws {
+        let piano = try await BundledSampleScores.load(BundledSampleScores.all[1])
+        let clarinet = try await BundledSampleScores.load(BundledSampleScores.all[2])
+        let pianoMelody = ScorePlaybackBuilder.build(score: piano).events.filter { $0.staffNumber == 1 }.map(\.midiNumber)
+        let clarinetMelody = ScorePlaybackBuilder.build(score: clarinet).events.map(\.midiNumber)
+        #expect(pianoMelody == clarinetMelody)
+    }
 }

@@ -177,4 +177,26 @@ nonisolated extension ScoreLayoutBuilder {
             if head.glissandoStarts { open[key] = head }
         }
     }
+
+    // MARK: Trill lines
+
+    /// A wavy line from just after a trill's "tr" to the note where the trill ends (on the same system).
+    mutating func joinTrillLines() {
+        struct StaffKey: Hashable { let partIndex: Int; let staffNumber: Int }
+        var open: [StaffKey: PlacedHead] = [:]
+        guard let bounds = MusicFontGlyphs.shared.path(for: SMuFL.trillWiggle)?.boundingBoxOfPath, bounds.width > 0 else { return }
+        let step = Double(bounds.width)
+        for head in heads {
+            let key = StaffKey(partIndex: head.partIndex, staffNumber: head.staffNumber)
+            if head.wavyLineStops, let start = open.removeValue(forKey: key), start.systemIndex == head.systemIndex {
+                let y = min(start.rowTop - 1.4, start.y - 2.2)
+                var x = start.centerX + 1.4
+                while x + step <= head.centerX + 0.6 {
+                    layout.glyphs.append(PlacedGlyph(codepoint: SMuFL.trillWiggle, x: x - Double(bounds.minX), y: y))
+                    x += step
+                }
+            }
+            if head.wavyLineStarts { open[key] = head }
+        }
+    }
 }

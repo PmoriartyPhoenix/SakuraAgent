@@ -46,6 +46,12 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var measureNavigation = MusicNavigationMarks()
     private var measureDirections: [MusicDirection] = []
     private var measureEndBarStyle = MusicBarStyle.regular
+    private var measureMultipleRestCount: Int?
+    private var measureRepeatSlashes = 0
+    private var timeSymbol = MusicTimeSymbol.numbers
+    private var keyIsMinor = false
+    private var transposeChromatic = 0
+    private var transposeOctaveChange = 0
     private var barlineIsOnLeft = false
     private var metronomeUnit = ""
     private var metronomeDots = 0
@@ -84,6 +90,12 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var noteGlissandoStarts = false
     private var noteGlissandoStops = false
     private var noteIsSlashedGrace = false
+    private var noteIsCue = false
+    private var noteNotehead = MusicNoteheadShape.normal
+    private var noteTremoloType = ""
+    private var noteTwoNoteTremoloSlashes = 0
+    private var noteWavyLineStarts = false
+    private var noteWavyLineStops = false
 
     // MARK: Clef state
     private var clefStaffNumber = 1
@@ -110,6 +122,21 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         case "grace":
             noteIsGrace = true
             noteIsSlashedGrace = attributeDict["slash"] == "yes"
+        case "cue":
+            noteIsCue = true
+        case "time":
+            switch attributeDict["symbol"] {
+            case "common": timeSymbol = .common
+            case "cut": timeSymbol = .cut
+            default: timeSymbol = .numbers
+            }
+        case "key":
+            keyIsMinor = false
+        case "wavy-line":
+            if attributeDict["type"] == "start" { noteWavyLineStarts = true }
+            if attributeDict["type"] == "stop" { noteWavyLineStops = true }
+        case "measure-repeat":
+            if attributeDict["type"] == "start" { measureRepeatSlashes = Int(attributeDict["slashes"] ?? "") ?? 1 }
         case "barline":
             barlineIsOnLeft = attributeDict["location"] == "left"
         case "staccato": if inside("articulations") { noteArticulations.append(.staccato) }
@@ -122,7 +149,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         case "arpeggiate":
             noteIsArpeggiated = true
         case "tremolo":
-            noteTremoloIsSingle = (attributeDict["type"] ?? "single") == "single"
+            noteTremoloType = attributeDict["type"] ?? "single"
+            noteTremoloIsSingle = noteTremoloType == "single"
         case "glissando":
             if attributeDict["type"] == "start" { noteGlissandoStarts = true }
             if attributeDict["type"] == "stop" { noteGlissandoStops = true }
@@ -274,7 +302,23 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         case "metronome":
             finishMetronome()
         case "tremolo":
-            if noteTremoloIsSingle { noteTremoloSlashes = Int(text) ?? 3 }
+            if noteTremoloIsSingle { noteTremoloSlashes = Int(text) ?? 3 } else { noteTwoNoteTremoloSlashes = Int(text) ?? 3 }
+        case "chromatic":
+            if parentElement == "transpose" { transposeChromatic = Int(text) ?? 0 }
+        case "octave-change":
+            if parentElement == "transpose" { transposeOctaveChange = Int(text) ?? 0 }
+        case "mode":
+            if parentElement == "key" { keyIsMinor = ["minor", "aeolian", "dorian", "phrygian", "locrian"].contains(text) }
+        case "multiple-rest":
+            measureMultipleRestCount = Int(text)
+        case "notehead":
+            switch text {
+            case "x", "cross": noteNotehead = .x
+            case "diamond": noteNotehead = .diamond
+            case "triangle", "inverted triangle": noteNotehead = .triangle
+            case "slash": noteNotehead = .slash
+            default: noteNotehead = .normal
+            }
         case "fingering":
             if !text.isEmpty { noteFingering = text }
         case "bar-style":
@@ -315,6 +359,10 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         activeEndingNumbers = []
         endingStopsAfterThisMeasure = false
         octaveOffsetByStaff = [:]
+        timeSymbol = .numbers
+        keyIsMinor = false
+        transposeChromatic = 0
+        transposeOctaveChange = 0
     }
 
     private func startMeasure(number: String) {
@@ -329,6 +377,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         measureNavigation = MusicNavigationMarks()
         measureDirections = []
         measureEndBarStyle = .regular
+        measureMultipleRestCount = nil
+        measureRepeatSlashes = 0
     }
 
     /// True when the element being read sits directly inside `parent`.
@@ -359,7 +409,11 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             tempoBeatsPerMinute: measureTempo,
             navigation: measureNavigation,
             directions: measureDirections,
-            endBarStyle: measureEndBarStyle
+            endBarStyle: measureEndBarStyle,
+            timeSymbol: timeSymbol,
+            keyIsMinor: keyIsMinor,
+            multipleRestCount: measureMultipleRestCount,
+            measureRepeatSlashes: measureRepeatSlashes
         ))
         // An ending's right barline closes it after its own measure.
         if endingStopsAfterThisMeasure {
@@ -373,7 +427,8 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             id: currentPartID,
             name: partNamesByID[currentPartID] ?? currentPartID,
             staffCount: max(declaredStaffCount, highestStaffUsed),
-            measures: partMeasures
+            measures: partMeasures,
+            transposeSemitones: transposeChromatic + 12 * transposeOctaveChange
         ))
     }
 
@@ -461,6 +516,12 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         noteGlissandoStarts = false
         noteGlissandoStops = false
         noteIsSlashedGrace = false
+        noteIsCue = false
+        noteNotehead = .normal
+        noteTremoloType = ""
+        noteTwoNoteTremoloSlashes = 0
+        noteWavyLineStarts = false
+        noteWavyLineStops = false
     }
 
     private func handleDuration(text: String, parentElement: String) {
@@ -513,6 +574,13 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         note.glissandoStarts = noteGlissandoStarts
         note.glissandoStops = noteGlissandoStops
         note.isSlashedGrace = noteIsGrace && noteIsSlashedGrace
+        note.isCue = noteIsCue
+        note.notehead = noteNotehead
+        note.twoNoteTremoloStarts = noteTremoloType == "start"
+        note.twoNoteTremoloStops = noteTremoloType == "stop"
+        note.twoNoteTremoloSlashes = noteTwoNoteTremoloSlashes
+        note.wavyLineStarts = noteWavyLineStarts
+        note.wavyLineStops = noteWavyLineStops
         note.writtenOctaveOffset = octaveOffsetByStaff[noteStaff] ?? 0
         measureNotes.append(note)
         highestStaffUsed = max(highestStaffUsed, noteStaff)

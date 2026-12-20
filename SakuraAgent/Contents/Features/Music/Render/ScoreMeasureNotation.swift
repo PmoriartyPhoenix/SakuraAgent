@@ -11,6 +11,8 @@ nonisolated struct NotationUnit {
     let endQuarter: Double
     let voice: Int
     let isGrace: Bool
+    /// A small cue note (drawn smaller, not played).
+    var isCue = false
     let isRest: Bool
     let type: MusicNoteType
     let dotCount: Int
@@ -47,6 +49,17 @@ nonisolated extension ScoreLayoutBuilder {
         let clef = measure.clefsByStaff[row.staffNumber] ?? .treble
         let divisionsPerQuarter = Double(max(measure.divisionsPerQuarter, 1))
 
+        // A "repeat the previous measure" sign stands in for the notes.
+        if measure.measureRepeatSlashes > 0, !measure.notes.contains(where: { !$0.isRest }) {
+            let codepoint = measure.measureRepeatSlashes >= 2 ? SMuFL.repeatTwoBars : SMuFL.repeatOneBar
+            layout.glyphs.append(centeredGlyph(codepoint, centerX: contentLeft + contentWidth / 2, centerY: rowTop + 2))
+            return
+        }
+        // The first measure of a multi-measure rest shows how many measures it lasts.
+        if let count = measure.multipleRestCount, count > 1, row.staffNumber == 1 {
+            layout.texts.append(PlacedText(text: String(count), x: contentLeft + contentWidth / 2 - 0.4, y: rowTop - 0.8, size: 1.6, style: .bold))
+        }
+
         beamGroups = []
         var units = makeUnits(measure: measure, staffNumber: row.staffNumber, divisionsPerQuarter: divisionsPerQuarter)
         guard !units.isEmpty else { return }
@@ -77,7 +90,7 @@ nonisolated extension ScoreLayoutBuilder {
                     } ?? StaffGeometry.middleLineY
                 }
             }
-            let headScale = unit.isGrace ? 0.66 : 1.0
+            let headScale = unit.isGrace || unit.isCue ? 0.66 : 1.0
             units[unitIndex].headWidth = (unit.type == .whole || unit.type == .breve || unit.type == .long
                 ? SMuFL.wholeNoteheadWidth : SMuFL.blackNoteheadWidth) * headScale
         }
@@ -127,6 +140,7 @@ nonisolated extension ScoreLayoutBuilder {
                 isRest: note.isRest, type: Self.resolvedType(of: note, durationInQuarters: duration),
                 dotCount: note.dotCount
             ))
+            units[units.count - 1].isCue = note.isCue
             lastUnitIndexByVoice[note.voice] = units.count - 1
         }
         return units

@@ -60,6 +60,26 @@ nonisolated enum MusicBarStyle: Equatable, Sendable {
     case final
 }
 
+/// The shape of a notehead; everything but `normal` is for special effects.
+nonisolated enum MusicNoteheadShape: Equatable, Sendable {
+    case normal
+    /// An "x": a muted or percussive note.
+    case x
+    case diamond
+    case triangle
+    case slash
+}
+
+/// How the time signature is shown.
+nonisolated enum MusicTimeSymbol: Equatable, Sendable {
+    /// Numbers, such as 3/4.
+    case numbers
+    /// A "C" for 4/4.
+    case common
+    /// A "C" with a line for 2/2.
+    case cut
+}
+
 /// A mark between notes, tied to a staff and a position in the measure.
 nonisolated enum MusicDirectionKind: Equatable, Sendable {
     /// A loudness mark such as "p", "mf" or "sfz".
@@ -127,6 +147,16 @@ nonisolated struct MusicNote: Equatable, Sendable {
     var glissandoStops = false
     /// A grace note with a slash through the stem (acciaccatura).
     var isSlashedGrace = false
+    /// A small "cue" note that shows another instrument's part and is not played.
+    var isCue = false
+    var notehead = MusicNoteheadShape.normal
+    /// Two-note tremolo: this note begins or ends the pair (slashes between them).
+    var twoNoteTremoloStarts = false
+    var twoNoteTremoloStops = false
+    var twoNoteTremoloSlashes = 0
+    /// The wavy line that extends a trill over later notes begins or ends here.
+    var wavyLineStarts = false
+    var wavyLineStops = false
     /// Octaves between where the note sounds and where it is written (an 8va bracket gives -1).
     var writtenOctaveOffset = 0
 
@@ -176,6 +206,12 @@ nonisolated struct MusicMeasure: Equatable, Sendable {
     /// Dynamics, pedal, hairpins and octave brackets, in the order they appear.
     var directions: [MusicDirection] = []
     var endBarStyle = MusicBarStyle.regular
+    var timeSymbol = MusicTimeSymbol.numbers
+    var keyIsMinor = false
+    /// This measure starts a rest that lasts this many measures (`nil` for none).
+    var multipleRestCount: Int?
+    /// 1 or 2 when the measure is marked "repeat the previous measure" (a % sign); 0 for none.
+    var measureRepeatSlashes = 0
 
     /// Length of a full measure in divisions, from the time signature.
     var fullMeasureDivisions: Int {
@@ -190,6 +226,13 @@ nonisolated struct MusicPart: Equatable, Sendable {
     var name: String
     var staffCount: Int
     var measures: [MusicMeasure]
+    /// Semitones from written to sounding pitch (a B♭ clarinet is -2). Zero for concert pitch.
+    var transposeSemitones = 0
+
+    /// The pitch that actually sounds for a written pitch.
+    func soundingMidiNumber(forWritten pitch: MusicPitch) -> Int {
+        pitch.midiNumber + transposeSemitones
+    }
 }
 
 /// A whole piece, as read from MusicXML, MIDI or a scan. Everything else

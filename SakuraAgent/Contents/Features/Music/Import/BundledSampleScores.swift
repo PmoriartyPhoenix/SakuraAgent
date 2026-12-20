@@ -19,7 +19,15 @@ nonisolated enum BundledSampleScores {
             title: "Für Elise", composer: "Ludwig van Beethoven",
             resourceName: "Fur-Elise-WoO59", fileExtension: "mid",
             pickupQuarterNotes: 0.5 // the opening E–D♯ is one eighth note before the first barline
-        )
+        ),
+        BundledSampleScore(
+            title: "Ode to Joy (piano)", composer: "Ludwig van Beethoven",
+            resourceName: "Ode-to-Joy-Piano", fileExtension: "musicxml"
+        ),
+        BundledSampleScore(
+            title: "Ode to Joy (B♭ clarinet)", composer: "Ludwig van Beethoven",
+            resourceName: "Ode-to-Joy-Clarinet", fileExtension: "musicxml"
+        ),
     ]
 
     /// Where a sample's file is in `bundle`, or `nil` if it is missing.

@@ -254,8 +254,19 @@ struct ScoreSheetView: View {
         .frame(width: 900, height: 700)
 }
 
+#Preview("Ode to Joy (piano)") {
+    FurElisePreviewHost(sampleIndex: 1)
+        .frame(width: 800, height: 520)
+}
+
+#Preview("Ode to Joy (clarinet)") {
+    FurElisePreviewHost(sampleIndex: 2)
+        .frame(width: 800, height: 420)
+}
+
 /// Loads the bundled Für Elise for the preview.
 private struct FurElisePreviewHost: View {
+    var sampleIndex = 0
     @State private var score: MusicScore?
 
     var body: some View {
@@ -267,7 +278,7 @@ private struct FurElisePreviewHost: View {
             }
         }
         .task {
-            score = try? await BundledSampleScores.load(BundledSampleScores.all[0])
+            score = try? await BundledSampleScores.load(BundledSampleScores.all[sampleIndex])
         }
     }
 }

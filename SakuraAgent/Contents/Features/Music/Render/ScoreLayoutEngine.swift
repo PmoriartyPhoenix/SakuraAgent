@@ -65,6 +65,9 @@ nonisolated struct PlacedHead {
     let slurStopCount: Int
     let glissandoStarts: Bool
     let glissandoStops: Bool
+    let wavyLineStarts: Bool
+    let wavyLineStops: Bool
+    let rowTop: Double
     let systemIndex: Int
 }
 
@@ -115,6 +118,7 @@ nonisolated struct ScoreLayoutBuilder {
         joinTiesAndSlurs()
         joinSpans()
         joinGlissandi()
+        joinTrillLines()
         return layout
     }
 
@@ -352,7 +356,14 @@ nonisolated struct ScoreLayoutBuilder {
                 x += 0.9
             }
             if flags.time {
-                placeTimeSignature(beats: measure.beatsPerMeasure, unit: measure.beatUnit, x: x, top: top)
+                switch measure.timeSymbol {
+                case .common:
+                    layout.glyphs.append(centeredGlyph(SMuFL.timeSigCommon, centerX: x + 1.3, centerY: top + 2))
+                case .cut:
+                    layout.glyphs.append(centeredGlyph(SMuFL.timeSigCutCommon, centerX: x + 1.3, centerY: top + 2))
+                case .numbers:
+                    placeTimeSignature(beats: measure.beatsPerMeasure, unit: measure.beatUnit, x: x, top: top)
+                }
             }
         }
     }

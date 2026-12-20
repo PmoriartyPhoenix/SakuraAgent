@@ -9,7 +9,7 @@ nonisolated extension ScoreLayoutBuilder {
         unit: NotationUnit, flippedLocalIndices: Set<Int>, measure: MusicMeasure, measureIndex: Int,
         row: StaffRow, plan: MeasurePlan, rowTop: Double, systemIndex: Int
     ) {
-        let scale = unit.isGrace ? 0.66 : 1.0
+        let scale = unit.isGrace || unit.isCue ? 0.66 : 1.0
         let headWidth = unit.headWidth
         let hasFlippedHead = !flippedLocalIndices.isEmpty
         // Noteheads sit left of an up stem and right of a down stem; flipped ones go to the other side.
@@ -61,6 +61,8 @@ nonisolated extension ScoreLayoutBuilder {
             case .half: headCodepoint = SMuFL.noteheadHalf
             default: headCodepoint = SMuFL.noteheadBlack
             }
+            // A muted or percussive note is drawn as an "x" whatever its length.
+            let shownHeadCodepoint = note.notehead == .x ? SMuFL.noteheadXBlack : headCodepoint
             let dotYOffset = abs(y - y.rounded()) < 0.01 ? -0.5 : 0.0
             let dots = (0..<unit.dotCount).map { dotNumber in
                 PlacedGlyph(
@@ -80,7 +82,7 @@ nonisolated extension ScoreLayoutBuilder {
             let boundsLeft = (accidental?.x ?? x) - 0.1
             layout.notes.append(PlacedNote(
                 id: id,
-                glyph: PlacedGlyph(codepoint: headCodepoint, x: x, y: rowTop + y, scale: scale),
+                glyph: PlacedGlyph(codepoint: shownHeadCodepoint, x: x, y: rowTop + y, scale: scale),
                 centerX: x + headWidth / 2, centerY: rowTop + y,
                 accidental: accidental, dots: dots, ledgerLines: ledgerLines,
                 isRest: false, isGraceNote: unit.isGrace,
@@ -92,7 +94,8 @@ nonisolated extension ScoreLayoutBuilder {
                 centerX: x + headWidth / 2, y: rowTop + y, stemPointsUp: unit.stemUp,
                 tiesToNext: note.tiesToNext, tiedFromPrevious: note.tiedFromPrevious,
                 slurStartCount: note.slurStartCount, slurStopCount: note.slurStopCount,
-                glissandoStarts: note.glissandoStarts, glissandoStops: note.glissandoStops, systemIndex: systemIndex
+                glissandoStarts: note.glissandoStarts, glissandoStops: note.glissandoStops,
+                wavyLineStarts: note.wavyLineStarts, wavyLineStops: note.wavyLineStops, rowTop: rowTop, systemIndex: systemIndex
             ))
         }
     }

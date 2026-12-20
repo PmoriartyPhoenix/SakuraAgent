@@ -67,6 +67,13 @@ nonisolated enum SMuFL {
     static let tremoloOne: UInt32 = 0xE220
     static let segno: UInt32 = 0xE047
     static let coda: UInt32 = 0xE048
+    // Time signature symbols, special noteheads, measure repeats, trill line
+    static let timeSigCommon: UInt32 = 0xE08A
+    static let timeSigCutCommon: UInt32 = 0xE08B
+    static let noteheadXBlack: UInt32 = 0xE0A9
+    static let repeatOneBar: UInt32 = 0xE500
+    static let repeatTwoBars: UInt32 = 0xE501
+    static let trillWiggle: UInt32 = 0xE59D
     // Piano pedal
     static let pedalMark: UInt32 = 0xE650
     static let pedalUp: UInt32 = 0xE655
