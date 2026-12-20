@@ -20,18 +20,20 @@ nonisolated struct ScoreImporter {
     }
 
     /// Reads and imports the file at `url`.
-    func importScore(from url: URL) async throws -> MusicScore {
+    func importScore(from url: URL, midiPickupQuarterNotes: Double = 0) async throws -> MusicScore {
         guard let data = try? Data(contentsOf: url) else { throw ScoreImportError.unreadableFile }
         return try await importScore(
             data: data,
             fileExtension: url.pathExtension,
-            fallbackTitle: url.deletingPathExtension().lastPathComponent
+            fallbackTitle: url.deletingPathExtension().lastPathComponent,
+            midiPickupQuarterNotes: midiPickupQuarterNotes
         )
     }
 
     /// Imports score bytes whose format is given by `fileExtension`.
     /// - Parameter fallbackTitle: used when the file names no title (MIDI often has none).
-    func importScore(data: Data, fileExtension: String, fallbackTitle: String) async throws -> MusicScore {
+    /// - Parameter midiPickupQuarterNotes: for MIDI only, the length of an incomplete first measure.
+    func importScore(data: Data, fileExtension: String, fallbackTitle: String, midiPickupQuarterNotes: Double = 0) async throws -> MusicScore {
         switch fileExtension.lowercased() {
         case "musicxml", "xml":
             return try withFallbackTitle(MusicXMLParser.parse(data: data), fallbackTitle)
@@ -40,7 +42,7 @@ nonisolated struct ScoreImporter {
             return try withFallbackTitle(MusicXMLParser.parse(data: xmlData), fallbackTitle)
         case "mid", "midi":
             let content = try MIDIFileParser.parse(data: data)
-            return try MIDIScoreBuilder.buildScore(from: content, fallbackTitle: fallbackTitle)
+            return try MIDIScoreBuilder.buildScore(from: content, fallbackTitle: fallbackTitle, pickupQuarterNotes: midiPickupQuarterNotes)
         default:
             throw ScoreImportError.unsupportedFileType(fileExtension)
         }

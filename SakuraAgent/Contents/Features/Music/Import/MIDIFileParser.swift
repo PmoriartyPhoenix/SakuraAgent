@@ -139,7 +139,7 @@ nonisolated enum MIDIFileParser {
 }
 
 /// Bounds-checked big-endian reader over a byte array.
-private struct ByteReader {
+private nonisolated struct ByteReader {
     let bytes: [UInt8]
     var position = 0
 

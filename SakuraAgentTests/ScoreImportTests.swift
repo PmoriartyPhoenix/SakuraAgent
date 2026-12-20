@@ -174,6 +174,33 @@ struct MIDIImportTests {
         #expect(pitch == MusicPitch(step: .b, alter: -1, octave: 4))
     }
 
+    @Test func pickupMeasureIsShortAndNumberedZero() throws {
+        var file = TestMIDIFile()
+        file.addNote(midi: 67, startTick: 0, endTick: 480) // one-beat pickup
+        for beat in 0..<4 { file.addNote(midi: 72, startTick: 480 + beat * 480, endTick: 960 + beat * 480) }
+        let content = try MIDIFileParser.parse(data: file.data())
+        let score = try MIDIScoreBuilder.buildScore(from: content, fallbackTitle: "Pickup", pickupQuarterNotes: 1)
+        let measures = try #require(score.parts.first?.measures)
+        #expect(measures.count == 2)
+        #expect(measures.map(\.number) == ["0", "1"])
+        // The pickup holds just its own note, at the start of the measure, with no padding rests.
+        #expect(measures[0].notes.count == 1)
+        #expect(measures[0].notes[0].startDivision == 0)
+        #expect(measures[0].notes[0].pitch?.midiNumber == 67)
+        // The first full measure is complete.
+        #expect(measures[1].notes.filter { !$0.isRest }.count == 4)
+    }
+
+    @Test func noPickupLeavesNumberingAlone() throws {
+        var file = TestMIDIFile()
+        file.addNote(midi: 60, startTick: 0, endTick: 480)
+        let score = try MIDIScoreBuilder.buildScore(from: MIDIFileParser.parse(data: file.data()), fallbackTitle: "x")
+        #expect(score.parts[0].measures.map(\.number) == ["1"])
+        // A pickup as long as the measure (or longer) is ignored rather than breaking the layout.
+        let tooLong = try MIDIScoreBuilder.buildScore(from: MIDIFileParser.parse(data: file.data()), fallbackTitle: "x", pickupQuarterNotes: 10)
+        #expect(tooLong.measureCount >= 1)
+    }
+
     @Test func writablePiecesAddUpAndUseDots() {
         #expect(MIDIScoreBuilder.writablePieces(of: 36).map(\.divisions) == [36])
         #expect(MIDIScoreBuilder.writablePieces(of: 36).first?.dots == 1)

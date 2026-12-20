@@ -12,7 +12,9 @@ nonisolated enum MIDIScoreBuilder {
     /// Notes at or above this MIDI number go to the upper staff (middle C).
     static let staffSplitMidiNumber = 60
 
-    static func buildScore(from content: MIDIFileContent, fallbackTitle: String) throws -> MusicScore {
+    /// - Parameter pickupQuarterNotes: length of an incomplete first measure (an anacrusis), which
+    ///   a MIDI file cannot state; 0 means the piece starts on a full measure.
+    static func buildScore(from content: MIDIFileContent, fallbackTitle: String, pickupQuarterNotes: Double = 0) throws -> MusicScore {
         guard !content.notes.isEmpty else { throw MIDIImportError.noNotes }
 
         let beatsPerMeasure = content.beatsPerMeasure ?? 4
@@ -21,10 +23,14 @@ nonisolated enum MIDIScoreBuilder {
         let measureLength = divisionsPerQuarter * 4 * beatsPerMeasure / max(beatUnit, 1)
         guard measureLength > 0 else { throw MIDIImportError.malformedFile }
 
+        // A pickup measure is built by shifting the music later so the first barline falls after it.
+        let pickupDivisions = min(max(Int((pickupQuarterNotes * Double(divisionsPerQuarter)).rounded()), 0), measureLength - 1)
+        let pickupShift = pickupDivisions > 0 ? measureLength - pickupDivisions : 0
+
         // Quantize every note; a note is at least one division long.
         let quantized = content.notes.map { span -> QuantizedNote in
-            let start = quantize(ticks: span.startTick, ticksPerQuarter: content.ticksPerQuarterNote)
-            let rawEnd = quantize(ticks: span.endTick, ticksPerQuarter: content.ticksPerQuarterNote)
+            let start = quantize(ticks: span.startTick, ticksPerQuarter: content.ticksPerQuarterNote) + pickupShift
+            let rawEnd = quantize(ticks: span.endTick, ticksPerQuarter: content.ticksPerQuarterNote) + pickupShift
             return QuantizedNote(start: start, end: max(rawEnd, start + 1), midiNumber: span.midiNumber)
         }
 
@@ -67,9 +73,14 @@ nonisolated enum MIDIScoreBuilder {
         }()
         let clefs: [Int: MusicClef] = staffCount == 2 ? [1: .treble, 2: .bass] : [1: upperClef]
 
-        let measures = measureNotes.enumerated().map { measureIndex, notes in
-            MusicMeasure(
-                number: String(measureIndex + 1),
+        let measures = measureNotes.enumerated().map { measureIndex, allNotes in
+            // In a pickup measure, drop the rests that stand in for the missing beats and
+            // move the notes to the start of the measure.
+            let notes = (measureIndex == 0 && pickupShift > 0)
+                ? allNotes.filter { !($0.isRest && $0.startDivision < pickupShift) }.map { $0.movedEarlier(by: pickupShift) }
+                : allNotes
+            return MusicMeasure(
+                number: String(pickupShift > 0 ? measureIndex : measureIndex + 1),
                 notes: notes,
                 divisionsPerQuarter: divisionsPerQuarter,
                 beatsPerMeasure: beatsPerMeasure,
@@ -236,5 +247,20 @@ nonisolated enum MIDIScoreBuilder {
                 isChordMember: false, isGraceNote: false, tiesToNext: false, tiedFromPrevious: false
             )
         }
+    }
+}
+
+nonisolated extension MusicNote {
+    /// The same note starting `divisions` earlier in its measure.
+    func movedEarlier(by divisions: Int) -> MusicNote {
+        var moved = MusicNote(
+            pitch: pitch, startDivision: max(startDivision - divisions, 0), durationDivisions: durationDivisions,
+            voice: voice, staffNumber: staffNumber, noteType: noteType, dotCount: dotCount,
+            isChordMember: isChordMember, isGraceNote: isGraceNote, tiesToNext: tiesToNext, tiedFromPrevious: tiedFromPrevious
+        )
+        moved.tuplet = tuplet
+        moved.slurStartCount = slurStartCount
+        moved.slurStopCount = slurStopCount
+        return moved
     }
 }

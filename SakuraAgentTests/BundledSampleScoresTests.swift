@@ -34,9 +34,9 @@ struct BundledSampleScoresTests {
     @Test func furEliseOpensWithTheFamousEMinorThirdMotif() async throws {
         let score = try await BundledSampleScores.load(furElise)
         let part = try #require(score.parts.first)
-        // E5 D#5 E5 D#5 E5 B4 D5 C5 A4: the right-hand opening, ignoring pickup rests.
+        // E5 D#5 | E5 D#5 E5 B4 D5 C5 | A4: the right-hand opening (an eighth-note pickup, then 3/8 measures).
         // Sort inside each measure (start times restart at every barline).
-        let openingPitches = part.measures.prefix(2).flatMap { measure in
+        let openingPitches = part.measures.prefix(3).flatMap { measure in
             measure.notes
                 .filter { !$0.isRest && $0.staffNumber == 1 }
                 .sorted { $0.startDivision < $1.startDivision }

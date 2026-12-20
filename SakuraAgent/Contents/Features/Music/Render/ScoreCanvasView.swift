@@ -1,0 +1,270 @@
+import SwiftUI
+
+/// How a note is shown while she plays or edits. Color is never the only
+/// cue: hits add a check mark and misses a cross.
+nonisolated enum NoteHighlight: Equatable, Sendable {
+    /// Played correctly: blue with a check mark.
+    case hit
+    /// Wrong or missing: red with a cross.
+    case missed
+    /// Right note but too late (or too early): red with a cross.
+    case late
+    /// The note being edited or hovered.
+    case selected
+
+    var showsCheckMark: Bool { self == .hit }
+    var showsCross: Bool { self == .missed || self == .late }
+
+    var color: Color {
+        switch self {
+        case .hit: return .blue
+        case .missed, .late: return .red
+        case .selected: return .accentColor
+        }
+    }
+}
+
+/// A moving position marker: this far into a measure.
+nonisolated struct ScoreCursor: Equatable, Sendable {
+    let measureIndex: Int
+    let quarterOffset: Double
+}
+
+/// Draws a laid-out score with a SwiftUI `Canvas`: Bravura glyphs for the
+/// music symbols, strokes for lines and beams. Notes can be colored (Play
+/// Along), tapped (Learn to Write) and followed by a cursor.
+struct ScoreCanvasView: View {
+    let layout: ScoreLayout
+    /// Points per staff space (the gap between two staff lines).
+    var staffSpace: CGFloat = 9
+    var noteHighlights: [ScoreNoteID: NoteHighlight] = [:]
+    var cursor: ScoreCursor?
+    var onNoteTapped: ((ScoreNoteID) -> Void)?
+
+    var body: some View {
+        let space = staffSpace
+        Canvas { context, _ in
+            draw(layout: layout, in: &context, space: space)
+        }
+        .frame(width: (layout.width + ScoreLayout.leftMargin) * space, height: layout.height * space)
+        .contentShape(Rectangle())
+        .onTapGesture { location in
+            let point = CGPoint(x: location.x / space - ScoreLayout.leftMargin, y: location.y / space)
+            if let noteID = layout.noteID(at: point) { onNoteTapped?(noteID) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Sheet music"))
+        .accessibilityChildren {
+            ForEach(layout.notes.indices, id: \.self) { index in
+                Text(layout.notes[index].accessibilityDescription)
+            }
+        }
+    }
+
+    // MARK: Drawing
+
+    private func draw(layout: ScoreLayout, in context: inout GraphicsContext, space: CGFloat) {
+        let ink = Color.primary
+        // Leave room on the left for braces.
+        context.translateBy(x: ScoreLayout.leftMargin * space, y: 0)
+
+        for line in layout.staffLines { stroke(line, in: &context, space: space, color: ink.opacity(0.85)) }
+        for line in layout.barlines { stroke(line, in: &context, space: space, color: ink) }
+        for line in layout.stems { stroke(line, in: &context, space: space, color: ink) }
+        for line in layout.endingBrackets { stroke(line, in: &context, space: space, color: ink) }
+        for glyph in layout.glyphs { draw(glyph, in: &context, space: space, color: ink) }
+        for beam in layout.beams { fill(beam, in: &context, space: space, color: ink) }
+        for arc in layout.arcs { fill(arc, in: &context, space: space, color: ink) }
+
+        for dot in layout.repeatDots {
+            let radius = 0.25 * space
+            let rect = CGRect(x: dot.x * space - radius, y: dot.y * space - radius, width: radius * 2, height: radius * 2)
+            context.fill(Path(ellipseIn: rect), with: .color(ink))
+        }
+        for brace in layout.braces { drawBrace(brace, in: &context, space: space, color: ink) }
+        for text in layout.texts {
+            context.draw(
+                Text(text.text).font(.system(size: text.size * space, weight: .regular, design: .serif)).foregroundStyle(ink),
+                at: CGPoint(x: text.x * space, y: text.y * space), anchor: .bottomLeading
+            )
+        }
+
+        for note in layout.notes {
+            let color = noteHighlights[note.id]?.color ?? ink
+            for ledger in note.ledgerLines { stroke(ledger, in: &context, space: space, color: ink) }
+            draw(note.glyph, in: &context, space: space, color: color)
+            if let accidental = note.accidental { draw(accidental, in: &context, space: space, color: color) }
+            for dot in note.dots { draw(dot, in: &context, space: space, color: color) }
+            if let highlight = noteHighlights[note.id] { drawMarker(for: highlight, at: note, in: &context, space: space) }
+        }
+
+        if let cursor, let position = layout.position(ofMeasure: cursor.measureIndex, quarterOffset: cursor.quarterOffset),
+           layout.systems.indices.contains(position.systemIndex) {
+            let system = layout.systems[position.systemIndex]
+            var line = Path()
+            line.move(to: CGPoint(x: (position.x - 0.5) * space, y: (system.topY - 2) * space))
+            line.addLine(to: CGPoint(x: (position.x - 0.5) * space, y: (system.bottomY + 2) * space))
+            context.stroke(line, with: .color(.accentColor.opacity(0.7)), lineWidth: max(2, 0.3 * space))
+        }
+    }
+
+    private func stroke(_ line: PlacedLine, in context: inout GraphicsContext, space: CGFloat, color: Color) {
+        var path = Path()
+        path.move(to: CGPoint(x: line.startX * space, y: line.startY * space))
+        path.addLine(to: CGPoint(x: line.endX * space, y: line.endY * space))
+        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: max(0.5, line.thickness * space), lineCap: .butt))
+    }
+
+    /// A music-font glyph with its baseline origin at the glyph's x and y.
+    private func draw(_ glyph: PlacedGlyph, in context: inout GraphicsContext, space: CGFloat, color: Color) {
+        guard let outline = MusicFontGlyphs.shared.path(for: glyph.codepoint) else { return }
+        // The font's y axis points up; the canvas's points down.
+        let transform = CGAffineTransform(translationX: glyph.x * space, y: glyph.y * space)
+            .scaledBy(x: space * glyph.scale, y: -space * glyph.scale)
+        context.fill(Path(outline).applying(transform), with: .color(color))
+    }
+
+    private func fill(_ beam: PlacedBeam, in context: inout GraphicsContext, space: CGFloat, color: Color) {
+        let half = beam.thickness / 2
+        var path = Path()
+        path.move(to: CGPoint(x: beam.startX * space, y: (beam.startY - half) * space))
+        path.addLine(to: CGPoint(x: beam.endX * space, y: (beam.endY - half) * space))
+        path.addLine(to: CGPoint(x: beam.endX * space, y: (beam.endY + half) * space))
+        path.addLine(to: CGPoint(x: beam.startX * space, y: (beam.startY + half) * space))
+        path.closeSubpath()
+        context.fill(path, with: .color(color))
+    }
+
+    /// A tie or slur as a thin crescent: an outer curve and a slightly flatter inner one.
+    private func fill(_ arc: PlacedArc, in context: inout GraphicsContext, space: CGFloat, color: Color) {
+        let middleX = (arc.startX + arc.endX) / 2
+        let middleY = (arc.startY + arc.endY) / 2
+        let direction: Double = arc.bulge >= 0 ? 1 : -1
+        let thickness = arc.isTie ? 0.25 : 0.3
+        // A quadratic curve peaks halfway to its control point, so double the offset.
+        let outerControl = CGPoint(x: middleX * space, y: (middleY + arc.bulge * 2) * space)
+        let innerControl = CGPoint(x: middleX * space, y: (middleY + (arc.bulge - direction * thickness) * 2) * space)
+        var path = Path()
+        path.move(to: CGPoint(x: arc.startX * space, y: arc.startY * space))
+        path.addQuadCurve(to: CGPoint(x: arc.endX * space, y: arc.endY * space), control: outerControl)
+        path.addQuadCurve(to: CGPoint(x: arc.startX * space, y: arc.startY * space), control: innerControl)
+        context.fill(path, with: .color(color))
+    }
+
+    /// A brace stretched to the height of a grand staff.
+    private func drawBrace(_ brace: (x: Double, top: Double, bottom: Double), in context: inout GraphicsContext, space: CGFloat, color: Color) {
+        guard let outline = MusicFontGlyphs.shared.path(for: SMuFL.brace) else { return }
+        let bounds = outline.boundingBoxOfPath
+        guard bounds.height > 0 else { return }
+        let targetHeight = (brace.bottom - brace.top) * space
+        let verticalScale = targetHeight / bounds.height
+        // Flip y, stretch the glyph's own height to the target, then move its top-left to the brace position.
+        var transform = CGAffineTransform(translationX: brace.x * space, y: brace.top * space)
+        transform = transform.scaledBy(x: space * 2.2, y: -verticalScale)
+        transform = transform.translatedBy(x: -bounds.minX, y: -bounds.maxY)
+        context.fill(Path(outline).applying(transform), with: .color(color))
+    }
+
+    /// A check mark or cross above the note, so color is never the only signal.
+    private func drawMarker(for highlight: NoteHighlight, at note: PlacedNote, in context: inout GraphicsContext, space: CGFloat) {
+        let symbol: String
+        if highlight.showsCheckMark {
+            symbol = "✓"
+        } else if highlight.showsCross {
+            symbol = "✕"
+        } else {
+            return
+        }
+        context.draw(
+            Text(symbol).font(.system(size: 1.6 * space, weight: .bold)).foregroundStyle(highlight.color),
+            at: CGPoint(x: note.centerX * space, y: (note.centerY - 2.2) * space), anchor: .center
+        )
+    }
+}
+
+/// A scrolling page: title and composer above the music, laid out to the
+/// available width. The layout is computed off the main thread and redone
+/// when the score or the width changes.
+struct ScoreSheetView: View {
+    let score: MusicScore
+    var staffSpace: CGFloat = 9
+    var noteHighlights: [ScoreNoteID: NoteHighlight] = [:]
+    var cursor: ScoreCursor?
+    var onNoteTapped: ((ScoreNoteID) -> Void)?
+
+    @State private var layout = ScoreLayout.empty
+    @State private var laidOutWidth: CGFloat = 0
+    private let horizontalMargin: CGFloat = 24
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 4) {
+                    if !score.title.isEmpty {
+                        Text(score.title).font(.title.weight(.semibold)).multilineTextAlignment(.center)
+                    }
+                    if !score.composer.isEmpty {
+                        Text(score.composer).font(.headline).foregroundStyle(.secondary)
+                    }
+                    if MusicFontGlyphs.shared.isAvailable {
+                        ScoreCanvasView(
+                            layout: layout, staffSpace: staffSpace, noteHighlights: noteHighlights,
+                            cursor: cursor, onNoteTapped: onNoteTapped
+                        )
+                        .padding(.top, 12)
+                    } else {
+                        ContentUnavailableView("The music font is missing", systemImage: "music.note")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            }
+            .task(id: LayoutRequest(width: geometry.size.width, scoreTitle: score.title, measureCount: score.measureCount)) {
+                await updateLayout(forViewWidth: geometry.size.width)
+            }
+            .onChange(of: score) {
+                Task { await updateLayout(forViewWidth: geometry.size.width) }
+            }
+        }
+    }
+
+    private struct LayoutRequest: Hashable {
+        let width: CGFloat
+        let scoreTitle: String
+        let measureCount: Int
+    }
+
+    private func updateLayout(forViewWidth viewWidth: CGFloat) async {
+        var options = ScoreLayoutOptions()
+        options.availableWidth = max(30, Double((viewWidth - horizontalMargin * 2) / staffSpace) - ScoreLayout.leftMargin)
+        let scoreToLayOut = score
+        let newLayout = await Task.detached(priority: .userInitiated) {
+            ScoreLayoutEngine.layout(score: scoreToLayOut, options: options)
+        }.value
+        layout = newLayout
+        laidOutWidth = viewWidth
+    }
+}
+
+#Preview("Für Elise") {
+    FurElisePreviewHost()
+        .frame(width: 900, height: 700)
+}
+
+/// Loads the bundled Für Elise for the preview.
+private struct FurElisePreviewHost: View {
+    @State private var score: MusicScore?
+
+    var body: some View {
+        Group {
+            if let score {
+                ScoreSheetView(score: score)
+            } else {
+                ProgressView()
+            }
+        }
+        .task {
+            score = try? await BundledSampleScores.load(BundledSampleScores.all[0])
+        }
+    }
+}

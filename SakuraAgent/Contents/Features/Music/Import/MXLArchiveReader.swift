@@ -90,7 +90,7 @@ nonisolated struct MXLArchiveReader {
 }
 
 /// Collects the first `<rootfile full-path="…">` of a MusicXML container manifest.
-private final class ContainerManifestDelegate: NSObject, XMLParserDelegate {
+private nonisolated final class ContainerManifestDelegate: NSObject, XMLParserDelegate {
     private(set) var firstRootFilePath: String?
 
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {

@@ -9,13 +9,16 @@ nonisolated struct BundledSampleScore: Equatable, Sendable {
     /// File name without extension inside the app's resources.
     let resourceName: String
     let fileExtension: String
+    /// Length of an incomplete first measure (a MIDI file cannot say so itself); 0 = none.
+    var pickupQuarterNotes = 0.0
 }
 
 nonisolated enum BundledSampleScores {
     static let all: [BundledSampleScore] = [
         BundledSampleScore(
             title: "Für Elise", composer: "Ludwig van Beethoven",
-            resourceName: "Fur-Elise-WoO59", fileExtension: "mid"
+            resourceName: "Fur-Elise-WoO59", fileExtension: "mid",
+            pickupQuarterNotes: 0.5 // the opening E–D♯ is one eighth note before the first barline
         )
     ]
 
@@ -28,7 +31,7 @@ nonisolated enum BundledSampleScores {
     /// whatever the file format could provide (MIDI carries neither reliably).
     static func load(_ sample: BundledSampleScore, from bundle: Bundle = .main, importer: ScoreImporter = ScoreImporter()) async throws -> MusicScore {
         guard let fileURL = url(for: sample, in: bundle) else { throw ScoreImportError.unreadableFile }
-        var score = try await importer.importScore(from: fileURL)
+        var score = try await importer.importScore(from: fileURL, midiPickupQuarterNotes: sample.pickupQuarterNotes)
         score.title = sample.title
         score.composer = sample.composer
         return score
