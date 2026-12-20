@@ -9,14 +9,15 @@
   - [x] Audiveris 5.11.0 (2026-07-11) is **AGPL-3.0**, published as macOS `.dmg` installers (arm64 about 85 MB, x86_64 about 87 MB), **not** as Maven jars; Maven Central query timed out (inconclusive, not needed if the installer is used)
   - [x] python-build-standalone exists (latest release tag 20261215)
   - [x] **Audiveris installer bundles its own Java** (checked 2026-12-19 after you installed it): `Audiveris.app` is 162 MB with OpenJDK 25.0.3 LTS (Azul Zulu) in `Contents/runtime` and Tesseract OCR. Headless mode works: `-batch -export -output <folder> <file>` writes MusicXML. So scanning needs no separate Java and Phase 8/9 Java work is dropped
-- [ ] Phase 1: Music model, MusicXML/MIDI import, sample scores (including Für Elise)
+- [x] Phase 1: Music model, MusicXML/MIDI import, sample scores (including Für Elise)
   - [x] Model: `MusicPitch`, `MusicScore` (clef, note, measure, part), `PlaybackOrder` (repeats and first/second endings)
   - [x] `MusicXMLParser` for uncompressed `score-partwise` files (parts, staves, voices, chords, backup/forward, ties, grace notes, clefs, key and time, tempo, repeats, endings)
   - [x] Unit tests (`MusicPitchTests`, `PlaybackOrderTests`, `MusicXMLParserTests`): 32 passing in Xcode (more below)
   - [x] `.mxl` import (`MXLArchiveReader`: system `unzip`, container manifest, safe paths, size cap), Standard MIDI import (`MIDIFileParser`, `MIDIScoreBuilder`: quantizing, hand split at middle C, chords, voices, ties, rests), `ScoreImporter` (one entry for `.musicxml/.xml/.mxl/.mid/.midi`)
   - [x] D.C./D.S./coda/fine in `PlaybackOrder` (`MusicNavigationMarks`, read from `<sound>`); 59 Phase 1 tests passing, build clean with no warnings
-  - [ ] Tuplets and slurs in the model (MusicXML `time-modification`, `slur`); MIDI import writes triplets as plain durations for now
-  - [ ] Bundled sample scores (Für Elise needs a real public-domain MusicXML file with its source recorded)
+  - [x] Tuplets (`MusicTupletRatio`) and slurs in the model and MusicXML parser; MIDI import writes triplets as plain durations (no tuplet marks) for now
+  - [x] Bundled sample: Für Elise (`Resources/Music/Samples/Fur-Elise-WoO59.mid`, Mutopia, public domain, LilyPond-generated so timing is exact; source in `SOURCES.md` and `THIRD_PARTY_LICENSES.md`); `BundledSampleScores` loader; imports as a two-staff 3/8 piece and opens with the E-D♯ motif. A MusicXML copy and a simpler piece such as "Ode to Joy" can be added later; MIDI has no tuplet or ornament marks
+  - [x] Phase 1 complete: 101 Music tests passing (Phases 1 and 4), build clean with no warnings
 - [ ] Phase 2: Sheet music renderer (read-only, then interactive)
 - [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled). **Primary way to get scores: needs no Java or Python.** Build this before Phase 9
   - [ ] Direct sources first: OpenScore (CC0 MusicXML), Mutopia (public domain; MIDI/LilyPond), IMSLP (some MusicXML); search is the fallback

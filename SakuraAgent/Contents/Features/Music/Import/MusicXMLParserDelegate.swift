@@ -59,6 +59,10 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
     private var noteDotCount = 0
     private var noteTiesToNext = false
     private var noteTiedFromPrevious = false
+    private var noteTupletActual: Int?
+    private var noteTupletNormal: Int?
+    private var noteSlurStartCount = 0
+    private var noteSlurStopCount = 0
 
     // MARK: Clef state
     private var clefStaffNumber = 1
@@ -93,6 +97,9 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         case "tie":
             if attributeDict["type"] == "start" { noteTiesToNext = true }
             if attributeDict["type"] == "stop" { noteTiedFromPrevious = true }
+        case "slur":
+            if attributeDict["type"] == "start" { noteSlurStartCount += 1 }
+            if attributeDict["type"] == "stop" { noteSlurStopCount += 1 }
         case "clef":
             clefStaffNumber = Int(attributeDict["number"] ?? "") ?? 1
             clefSign = "G"
@@ -169,6 +176,10 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             if parentElement == "note" { noteStaff = Int(text) ?? 1 }
         case "type":
             if parentElement == "note" { noteType = MusicNoteType(rawValue: text) }
+        case "actual-notes":
+            if parentElement == "time-modification" { noteTupletActual = Int(text) }
+        case "normal-notes":
+            if parentElement == "time-modification" { noteTupletNormal = Int(text) }
         case "note":
             finishNote()
         case "measure":
@@ -283,6 +294,10 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
         noteDotCount = 0
         noteTiesToNext = false
         noteTiedFromPrevious = false
+        noteTupletActual = nil
+        noteTupletNormal = nil
+        noteSlurStartCount = 0
+        noteSlurStopCount = 0
     }
 
     private func handleDuration(text: String, parentElement: String) {
@@ -309,7 +324,7 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
 
         let startDivision = noteIsChordMember ? lastNoteStart : measurePosition
         let duration = noteIsGrace ? 0 : noteDuration
-        measureNotes.append(MusicNote(
+        var note = MusicNote(
             pitch: pitch,
             startDivision: startDivision,
             durationDivisions: duration,
@@ -321,7 +336,13 @@ nonisolated final class MusicXMLParserDelegate: NSObject, XMLParserDelegate {
             isGraceNote: noteIsGrace,
             tiesToNext: noteTiesToNext,
             tiedFromPrevious: noteTiedFromPrevious
-        ))
+        )
+        if let actual = noteTupletActual, let normal = noteTupletNormal, actual > 0, normal > 0 {
+            note.tuplet = MusicTupletRatio(actualNotes: actual, normalNotes: normal)
+        }
+        note.slurStartCount = noteSlurStartCount
+        note.slurStopCount = noteSlurStopCount
+        measureNotes.append(note)
         highestStaffUsed = max(highestStaffUsed, noteStaff)
 
         // Chord members and grace notes do not advance the position.

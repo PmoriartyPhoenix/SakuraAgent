@@ -67,4 +67,6 @@ source; SakuraAgent does not copy, modify, or redistribute it.
 | Item | License | Source |
 |---|---|---|
 | Bravura music font (planned) | SIL Open Font License 1.1 | https://github.com/steinbergmedia/bravura |
-| Sample scores (for example Für Elise by Beethoven) | Public domain; record each file's source when added | |
+| Für Elise (Beethoven, WoO 59), `Fur-Elise-WoO59.mid` | Public domain (placed in the public domain by the typesetter, Stelios Samelis; from Breitkopf & Härtel, 1888) | https://www.mutopiaproject.org/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/ (Mutopia-2015/08/18-931) |
+
+Each bundled score's source and license is also listed in `SakuraAgent/Resources/Music/Samples/SOURCES.md`.

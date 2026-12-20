@@ -20,6 +20,13 @@ nonisolated enum MusicNoteType: String, Sendable {
     case breve, long
 }
 
+/// A tuplet's ratio: `actualNotes` are played in the time of `normalNotes`
+/// (a triplet is 3 in the time of 2).
+nonisolated struct MusicTupletRatio: Equatable, Sendable {
+    let actualNotes: Int
+    let normalNotes: Int
+}
+
 /// One note or rest inside a measure. Times are in "divisions", the
 /// measure's own subdivision of a quarter note (`MusicMeasure.divisionsPerQuarter`),
 /// so a chord is several notes sharing one `startDivision`.
@@ -38,6 +45,12 @@ nonisolated struct MusicNote: Equatable, Sendable {
     let isGraceNote: Bool
     let tiesToNext: Bool
     let tiedFromPrevious: Bool
+    /// Set when the note belongs to a tuplet (MusicXML `time-modification`).
+    var tuplet: MusicTupletRatio?
+    /// Slurs that begin on this note (a slur joins notes of different pitch, unlike a tie).
+    var slurStartCount = 0
+    /// Slurs that end on this note.
+    var slurStopCount = 0
 
     var isRest: Bool { pitch == nil }
 }
