@@ -20,7 +20,8 @@
   - [ ] `.mxl` (zipped MusicXML) import, MIDI import, D.C./D.S./coda in `PlaybackOrder`, tuplets and slurs in the model
   - [ ] Bundled sample scores (Für Elise needs a real public-domain MusicXML file with its source recorded)
 - [ ] Phase 2: Sheet music renderer (read-only, then interactive)
-- [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled)
+- [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled). **Primary way to get scores: needs no Java or Python.** Build this before Phase 9
+  - [ ] Direct sources first: OpenScore (CC0 MusicXML), Mutopia (public domain; MIDI/LilyPond), IMSLP (some MusicXML); search is the fallback
 - [ ] Phase 4: Swift audio analysis engine (Accelerate FFT, instrument profiles for B♭ clarinet and piano)
   - [x] `PitchMath` (frequency/MIDI/cents, A4 reference, calibration offset), `InstrumentTransposition` (B♭ clarinet written vs sounding)
   - [x] `PitchTracker` (YIN with `vDSP`, octave-error resistant, silence and noise rejection); 23 tests passing, ±5 cents from C2 to C7
@@ -29,7 +30,7 @@
 - [ ] Phase 6: **Play Along** (blue hit, red miss/late, ghost notes, chords with partial credit)
 - [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
 - [ ] Phase 8: **Runtime source choice** for Node, Python and Java (system/Homebrew, own copy, or chosen location; chosen once and kept)
-- [ ] Phase 9: **Scan sheet music** (Audiveris reader, Java setup incl. macOS prompt and installer, license warning, update checks only when installed)
+- [ ] Phase 9: **Scan sheet music** (**optional, built after Phase 3**; for photos/scans of her own books). Engines: Audiveris (best accuracy; Java, license warning, update checks only when installed) and optionally a lighter Python engine (oemer or homr, labeled less accurate; chosen only after Phase 0 style check of license and quality)
 - [ ] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
 - [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
 - [ ] Phase 12: Tests, build and warnings check, manual QA, version bump to 2.0, package
@@ -128,6 +129,8 @@ Small throwaway checks before building:
 - Accessibility: VoiceOver label per note ("C4, quarter note, measure 3"); color is never the only cue (red adds ✕, blue adds ✓). Verovio for display-only is the fallback if custom rendering proves too costly.
 
 ### Phase 3: Find sheet music (search tool)
+This is the **main route to a score** for classical pieces such as Für Elise: public-domain sources already provide clean, hand-corrected MusicXML, so there are no recognition errors and no Java or Python needed. Scanning (Phase 9) is only for her own printed copies.
+- **Direct source browsing first:** `SheetMusicSourceCatalog` lists OpenScore (CC0 MusicXML), Mutopia Project (public domain; MIDI and LilyPond, PDF) and IMSLP (some MusicXML, mostly PDF). Each source's real download URL pattern and license is confirmed when built; a source that can't be reached falls back to web search below.
 Reuses the web search stack (`WebSearchCoordinator`, `RawWebSearchClient`, SearXNG, `WebSearchQueryPolicy`).
 - **Entry points:** a "Find sheet music" box in the Music window, and a chat tool/trigger ("find sheet music for Für Elise for piano") following the `DeterministicToolSource` / `CategorizedWebSearchToolSource` pattern and `ChatTrigger`.
 - **Queries:** `SheetMusicQueryBuilder` adds instrument, a difficulty selector (Beginner / Intermediate / **Advanced default**), a format hint (`musicxml`, `mxl`, `midi`, `pdf`), and prefers `site:` searches over a bundled, editable `SheetMusicSourceCatalog` (for example IMSLP, Mutopia Project, OpenScore, Choral Public Domain Library, Wikimedia Commons). `SheetMusicResultRanker` favors public-domain classical results.
@@ -212,7 +215,16 @@ Each runtime can come from the system or from SakuraAgent's own copy. She (or th
 - **License warning (`LicenseWarningPolicy`):** a sheet appears before a download only when a component's license is **not MIT or another permissive license (MIT, Apache-2.0, BSD, ISC, PSF)**; an unrecognized license counts as needing it. It lists only those components: name, version, license, a "View license" link (through `openIfSafe`), the source link, plus size, storage location and "runs as a separate program, removable in Settings". A checkbox "I have read and accept these licenses" starts unchecked and **Download** stays disabled until checked; **Cancel** downloads nothing. `MusicReaderLicenseAcceptanceStore` records component, version and date, and the sheet reappears if a license changes or a component is added. The list comes from the same data as `THIRD_PARTY_LICENSES.md`.
 - **This edits shipping code** (Node/Python lookup). It ships behind the resolver with the current behavior as the default, and the existing Node/Python tests must keep passing.
 
-### Phase 9: Scan sheet music (the advanced reader)
+### Phase 9: Scan sheet music (the advanced reader, optional)
+**Order and scope:** build after Phase 3. Everything else in Music works without it, and Java is needed only if she installs the Audiveris engine.
+
+**Engines** (behind one `ScoreRecognitionEngine` protocol so more can be added):
+| Engine | Needs | Accuracy | Role |
+|---|---|---|---|
+| Audiveris (AGPL-3.0) | Java, separate download | Best open-source option; grand staves, chords, voices | Default for hard pieces |
+| oemer or homr (Python, deep learning) | Python via Phase 8, pip install, model download | Lower on dense piano; labeled "quick scan, check carefully" | Optional lighter engine; license and quality checked before adoption (oemer is believed MIT, homr AGPL, unverified) |
+| Swift fallback | nothing | Clean single-staff pages only | Always available |
+
 Apple's frameworks have no optical music recognition (Vision reads text, not notes), so scanning is staged, honest about accuracy, and always ends in correction. It is for her own printed copies; for public-domain classics, search (Phase 3) usually gives exact MusicXML.
 
 - **Capture** (reuse `Features/HomeworkScan/`): open or drag an image or PDF, Continuity Camera "Import from iPhone", or live camera; PDF pages render with PDFKit.
