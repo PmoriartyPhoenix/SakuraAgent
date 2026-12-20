@@ -1,0 +1,295 @@
+# Music Mode and Runtime Choice (Version 2.0)
+
+**Status:** Planned, nothing built. Ships as version 2.0 (`MARKETING_VERSION` 1.0 → 2.0, see Phase 12). All product decisions below are made; the technical facts marked "spike" are verified in Phase 0 before building on them.
+
+## Checklist
+- [ ] Phase 0: Spike (partly done, checked 2026-12-19)
+  - [x] **App sandbox is off** (`ENABLE_APP_SANDBOX = NO`), so no sandbox limits on the microphone, network, child processes or downloaded runtimes; the microphone usage string already exists (voice input) and should be reworded to mention music
+  - [x] Homebrew has `openjdk@25` (25.0.5.1, GPL-2.0 with Classpath Exception); the plain `openjdk` formula is 27.0.1.1, so 27 is the non-LTS feature release as expected
+  - [x] Adoptium API confirms `most_recent_lts` = 25; Temurin 25 macOS arm64 `.pkg` is about 137 MB with a published SHA-256
+  - [x] Audiveris 5.11.0 (2026-07-11) is **AGPL-3.0**, published as macOS `.dmg` installers (arm64 about 85 MB, x86_64 about 87 MB), **not** as Maven jars; Maven Central query timed out (inconclusive, not needed if the installer is used)
+  - [x] python-build-standalone exists (latest release tag 20261215)
+  - [x] This Mac only has Java 8 (x86_64), so the version check must reject it
+  - [ ] **Finding to decide:** Audiveris's release notes say its installers "include the Java modules", so the installer very likely bundles its own Java runtime and no separate Java would be needed for scanning. Not confirmed: the `.dmg` shows a license agreement before it will mount, which I did not accept on your behalf. Confirm by mounting it yourself (or tell me to), checking the bundled runtime and the command-line batch options
+  - [ ] Real-instrument check: microphone capture, pitch accuracy and latency with her clarinet and piano
+  - [ ] macOS Java dialog behavior (`/usr/bin/java` stub) on a Mac with no JDK
+- [ ] Phase 1: Music model, MusicXML/MIDI import, sample scores (including Für Elise)
+  - [x] Model: `MusicPitch`, `MusicScore` (clef, note, measure, part), `PlaybackOrder` (repeats and first/second endings)
+  - [x] `MusicXMLParser` for uncompressed `score-partwise` files (parts, staves, voices, chords, backup/forward, ties, grace notes, clefs, key and time, tempo, repeats, endings)
+  - [x] Unit tests (`MusicPitchTests`, `PlaybackOrderTests`, `MusicXMLParserTests`): 32 passing in Xcode
+  - [ ] `.mxl` (zipped MusicXML) import, MIDI import, D.C./D.S./coda in `PlaybackOrder`, tuplets and slurs in the model
+  - [ ] Bundled sample scores (Für Elise needs a real public-domain MusicXML file with its source recorded)
+- [ ] Phase 2: Sheet music renderer (read-only, then interactive)
+- [ ] Phase 3: **Find sheet music** (web search tool, classical/public-domain downloads, link-only for pop/paywalled)
+- [ ] Phase 4: Swift audio analysis engine (Accelerate FFT, instrument profiles for B♭ clarinet and piano)
+  - [x] `PitchMath` (frequency/MIDI/cents, A4 reference, calibration offset), `InstrumentTransposition` (B♭ clarinet written vs sounding)
+  - [x] `PitchTracker` (YIN with `vDSP`, octave-error resistant, silence and noise rejection); 23 tests passing, ±5 cents from C2 to C7
+  - [ ] Microphone capture (`AVAudioEngine`), onset detection, tempo, polyphonic/expected-note detection, `InstrumentProfile`s, latency check on real instruments
+- [ ] Phase 5: Instrument selector (Auto default) and **Tuner mode** (tune prompt at first use per session)
+- [ ] Phase 6: **Play Along** (blue hit, red miss/late, ghost notes, chords with partial credit)
+- [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
+- [ ] Phase 8: **Runtime source choice** for Node, Python and Java (system/Homebrew, own copy, or chosen location; chosen once and kept)
+- [ ] Phase 9: **Scan sheet music** (Audiveris reader, Java setup incl. macOS prompt and installer, license warning, update checks only when installed)
+- [ ] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
+- [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
+- [ ] Phase 12: Tests, build and warnings check, manual QA, version bump to 2.0, package
+- [x] `THIRD_PARTY_LICENSES.md` updated (runtime-downloaded components, Java prerequisite, fonts and scores)
+
+## Summary
+Add a music-learning area for a young, advanced student (piano and B♭ clarinet, pieces like Für Elise). It lives in its own **Music window**, opened from the main toolbar.
+
+1. **Get a piece on screen:** open a file (MusicXML, MIDI), **search** for available sheet music with the existing web search, or **scan** a printed page or photo.
+2. **Play Along:** she plays; each note turns blue (right) or red (wrong, missing or late), with a ghost note where she actually played. Chords score per note.
+3. **Learn to Write:** a blank staff that listens and hints, but she places every note by drag and drop and can play it back. It never writes the piece for her.
+4. **Transcribe Only:** a settings option for full automatic transcription (instrument, notes, treble/bass, rhythm).
+5. **Tuner:** tune before playing, recommended once at first use per session.
+
+Audio analysis is **native Swift** (Accelerate `vDSP` FFT, AVFoundation). It is faster than a Python bridge and runs in real time. Python is not needed for Music.
+
+A supporting change: **Node, Python and Java can each come from the system (Homebrew) or from SakuraAgent's own copy, or from a location the user points to**, chosen once and kept. Java is needed by the scan reader (Audiveris).
+
+## Objective
+- Advanced piano and clarinet repertoire is the target, not just beginner pieces.
+- A piece gets on screen three ways (file, search, scan), then she practices it, learns to write music, or transcribes a recording.
+- Learning first: the app teaches note reading and never hides the thinking.
+- Everything runs locally. Network use is limited to the user-initiated sheet music search/download and the runtime/reader downloads, all through the existing safety layers.
+- Nothing from the reader stack (Java, Audiveris) is in the repository or the app download.
+
+## Decisions made
+| Topic | Decision |
+| --- | --- |
+| Entry point | Own Music window opened from the toolbar; not a chat mode |
+| Audio analysis | Swift (Accelerate), not Python |
+| Instruments | Selector with **Auto** default; tuned for **piano** and **B♭ clarinet** |
+| Late notes | Red (early notes outside the window also red, with an "early" marker; easy to relax) |
+| Chords | Supported in Play Along; **partial credit** per note |
+| Tuning | Tuner mode; recommended at first use per app session (not persisted) |
+| Songs | Classical/public domain downloads; **pop and paywalled are link-only** |
+| Scanning | Advanced reader: **Audiveris**, with Swift pre/post-processing and a small Swift fallback |
+| Java version | Latest LTS = **25** (27 is not an LTS; next LTS is 29 in Sept 2027) |
+| Runtimes | Node, Python, Java: system/Homebrew, own copy, or chosen location; chosen at first download, kept after |
+| Java prompt | The macOS Java dialog is shown on purpose when a music feature needs Java and none is found |
+| License warning | Shown only for non-permissive licenses (not MIT/Apache/BSD/ISC), with an accept checkbox |
+| Update checks | Only for runtimes/readers actually installed, in the way the user chose |
+| Repo license | Apache 2.0 (existing); Audiveris (AGPL-3.0) stays separate, downloaded at runtime |
+
+## Design principles
+- **Learning first.** Learn to Write shows evidence (a heard pitch, a note-name hint) and asks her to confirm. Only the Transcribe Only setting auto-writes; it is clearly labeled and off by default.
+- **Deterministic before LLM.** Pitch, onset, tempo, clef and rhythm come from DSP and rules. The LLM only explains results or breaks near-ties, always with a deterministic fallback.
+- **Local only.** Audio never leaves the Mac. No cloud connectors for music analysis.
+- **Honest about uncertainty.** Detected notes carry a confidence; low-confidence notes are shown as uncertain.
+- **Never switch silently.** A chosen runtime source is kept; if it breaks, the app says so and offers repair, switch, or locate.
+
+## Architecture
+```
+Microphone ──AVAudioEngine tap──▶ ring buffer ──▶ AudioAnalyzer (vDSP FFT, off main actor)
+                                                        │ AsyncStream<DetectedNoteEvent>
+ Score (MusicXML/MIDI/scan) ──▶ MusicScore ──▶ Renderer ◀── Coordinators (Play Along / Learn to Write / Transcribe / Tuner)
+```
+
+New code lives in `Contents/Features/Music/` (and `Contents/Features/Runtimes/` for Phase 8):
+
+| Area | Types (proposed) |
+| --- | --- |
+| Model | `MusicScore`, `MusicPart`, `Staff`, `Clef`, `MusicNote`, `KeySignature`, `TimeSignature`, `PlaybackOrder` |
+| Import | `MusicXMLParser` (XMLParser delegate, like `Kanjidic2ParserDelegate`), `MIDIImporter` (AudioToolbox), `ScoreImportCoordinator` |
+| Search | `SheetMusicSearchToolSource` (a `SessionToolSource`, like `CategorizedWebSearchToolSource`), `SheetMusicQueryBuilder`, `SheetMusicSourceCatalog`, `SheetMusicResultRanker`, `SheetMusicDownloader`, `SheetMusicSearchView` |
+| Rendering | `StaffView`, `ScoreLayoutEngine`, Bravura SMuFL font (SIL OFL) |
+| Audio | `MicrophoneCapture`, `AudioFileReader`, `SpectrumAnalyzer`, `PitchTracker`, `OnsetDetector`, `TempoEstimator`, `ChromaExtractor`, `SpectralFeatures`, `InstrumentProfile`, `InstrumentDetector` |
+| Tuner | `TunerCoordinator`, `TunerView`, `ReferenceToneGenerator`, `TuningCalibrationStore` (session only), `TunePromptPolicy` |
+| Scoring/Learning | `PlayAlongScorer`, `NoteJudgement`, `LearnToWriteCoordinator`, `NoteHintPolicy`, `NotePalette`, `ScorePlayer` (`AVAudioEngine` + `AVAudioUnitSampler`) |
+| Scanning | `ScoreScanCoordinator`, `ScorePagePreprocessor`, `PDFScorePageRenderer`, `ScoreScanTextReader`, `AudiverisBridge`, `MusicReaderInstallState`, `ScoreRecognitionValidator`, `StaffLineDetector`/`NoteheadRecognizer` (small fallback), `ScanCorrectionView` |
+| Runtimes | `RuntimeSource`, `RuntimeSourceChoiceStore`, `RuntimeLocator`, `RuntimeSourcePickerView`, `JavaCommandRunner`, `JavaSetupHelpView`, `JavaSystemPromptTrigger`, `LicenseWarningPolicy`, `MusicReaderDownloadWarningView`, `MusicReaderLicenseAcceptanceStore`, `RuntimesSettingsView` |
+| Transcribe | `TranscriptionPipeline`, `ClefSplitter`, `QuantizedScoreBuilder`, `KeyEstimator`, `MusicXMLWriter` |
+| Settings | `MusicSettingsStore` (like `EnsembleSettingsStore`), Music and Runtimes sections |
+
+Conventions: `@Observable` coordinators, `nonisolated` pure logic with protocols for test fakes, async/await (no Combine), Testing framework, `appString("…")` for all UI text with Japanese in `Localizable.xcstrings`, descriptive names, inline documentation, deprecated APIs never used, and a new `Window("Music", id: "music")` scene beside `equation-pad` and `homework-scan`. DSP types are pure functions over `[Float]` so they unit test with generated tones.
+
+## Phases
+
+### Phase 0: Spike
+Small throwaway checks before building:
+- Microphone and `AVAudioEngine` tap work in the sandbox (existing speech input already uses `AVAudioEngine`); FFT pitch tracking reaches the latency target on real piano and clarinet.
+- Audiveris: official download source and size (Maven Central or GitHub releases), pinned version, minimum Java version, runs from the sandbox as a child process on a sample page, license of its dependencies.
+- Homebrew carries `openjdk@25`; Adoptium API returns the Temurin 25 `.pkg` per architecture; macOS shows the Java dialog from `/usr/bin/java` as expected.
+- Python standalone build source for the own-copy option; sandbox allows running a downloaded interpreter (Embedded-Ollama is the precedent).
+- Outgoing-network entitlement is already granted for the existing web features.
+
+### Phase 1: Music model and import
+- One Swift model (`MusicScore`) is read by rendering, scoring, playback and export.
+- **Advanced notation in the model** (needed for Für Elise): multiple voices per staff, grand staff, chords, ties and slurs, tuplets, grace notes and ornaments (trill, mordent), accidentals, key and time-signature changes (3/8, 6/8), repeats and first/second endings, D.C./D.S./coda, 8va/8vb, dynamics, pedal, tempo markings. `PlaybackOrder` unfolds repeats and jumps and is shared by Play Along and `ScorePlayer`.
+- **MusicXML** (`.musicxml`, `.xml`, `.mxl`) is the primary format; **MIDI** (`.mid`) via AudioToolbox with staves assigned by `ClefSplitter`. Scans and search results end in the same model.
+- Bundle public-domain samples as MusicXML: **Für Elise** (also the renderer/importer acceptance test) and a simpler piece such as "Ode to Joy". Record each file's source for `THIRD_PARTY_LICENSES.md`.
+
+### Phase 2: Sheet music rendering
+- SwiftUI `Canvas` with Bravura glyphs: staff lines, clefs, signatures, noteheads, stems, beams, flags, rests, ledger lines, accidentals, bar lines.
+- **Advanced notation:** grand staff with brace and aligned measures, multiple voices with correct stems and rest placement, cross-beat beams, ties and slurs, offset noteheads in seconds, ornaments, repeats and endings, 8va brackets, dynamics, pedal, mid-piece key/meter changes. Layout is cached per measure and only visible measures are drawn.
+- Interactive: per-note color (Play Along) and drag and drop (Learn to Write), so a custom renderer is used; hit-testing uses the layout rectangles. A cursor follows the current beat.
+- Accessibility: VoiceOver label per note ("C4, quarter note, measure 3"); color is never the only cue (red adds ✕, blue adds ✓). Verovio for display-only is the fallback if custom rendering proves too costly.
+
+### Phase 3: Find sheet music (search tool)
+Reuses the web search stack (`WebSearchCoordinator`, `RawWebSearchClient`, SearXNG, `WebSearchQueryPolicy`).
+- **Entry points:** a "Find sheet music" box in the Music window, and a chat tool/trigger ("find sheet music for Für Elise for piano") following the `DeterministicToolSource` / `CategorizedWebSearchToolSource` pattern and `ChatTrigger`.
+- **Queries:** `SheetMusicQueryBuilder` adds instrument, a difficulty selector (Beginner / Intermediate / **Advanced default**), a format hint (`musicxml`, `mxl`, `midi`, `pdf`), and prefers `site:` searches over a bundled, editable `SheetMusicSourceCatalog` (for example IMSLP, Mutopia Project, OpenScore, Choral Public Domain Library, Wikimedia Commons). `SheetMusicResultRanker` favors public-domain classical results.
+- **Results list:** title, composer, source, instrument, format and a badge. Each result is one of:
+  - **Open** (host on the open allowlist and a direct `.musicxml`/`.mxl`/`.mid`/`.pdf`/image link) → "Download and open" after a confirmation showing host and size; MusicXML/MIDI go to import, PDF/image go to scanning.
+  - **Link only** (**pop/copyrighted, paywalled or login-required sites, any host not on the open list**) → "Open page" in the browser with "This looks copyrighted or paywalled, so it opens in your browser." Never downloaded or scraped; she can save her own legal copy and import or scan it. Unknown hosts default to Link only; a deny list keeps known commercial stores from ever showing as free.
+- **Safety:** results are untrusted text (`SearchResultSanitizer`); every page open goes through `AllowedWebPageOpener.openIfSafe` (https, allowlist, Safe Browsing); downloads are https only, allowlisted, size-capped (about 25 MB), type checked by content, saved to the app's Music folder, never executed; the existing age range / `BrowsingLevel` applies.
+- **Offline:** if SearXNG isn't running, show the existing "web search unavailable" state and offer file open and scan. The UI notes that "free to use" is the source's claim and is not verified.
+
+### Phase 4: Swift audio analysis engine
+- **Capture:** `AVAudioEngine` input tap to mono `Float` (44.1 or 22.05 kHz) into a ring buffer; analysis runs on a dedicated actor, off the main actor.
+- **FFT:** `vDSP` real FFT, Hann window, 4096-sample frames, small hop (about 512; about 256 for fast passages), parabolic peak interpolation.
+- **Monophonic pitch:** YIN/autocorrelation (`vDSP_conv`) confirmed by the FFT peak and a harmonic-product-spectrum check against octave errors → MIDI note, cents, confidence.
+- **Polyphonic pitch (piano chords):** Play Along passes the *expected* pitches and checks each one's harmonic energy directly (far more reliable than blind detection) while still reporting unexpected extra notes for ghost notes. Blind detection (Transcribe) uses peak picking with harmonic suppression plus a chromagram.
+- **Onsets and tempo:** spectral-flux onsets with adaptive threshold; re-attack detection for repeated same-pitch notes; minimum inter-onset gap about 40–50 ms; tempo from onset-envelope autocorrelation. Trills and ornaments are scored as a group (pitches occurred in order) rather than note by note.
+- **Latency target:** under about 100 ms from sound to colored note.
+- **Instrument profiles (`InstrumentProfile`):** tuning is data, not scattered conditionals; Generic covers other instruments.
+
+  | | Piano | B♭ clarinet |
+  | --- | --- | --- |
+  | Texture | Polyphonic, two hands | Monophonic |
+  | Range | A0–C8 | Written E3–C7; sounds D3–B♭6 |
+  | Transposition | None | **Sounds a major 2nd below written:** detected pitch is shifted up 2 semitones to compare with the written score and back for playback |
+  | Spectrum | Full harmonic series, slight low-string inharmonicity | Strong odd, weak even harmonics (esp. low register) |
+  | Envelope | Sharp attack, decay, pedal tails | Soft attack, sustain, breath noise, vibrato |
+  | Pitch method | Polyphonic with harmonic suppression; ignore pedal ring-out for note-off | YIN + FFT; 12th/octave checks (overblown 12th must not read as fundamental) |
+  | Tolerances | Tighter timing | Wider pitch, looser timing |
+  | Onsets | Spectral flux | Energy plus pitch-change (legato has no transient) |
+
+### Phase 5: Instrument selector and Tuner
+**Instrument selector and auto-detect**
+- Picker in the Music window toolbar and a default in Settings > Music: **Auto (default)**, Piano, Clarinet (B♭), Other. A manual choice always overrides.
+- `InstrumentDetector` listens for about 2 seconds, then re-checks with hysteresis. It scores: polyphony (piano) vs a single sustained line (clarinet), odd/even harmonic ratio, attack/decay envelope, and range (notes outside clarinet range rule it out). Below a confidence threshold it uses Generic and says so.
+- The toolbar shows "Auto: Piano/Clarinet" with a confidence cue and one click to switch to manual; the detected instrument is shown before the first graded run, since grading with the wrong profile is the main risk. Tuned on real recordings of both instruments.
+
+**Tuner mode**
+- Note name, cents needle and a green "in tune" zone (about ±5 cents) with ✓ and text; same `PitchTracker` in a high-precision setting (about 8192 samples, median of recent frames).
+- A4 = 440 Hz by default, adjustable (about 438–445). A Play button sounds the reference tone (`ReferenceToneGenerator`).
+- **Clarinet:** shows sounding and written note; she picks the target (concert B♭ for band or concert A for orchestra); advice such as "sharp: pull the barrel out a little / flat: push it in" and a reminder that pitch rises as the instrument warms.
+- **Piano:** can't be tuned, so the tuner measures how far it is from A440 and offers "Use this piano's tuning for grading", storing a cents offset (`TuningCalibrationStore`) so a slightly flat piano doesn't make correct notes look wrong. The same offset works for a clarinet that is consistently a few cents off.
+- **Tune prompt:** the first time the microphone starts in the Music window in an app session, a non-blocking banner asks "Tune your instrument first?" (**Tune now** / **Skip**). `TunePromptPolicy` is in-memory only, so it returns each launch, shows once per session, and can be turned off in Settings > Music. Transcribing from an audio file skips it.
+
+### Phase 6: Play Along
+1. She opens a score, picks a part or hand, and presses **Listen** (optional count-in click). A cursor moves with the tempo, or a **"wait for me"** mode waits for the next correct note.
+2. `PlayAlongScorer` matches detected events inside a timing window:
+   - Right pitch, on time → **blue** notehead.
+   - Wrong pitch, or nothing in the window → **red** notehead, with a semi-transparent **ghost note** at the pitch she played.
+   - **Late → red**, with a "late" marker and a ghost note at the time and pitch she played. Early outside the window is red with an "early" marker. Only blue and red are used.
+   - **Chords:** each note is judged on its own (blue or red); extra or wrong notes get red ghost notes. **Partial credit:** 2 of 3 right scores 2 of 3 and the chord shows "2 of 3"; it is a full hit only when all notes are blue and on time. A right-hand / left-hand / both selector supports practicing one staff first. Clarinet stays one note at a time.
+3. **Practice tools:** tempo scaling (about 50–100%), hands separate, loop over a measure range, "wait for me", repeats and endings followed through `PlaybackOrder`.
+4. End summary: per-note accuracy, measures to retry, "practice just this measure". Optional LLM coaching message from per-measure stats using `ResponseToneStyle`; the judgement is never LLM-made.
+5. A scanned score is not graded until its correction step is confirmed (Phase 9).
+
+### Phase 7: Learn to Write
+- Blank single or grand staff; she chooses the clef (a nudge appears if the heard range suggests the other).
+- A **live hint strip** shows evidence ("I heard something near E4, a bit flat"), never notes on the staff.
+- **Placement is manual:** drag from a palette (whole, half, quarter, eighth, rests, accidentals); it snaps to a line or space and shows the note name while dragging.
+- **Check** (on by default): compares what she wrote with the last take ("you played E but wrote F"); never auto-corrects.
+- **Hint levels** fade help as she improves: show the heard pitch name → show only the line/space region → no hint, check only. A parent sets the default.
+- **Play** uses `ScorePlayer` so she hears her own piece; save/load and MusicXML export. There is no "fill the staff from the recording" action here; that lives only in Transcribe Only.
+- The same editor is the correction UI for scans (Phase 9).
+
+### Phase 8: Runtime source choice (Node, Python, Java)
+Each runtime can come from the system or from SakuraAgent's own copy. She (or the user) picks **once, at the first download or setup of that runtime, and the choice is kept**.
+
+- **Choices (`RuntimeSource`):**
+  1. **System / Homebrew:** the copy already on the Mac, or installed with Homebrew (`brew install node`, Python, `brew install openjdk@25`). Updates use the existing Homebrew path. For Java, an extra route: **Install with the macOS installer** (Phase 9).
+  2. **SakuraAgent's own copy:** an official build downloaded into `Application Support/SakuraAgent/Runtimes/<node|python|java>/`, used only by the app; it does not touch Homebrew or the system. The app checks and applies its updates.
+  3. **Point to a location:** an existing install or download the user picks; validated (runs, meets the minimum version) and used as is; reported but never updated.
+- **Picker (`RuntimeSourcePickerView`):** shown the first time a runtime is needed (Node and Python for the existing math tools and SearXNG, Java for Scan), with each option's effect, the detected system copy (path and version), the download size, and a note that it can be changed later in Settings.
+- **Kept, never silent:** `RuntimeSourceChoiceStore` (UserDefaults) saves the choice per runtime. If the chosen copy goes missing, the app says so and offers repair, switch, or locate; it never falls back to another copy on its own. Changing the choice is only done in **Settings > Runtimes** (rows: source, path, version, status; buttons Change source, Reinstall/Update, Remove for own copy, Show in Finder). Changing Python asks first because the SymPy and SearXNG virtual environments are rebuilt from the new interpreter.
+- **Existing installs are undisturbed:** if Node, Python or the SymPy/SearXNG setup already works, it is recorded as the System choice without a prompt.
+- **One resolver:** `RuntimeLocator.locate(.node | .python | .java)` reads the saved choice. `NodeCommandRunner.defaultLocateNode`, the Python interpreter lookup (`PythonMathPaths` / `SearxngPaths`) and the new `JavaCommandRunner.defaultLocateJava` call it. The `AllowlistedCommandRunner` rules (absolute paths, no shell) stay; own-copy and chosen paths are added to what it may run.
+- **Own-copy sources** (official, pinned per release, https only, SHA-256 verified, safe unzip):
+
+  | Runtime | Source | License | Warning sheet |
+  | --- | --- | --- | --- |
+  | Node.js | nodejs.org tarballs with published `SHASUMS256.txt` | MIT | No |
+  | Python | a standalone build (python-build-standalone is the usual choice; confirm in Phase 0) | PSF | No |
+  | Java | Eclipse Temurin via the Adoptium API (latest LTS, 25) | GPL-2.0 + Classpath Exception | **Yes** |
+- **Updates by choice:** System/Homebrew uses `RuntimeDependencyUpdater` (Node, Python, `openjdk@25` added to its accepted formulae and allowlist); own copy checks the official feed (nodejs.org index, Python build releases, Adoptium API), offering newer patch/minor of the installed line but never a new major; chosen location has none. **Only runtimes actually installed the chosen way are ever checked; anything else makes no network request.** A new Java LTS (29) is offered only once Audiveris is confirmed to support it.
+- **License warning (`LicenseWarningPolicy`):** a sheet appears before a download only when a component's license is **not MIT or another permissive license (MIT, Apache-2.0, BSD, ISC, PSF)**; an unrecognized license counts as needing it. It lists only those components: name, version, license, a "View license" link (through `openIfSafe`), the source link, plus size, storage location and "runs as a separate program, removable in Settings". A checkbox "I have read and accept these licenses" starts unchecked and **Download** stays disabled until checked; **Cancel** downloads nothing. `MusicReaderLicenseAcceptanceStore` records component, version and date, and the sheet reappears if a license changes or a component is added. The list comes from the same data as `THIRD_PARTY_LICENSES.md`.
+- **This edits shipping code** (Node/Python lookup). It ships behind the resolver with the current behavior as the default, and the existing Node/Python tests must keep passing.
+
+### Phase 9: Scan sheet music (the advanced reader)
+Apple's frameworks have no optical music recognition (Vision reads text, not notes), so scanning is staged, honest about accuracy, and always ends in correction. It is for her own printed copies; for public-domain classics, search (Phase 3) usually gives exact MusicXML.
+
+- **Capture** (reuse `Features/HomeworkScan/`): open or drag an image or PDF, Continuity Camera "Import from iPhone", or live camera; PDF pages render with PDFKit.
+- **Preprocess (Swift):** `DetectDocumentSegmentationRequest` to crop and straighten; Core Image deskew, grayscale and adaptive threshold; resolution check (300 dpi or more recommended). Vision OCR (`RecognizeTextRequest`) keeps title, composer, tempo marks, lyrics and chord symbols as metadata.
+- **Recognition:** **Audiveris** reads grand staves, voices, chords, ties, ornaments, repeats and 8va into MusicXML, which `AudiverisBridge` hands to `MusicXMLParser`. It runs as a **separate child process** (`java -jar` / batch mode) with a timeout and memory cap, files in and out; its code is never loaded into the app. A small Swift fallback (`StaffLineDetector`, `NoteheadRecognizer`) handles clean, simple, single-staff pages only when the reader isn't installed. An installed vision model may optionally help with ambiguous symbols and OCR cleanup but is never trusted to produce the whole score.
+- **Validation:** `ScoreRecognitionValidator` flags measures whose durations don't match the time signature, notes outside the instrument's range, and a missing clef.
+- **Correction is mandatory:** `ScanCorrectionView` shows the photo beside the recognized score with flagged notes highlighted and "3 measures need a look" navigation; she fixes notes with the Learn to Write editor and presses Play to hear mistakes. The result is a normal `MusicScore` saved with the original image. Handwritten music and badly shadowed or curled photos are not promised, and the UI says so when confidence is low.
+
+**Java and the reader download**
+- **Java detection (`JavaCommandRunner`, mirroring `NodeCommandRunner`):** Homebrew keg first (`/opt/homebrew/opt/openjdk@25/bin/java`, or `/usr/local/opt/...`), then `/usr/libexec/java_home` and known folders, with a minimum-version check. Target **Java 25** (latest LTS); if Audiveris needs an older line, use the newest LTS it supports (Phase 0).
+- **macOS Java dialog on purpose (`JavaSystemPromptTrigger`):** when she opens a music feature that needs Java and none is found, the app runs `/usr/bin/java -version` once and ignores the output, which makes macOS show its "install Java" dialog. Rules: only on a user action that needs Java (never at launch or in the background); only after `java_home` and the known folders find nothing; only when Java's saved source is System/Homebrew or not yet chosen; at most once per session. The stub is never used to *detect* Java. Apple's dialog only offers "More Info…" (a download page) and cannot install anything, so the app's own `JavaSetupHelpView` appears with it and says "macOS may show a Java message; you can use these options instead."
+- **`JavaSetupHelpView`** (mirrors `NodeSetupHelpView`) offers the real choices: **Install with the macOS installer**, **Install Java with Homebrew** (only when Homebrew exists, never run unasked), **Let SakuraAgent keep its own copy**, **Choose a location**, and "How to get Java" (adoptium.net link and copyable command).
+- **macOS installer route:** download the official Temurin 25 `.pkg` for this Mac's architecture from the Adoptium API to a temp folder, verify the SHA-256, show the license warning with the checkbox, then open the `.pkg` with `NSWorkspace` so **macOS Installer** takes over and asks for the admin password itself. The app never installs silently or handles the password; when Installer finishes it re-checks `java_home` and continues. It installs to `/Library/Java/JavaVirtualMachines/`; later updates for this route are offered as a newer `.pkg`, only if this route was chosen and Temurin 25 is installed there.
+- **Audiveris download, at first use, only after Java is found:** pinned version, SHA-256 checked, https only, from the official source found in Phase 0, into `Application Support/SakuraAgent/MusicReader/`. Nothing downloads at launch. It goes through the license warning (AGPL-3.0). Settings shows "Music reader installed (Java 25.x, Audiveris x.y) / not installed" with progress, cancel, retry and Remove (removes Audiveris files only).
+- **Update checks only when installed:** `MusicReaderInstallState` reads the install record locally (no network) and confirms the files exist. Not installed, declined, removed or half-downloaded → no request to GitHub or Maven and no update row. When installed, the existing launch update check gains an **Audiveris** entry (newest official release via the GitHub releases API, like `GitHubSearxngLatestCommitFetcher`), applied only after the user confirms, with the license sheet shown again if the license changed. The updater gains a download-based upgrade case beside the existing Homebrew and pip/npm cases without touching them.
+- **If Java or Audiveris isn't available or is declined:** everything else in Music works; scanning uses the small Swift fallback and Find sheet music.
+
+### Phase 10: Transcribe Only (settings option)
+- Settings > Music: "Allow automatic transcription" (off by default). When on, a **Transcribe** entry lets her pick an audio file or record; the result opens in the normal viewer for playback and correction.
+- `TranscriptionPipeline` (all Swift): polyphonic pitch and onsets run offline with larger windows; **instrument** from `InstrumentDetector` (piano and clarinet tuned; coarse families beyond that from `SpectralFeatures` rules, with Apple's `SoundAnalysis` evaluated if weak, always with a confidence and a manual override); **clef split** by `ClefSplitter` (treble, bass, or a grand staff with a split near middle C and hysteresis so hands don't cross); **rhythm** from tempo, grid quantization (16th and triplet aware), durations from note-offs, rests from gaps, time-signature guess (4/4 when unclear) and key from Krumhansl–Schmuckler profiles (`KeyEstimator`); then `QuantizedScoreBuilder` and `MusicXMLWriter`.
+- The LLM is used only to explain the result, break near ties between time-signature/key candidates, or name an instrument when confidence is low (structured output via `OllamaOneShotChatClient`), each with a deterministic fallback.
+
+### Phase 11: Settings, Music window, permissions, localization, docs
+- **Entry:** a **Music** button in the main toolbar opens the separate Music window (`Window("Music", id: "music")`), holding Play Along, Learn to Write, Transcribe (when enabled), Tune, the instrument selector, and search and scan. Closing it stops the microphone.
+- **Settings:** a Music section (transcription option, tempo, hint level, "wait for me", count-in, tune-prompt switch, instrument default) and the Runtimes section from Phase 8.
+- **Permissions:** `INFOPLIST_KEY_NSMicrophoneUsageDescription` in both build configurations and the audio-input entitlement (`com.apple.security.device.audio-input`), checking what speech input already grants; update `Docs/Decisions/Sandbox-And-Entitlements.md`.
+- **Localization:** every new string through `appString("…")` and added to `Localizable.xcstrings` with a Japanese translation.
+- **Docs:** a Music section in `Docs/User-Guide.md` and `Docs/Manual-QA-Script.md`; a Decisions note for anything the spike changes.
+
+### Phase 12: Tests, build, QA, and release
+- **Build and issues:** build after each phase, then check the Issue Navigator at warning level and fix every warning and error in project code (standard 8). Tests for all touched code at 90% coverage (standard 5), using fakes so no test needs a microphone, network, Homebrew or Java.
+- **Unit tests (Testing framework):**
+  - DSP on generated audio: tones at known pitches (±20 cents), octave and 12th errors, click tracks at known tempo (±3 BPM), noise rejection, fast-passage fixtures (trills, repeated notes, 16th/32nd runs).
+  - MusicXML parser (clefs, accidentals, ties, tuplets, multi-part), MIDI import, and the Für Elise fixture through parser → model → `PlaybackOrder` (repeats, endings) → layout; voices, grace notes, 6/8, key/meter changes.
+  - `PlayAlongScorer`: hit, wrong, late (red), early, extra, missed, octave error; chords with per-note partial credit (all right, one missing, one wrong, extra note, staggered notes, one hand only); ornament-group scoring; tempo scaling; hands separate.
+  - Instruments: clarinet-like and piano-like synthesized fixtures for `InstrumentDetector`; B♭ transposition both ways; hysteresis; manual overrides Auto. Real recordings used for tuning, kept out of git if large.
+  - Tuner: cents accuracy (±2), A4 changes, B♭ sounding/written display, calibration offset applied to grading, `TunePromptPolicy` (once per session, not after Skip or tune, respects the setting).
+  - Learn to Write: `NoteHintPolicy`, drag-snap math, Check never auto-corrects, no auto-fill path exists.
+  - Search: open vs link-only classification, `SheetMusicQueryBuilder`, ranking, allowlist and downloader limits (size, type, host) with a fake transport; prompt-injection text in a result stays inert.
+  - Runtime choice: choice persisted and picker not shown again; existing working Node/Python recorded as System with no prompt; `RuntimeLocator` per source and never a silent fallback; missing chosen copy → repair/switch/locate; location validated; own-copy downloads reject bad checksums and unsafe archives; update checks only for the chosen, installed source (fake client asserts zero requests otherwise); Python change asks before rebuilding venvs; existing Node/Python tests unchanged and passing.
+  - Java: `JavaCommandRunner` finds the keg or another install and rejects too-old versions; `JavaSetupHelpView` states; `openjdk@25` accepted and other names rejected by the allowlist; macOS installer route (`.pkg` by architecture, checksum mismatch rejects, license warning before `NSWorkspace` open via a fake opener, post-install `java_home` re-check); `JavaSystemPromptTrigger` runs `/usr/bin/java` only when no Java is found, only on a user action, only for the System/unchosen source, once per session (fake runner), and detection itself never executes it.
+  - Reader: license warning only for non-permissive licenses (MIT/Apache/BSD/ISC/PSF skip it, unknown shows it), Download blocked until checked, warning reappears on license change, nothing downloads before first use or before Java is found, update checks only when installed; `AudiverisBridge` with a stub process (MusicXML output, failure, timeout); `ScoreRecognitionValidator`; the Swift fallback on generated fixtures at several sizes, skews and noise; correction flow.
+- **Manual QA:** real piano and clarinet; quiet and noisy rooms; latency feel; microphone prompt appears once; tune prompt once per session; Learn to Write cannot auto-fill; a Mac with no Java (macOS dialog plus the app's sheet), with Homebrew Java, with own copy, and with a chosen location; scan a real Für Elise page and correct it; pop and paywalled search results open in the browser only.
+- **Release (version 2.0):** change `MARKETING_VERSION` from `1.0` to `2.0` (both configurations); the build number stays the git commit count, so builds read `2.0.<build>`. Write `Docs/Release-Notes/v2.0.<build>.md`. Package with `Scripts/release.sh` (never `--publish` unless explicitly asked), after confirming `THIRD_PARTY_LICENSES.md` matches the warning sheet data.
+
+## Optional Python
+Not part of the default build. Only if the Swift analysis falls short in Phase 0, an offline helper for Transcribe Only (never the real-time path), for example Spotify's Basic Pitch. It would use Python through the Phase 8 resolver and stay off unless enabled.
+
+## Licensing
+Not legal advice; check the licenses at the time you ship.
+- The repo is **Apache License 2.0** (`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`); none of those need changes beyond the notices already added.
+- **Keep Audiveris (AGPL-3.0) and Java separate.** No Audiveris or Java code or jars in the repo or the app download, nothing linked into the Swift app. Audiveris is downloaded by the user's action after the license warning, and Java comes from the user's own install or an optional own-copy download. They run as separate programs exchanging files, so the AGPL duties stay with Audiveris, obtained from its official source.
+- **Done:** `THIRD_PARTY_LICENSES.md` lists the runtime-downloaded components, the Java/Node/Python runtimes, the Bravura font (SIL OFL) and public-domain scores.
+- **To do:** add exact versions and license links after Phase 0; include the Bravura license file when the font is bundled; record each sample score's source; keep the warning sheet data in step with that file.
+- **What would change things:** bundling Audiveris or a Java runtime in the app download would make you the distributor (include their licenses and offer their source); modifying and sharing Audiveris means publishing that source under the AGPL. Avoid both.
+
+## Risks
+| Risk | Mitigation |
+| --- | --- |
+| Polyphonic pitch detection is hard; octave errors | Play Along checks the *expected* notes directly; hands-separate practice; confidence thresholds; optional Basic Pitch |
+| Latency in Play Along | In-process DSP, small hop, off the main actor, "wait for me" |
+| Fast notes (trills, 32nds) | Smaller hop, re-attack detection, ornament-group scoring, tempo scaling |
+| Weak instrument recognition | Show confidence, manual override, built-in `SoundAnalysis`, tuning on real recordings |
+| Out-of-tune instrument makes correct notes look wrong | Tuner, once-per-session prompt, calibration offset |
+| Rendering advanced piano notation is large | Build in stages with Für Elise as acceptance; list unsupported items; Verovio display-only fallback |
+| Scan accuracy on advanced pages | Audiveris, validator, mandatory correction and playback check; search for exact MusicXML first |
+| Audiveris is AGPL (app is Apache 2.0) and needs Java | Never bundle or link; runtime download; separate process; notices; app works without it |
+| Changing where Node/Python come from could break shipping features | Current behavior is the default; one `RuntimeLocator`; choice kept and never switched silently; Python change asks first; existing tests must pass |
+| macOS Java dialog is confusing or can't install | Shown once per session, only when needed; the app's sheet carries the real options |
+| Large, slow or tampered downloads | Warning sheet shows size and licenses first; cancel/retry; pinned versions; SHA-256; https only |
+| Copyright and paywalls in search | Classical/public domain focus; open allowlist only; pop/paywalled/unknown are link-only; no scraping |
+| Unsafe search results or downloads | Untrusted-text sanitizing, `openIfSafe` + Safe Browsing, https/allowlist/size cap, content check, never executed |
+| Microphone or network entitlement missing | Verified in Phase 0 |
+| Learn to Write becoming an auto-writer | Manual placement only; transcription is a separate, settings-gated mode |
+
+## Open items
+- Record a few samples of her clarinet and the piano for tuning instrument detection.
+- Clarinet tuner default target: concert B♭ (band) or concert A (orchestra); currently she picks.
+- Early notes: kept red; say if early should be forgiven.
+- Phase 0 answers: Audiveris source, size and minimum Java; `openjdk@25` in Homebrew; Python standalone source; sandbox behavior; custom renderer vs Verovio.

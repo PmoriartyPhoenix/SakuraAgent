@@ -28,3 +28,44 @@ pinned in `Package.resolved`; full license texts ship in each upstream repositor
 
 The Apache-2.0 packages are redistributed unmodified under the terms of that
 license; any upstream `NOTICE` files apply to them.
+
+## Components downloaded at runtime (not part of this repository)
+
+The music-scanning feature (version 2.0) downloads Audiveris the first time you
+use it, after showing you its license and asking you to confirm. Audiveris is
+**not** included in this repository or in the app download, is not linked into
+SakuraAgent, and runs as a separate program that exchanges files with it. It is
+stored under `~/Library/Application Support/SakuraAgent/MusicReader/` and can be
+removed from Settings. Check the project for the license that applies to the
+version you receive.
+
+| Component | License | Source |
+|---|---|---|
+| Audiveris (optical music recognition) | AGPL-3.0 | https://github.com/Audiveris/audiveris |
+| Libraries Audiveris depends on (for example Tesseract-based text recognition) | Various, see each project | listed by the Audiveris release |
+
+## Runtimes: your system copy or an optional copy the app installs
+
+Node.js, Python and Java are not shipped in this repository or the app
+download. For each, you choose the first time it is needed: use the copy on
+your Mac (for example from Homebrew), point the app to a location, or let
+SakuraAgent download its own copy into
+`~/Library/Application Support/SakuraAgent/Runtimes/`. Audiveris needs Java
+(for example `brew install openjdk@25`).
+
+| Component | License | Source |
+|---|---|---|
+| Node.js | MIT | https://nodejs.org |
+| Python | PSF License | https://www.python.org |
+| OpenJDK (Eclipse Temurin build when the app installs it) | GPL-2.0 with Classpath Exception | https://openjdk.org, https://adoptium.net |
+
+SakuraAgent itself stays under the Apache License 2.0. The AGPL-3.0 terms of
+Audiveris apply to Audiveris, which is obtained directly from its official
+source; SakuraAgent does not copy, modify, or redistribute it.
+
+## Fonts and scores bundled with the app
+
+| Item | License | Source |
+|---|---|---|
+| Bravura music font (planned) | SIL Open Font License 1.1 | https://github.com/steinbergmedia/bravura |
+| Sample scores (for example Für Elise by Beethoven) | Public domain; record each file's source when added | |
