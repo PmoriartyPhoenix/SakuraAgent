@@ -1,0 +1,90 @@
+import Foundation
+
+/// A clef: the sign (G, F, C or percussion) and the staff line it sits on.
+nonisolated struct MusicClef: Equatable, Sendable {
+    let sign: String
+    let line: Int
+
+    static let treble = MusicClef(sign: "G", line: 2)
+    static let bass = MusicClef(sign: "F", line: 4)
+    static let alto = MusicClef(sign: "C", line: 3)
+    static let tenor = MusicClef(sign: "C", line: 4)
+}
+
+/// Written note shapes, from longest to shortest.
+nonisolated enum MusicNoteType: String, Sendable {
+    case whole, half, quarter, eighth
+    case sixteenth = "16th"
+    case thirtySecond = "32nd"
+    case sixtyFourth = "64th"
+    case breve, long
+}
+
+/// One note or rest inside a measure. Times are in "divisions", the
+/// measure's own subdivision of a quarter note (`MusicMeasure.divisionsPerQuarter`),
+/// so a chord is several notes sharing one `startDivision`.
+nonisolated struct MusicNote: Equatable, Sendable {
+    /// `nil` for a rest.
+    let pitch: MusicPitch?
+    /// Offset from the start of the measure, in divisions.
+    let startDivision: Int
+    let durationDivisions: Int
+    let voice: Int
+    /// 1 = upper staff (right hand), 2 = lower staff (left hand), and so on.
+    let staffNumber: Int
+    let noteType: MusicNoteType?
+    let dotCount: Int
+    let isChordMember: Bool
+    let isGraceNote: Bool
+    let tiesToNext: Bool
+    let tiedFromPrevious: Bool
+
+    var isRest: Bool { pitch == nil }
+}
+
+/// One measure with the attributes in force for it (they carry forward from
+/// earlier measures in the file, so each measure is self-contained).
+nonisolated struct MusicMeasure: Equatable, Sendable {
+    let number: String
+    var notes: [MusicNote]
+    var divisionsPerQuarter: Int
+    var beatsPerMeasure: Int
+    var beatUnit: Int
+    /// Key signature as a count of sharps (positive) or flats (negative).
+    var keyFifths: Int
+    /// Clef in force for each staff number.
+    var clefsByStaff: [Int: MusicClef]
+    var startsRepeat: Bool
+    var endsRepeat: Bool
+    /// Total times the repeated passage is played (MusicXML default is 2).
+    var repeatPlayCount: Int
+    /// First/second-ending numbers this measure belongs to; empty when none.
+    var endingNumbers: [Int]
+    var tempoBeatsPerMinute: Double?
+
+    /// Length of a full measure in divisions, from the time signature.
+    var fullMeasureDivisions: Int {
+        guard beatUnit > 0 else { return 0 }
+        return divisionsPerQuarter * 4 * beatsPerMeasure / beatUnit
+    }
+}
+
+/// One instrument or hand group (a piano is a single part with two staves).
+nonisolated struct MusicPart: Equatable, Sendable {
+    let id: String
+    var name: String
+    var staffCount: Int
+    var measures: [MusicMeasure]
+}
+
+/// A whole piece, as read from MusicXML, MIDI or a scan. Everything else
+/// (rendering, scoring, playback, export) reads this one type.
+nonisolated struct MusicScore: Equatable, Sendable {
+    var title: String
+    var composer: String
+    var parts: [MusicPart]
+    /// First tempo marking found, if any.
+    var initialTempoBeatsPerMinute: Double?
+
+    var measureCount: Int { parts.map(\.measures.count).max() ?? 0 }
+}
