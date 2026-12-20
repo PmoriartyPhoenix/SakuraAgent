@@ -75,7 +75,8 @@ nonisolated struct FoundationProcessRunner: ProcessRunner {
             let process = Process()
             process.executableURL = executableURL
             process.arguments = arguments
-            if let environment { process.environment = environment }
+            // Never pass Xcode preview's injected library on to a child program (see `ChildProcessEnvironment`).
+            process.environment = ChildProcessEnvironment.scrubbed(environment ?? ProcessInfo.processInfo.environment)
 
             let stdoutPipe = Pipe()
             let stderrPipe = Pipe()

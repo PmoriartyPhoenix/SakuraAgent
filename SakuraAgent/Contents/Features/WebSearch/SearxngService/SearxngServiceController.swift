@@ -275,6 +275,7 @@ final class SearxngServiceController {
         let process = Process()
         process.executableURL = paths.venvPythonURL
         process.arguments = [launcherScriptPath, paths.settingsFile.path, paths.socketURL.path]
+        process.environment = ChildProcessEnvironment.scrubbed()
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()

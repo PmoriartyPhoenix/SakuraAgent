@@ -236,6 +236,8 @@ final class StartupCoordinator {
     /// Runs the read-only checks (no install/start actions) and sets `phase`
     /// to whatever the user needs to confirm next, or `.ready`.
     func start() async {
+        // An Xcode preview only draws views; it must not start Ollama, search, node or python.
+        guard !ChildProcessEnvironment.isRunningForXcodePreviews else { return }
         phase = .checking
 
         checklist.start(StartupStepID.checkOllamaInstalled)
