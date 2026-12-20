@@ -778,6 +778,18 @@ final class ChatRuntimeCoordinator {
                 richContentViewerController: richContentViewerController
             )
         ] : []
+        if searchAllowed {
+            // Finding sheet music uses the same search engine, so it follows the same on/off setting.
+            // It talks to the engine directly: one find runs several queries, more than the
+            // per-question cap on `WebSearchCoordinator` allows.
+            let sheetMusicClient = SearxngRawWebSearchClient(transport: searxngService.transport, engines: webSearchSettings.selectedEngines)
+            sources.append(SheetMusicToolSource(
+                finder: SheetMusicFinder(webSearch: { query, maxResults in
+                    try await sheetMusicClient.search(query: query, maxResults: maxResults, categories: [])
+                }),
+                language: { [languageController] in languageController.languageForModelPrompt }
+            ))
+        }
         if selectedMode.allowedTools.contains(.pointAtPage) {
             sources.append(PagePointerToolSource(controller: webPointerOverlayController))
         }
