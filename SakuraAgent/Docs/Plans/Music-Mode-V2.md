@@ -5,14 +5,12 @@
 ## Checklist
 - [ ] Phase 0: Spike (partly done, checked 2026-12-19)
   - [x] **App sandbox is off** (`ENABLE_APP_SANDBOX = NO`), so no sandbox limits on the microphone, network, child processes or downloaded runtimes; the microphone usage string already exists (voice input) and should be reworded to mention music
-  - [x] Homebrew has `openjdk@25` (25.0.5.1, GPL-2.0 with Classpath Exception); the plain `openjdk` formula is 27.0.1.1, so 27 is the non-LTS feature release as expected
-  - [x] Adoptium API confirms `most_recent_lts` = 25; Temurin 25 macOS arm64 `.pkg` is about 137 MB with a published SHA-256
+  - [x] (Superseded by the Audiveris finding below) Homebrew `openjdk@25` and Adoptium Temurin 25 exist; no longer needed
   - [x] Audiveris 5.11.0 (2026-07-11) is **AGPL-3.0**, published as macOS `.dmg` installers (arm64 about 85 MB, x86_64 about 87 MB), **not** as Maven jars; Maven Central query timed out (inconclusive, not needed if the installer is used)
   - [x] python-build-standalone exists (latest release tag 20261215)
-  - [x] This Mac only has Java 8 (x86_64), so the version check must reject it
-  - [ ] **Finding to decide:** Audiveris's release notes say its installers "include the Java modules", so the installer very likely bundles its own Java runtime and no separate Java would be needed for scanning. Not confirmed: the `.dmg` shows a license agreement before it will mount, which I did not accept on your behalf. Confirm by mounting it yourself (or tell me to), checking the bundled runtime and the command-line batch options
+  - [x] **Audiveris installer bundles its own Java** (checked 2026-12-19 after you installed it): `Audiveris.app` is 162 MB with OpenJDK 25.0.3 LTS (Azul Zulu) in `Contents/runtime` and Tesseract OCR. Headless mode works: `-batch -export -output <folder> <file>` writes MusicXML. So scanning needs no separate Java and Phase 8/9 Java work is dropped
+  - [ ] Run Audiveris on a real page of piano music and judge accuracy (needs a photo or PDF)
   - [ ] Real-instrument check: microphone capture, pitch accuracy and latency with her clarinet and piano
-  - [ ] macOS Java dialog behavior (`/usr/bin/java` stub) on a Mac with no JDK
 - [ ] Phase 1: Music model, MusicXML/MIDI import, sample scores (including Für Elise)
   - [x] Model: `MusicPitch`, `MusicScore` (clef, note, measure, part), `PlaybackOrder` (repeats and first/second endings)
   - [x] `MusicXMLParser` for uncompressed `score-partwise` files (parts, staves, voices, chords, backup/forward, ties, grace notes, clefs, key and time, tempo, repeats, endings)
@@ -29,12 +27,12 @@
 - [ ] Phase 5: Instrument selector (Auto default) and **Tuner mode** (tune prompt at first use per session)
 - [ ] Phase 6: **Play Along** (blue hit, red miss/late, ghost notes, chords with partial credit)
 - [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
-- [ ] Phase 8: **Runtime source choice** for Node, Python and Java (system/Homebrew, own copy, or chosen location; chosen once and kept)
-- [ ] Phase 9: **Scan sheet music** (**optional, built after Phase 3**; for photos/scans of her own books). Engines: Audiveris (best accuracy; Java, license warning, update checks only when installed) and optionally a lighter Python engine (oemer or homr, labeled less accurate; chosen only after Phase 0 style check of license and quality)
+- [ ] Phase 8: **Runtime source choice** for Node and Python (system/Homebrew, own copy, or chosen location; chosen once and kept)
+- [ ] Phase 9: **Scan sheet music** (**optional, built after Phase 3**; for photos/scans of her own books). Audiveris engine (best accuracy; downloaded at first use with its own Java, license warning, update checks only when installed) plus optionally a lighter Python engine (oemer or homr, labeled less accurate; license and quality checked first)
 - [ ] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
 - [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
 - [ ] Phase 12: Tests, build and warnings check, manual QA, version bump to 2.0, package
-- [x] `THIRD_PARTY_LICENSES.md` updated (runtime-downloaded components, Java prerequisite, fonts and scores)
+- [x] `THIRD_PARTY_LICENSES.md` updated (runtime-downloaded components, Node/Python runtimes, bundled Java note, fonts and scores)
 
 ## Summary
 Add a music-learning area for a young, advanced student (piano and B♭ clarinet, pieces like Für Elise). It lives in its own **Music window**, opened from the main toolbar.
@@ -47,14 +45,14 @@ Add a music-learning area for a young, advanced student (piano and B♭ clarinet
 
 Audio analysis is **native Swift** (Accelerate `vDSP` FFT, AVFoundation). It is faster than a Python bridge and runs in real time. Python is not needed for Music.
 
-A supporting change: **Node, Python and Java can each come from the system (Homebrew) or from SakuraAgent's own copy, or from a location the user points to**, chosen once and kept. Java is needed by the scan reader (Audiveris).
+A supporting change: **Node and Python can each come from the system (Homebrew) or from SakuraAgent's own copy, or from a location the user points to**, chosen once and kept. The scan reader (Audiveris) brings its own Java, so no Java setup is needed.
 
 ## Objective
 - Advanced piano and clarinet repertoire is the target, not just beginner pieces.
 - A piece gets on screen three ways (file, search, scan), then she practices it, learns to write music, or transcribes a recording.
 - Learning first: the app teaches note reading and never hides the thinking.
 - Everything runs locally. Network use is limited to the user-initiated sheet music search/download and the runtime/reader downloads, all through the existing safety layers.
-- Nothing from the reader stack (Java, Audiveris) is in the repository or the app download.
+- Nothing from the reader stack (Audiveris and its bundled Java) is in the repository or the app download.
 
 ## Decisions made
 | Topic | Decision |
@@ -67,9 +65,8 @@ A supporting change: **Node, Python and Java can each come from the system (Home
 | Tuning | Tuner mode; recommended at first use per app session (not persisted) |
 | Songs | Classical/public domain downloads; **pop and paywalled are link-only** |
 | Scanning | Advanced reader: **Audiveris**, with Swift pre/post-processing and a small Swift fallback |
-| Java version | Latest LTS = **25** (27 is not an LTS; next LTS is 29 in Sept 2027) |
-| Runtimes | Node, Python, Java: system/Homebrew, own copy, or chosen location; chosen at first download, kept after |
-| Java prompt | The macOS Java dialog is shown on purpose when a music feature needs Java and none is found |
+| Java | Not needed: Audiveris ships its own bundled Java 25 (confirmed in Phase 0) |
+| Runtimes | Node and Python: system/Homebrew, own copy, or chosen location; chosen at first download, kept after |
 | License warning | Shown only for non-permissive licenses (not MIT/Apache/BSD/ISC), with an accept checkbox |
 | Update checks | Only for runtimes/readers actually installed, in the way the user chose |
 | Repo license | Apache 2.0 (existing); Audiveris (AGPL-3.0) stays separate, downloaded at runtime |
@@ -100,7 +97,7 @@ New code lives in `Contents/Features/Music/` (and `Contents/Features/Runtimes/` 
 | Tuner | `TunerCoordinator`, `TunerView`, `ReferenceToneGenerator`, `TuningCalibrationStore` (session only), `TunePromptPolicy` |
 | Scoring/Learning | `PlayAlongScorer`, `NoteJudgement`, `LearnToWriteCoordinator`, `NoteHintPolicy`, `NotePalette`, `ScorePlayer` (`AVAudioEngine` + `AVAudioUnitSampler`) |
 | Scanning | `ScoreScanCoordinator`, `ScorePagePreprocessor`, `PDFScorePageRenderer`, `ScoreScanTextReader`, `AudiverisBridge`, `MusicReaderInstallState`, `ScoreRecognitionValidator`, `StaffLineDetector`/`NoteheadRecognizer` (small fallback), `ScanCorrectionView` |
-| Runtimes | `RuntimeSource`, `RuntimeSourceChoiceStore`, `RuntimeLocator`, `RuntimeSourcePickerView`, `JavaCommandRunner`, `JavaSetupHelpView`, `JavaSystemPromptTrigger`, `LicenseWarningPolicy`, `MusicReaderDownloadWarningView`, `MusicReaderLicenseAcceptanceStore`, `RuntimesSettingsView` |
+| Runtimes | `RuntimeSource`, `RuntimeSourceChoiceStore`, `RuntimeLocator`, `RuntimeSourcePickerView`, `LicenseWarningPolicy`, `MusicReaderDownloadWarningView`, `MusicReaderLicenseAcceptanceStore`, `RuntimesSettingsView` |
 | Transcribe | `TranscriptionPipeline`, `ClefSplitter`, `QuantizedScoreBuilder`, `KeyEstimator`, `MusicXMLWriter` |
 | Settings | `MusicSettingsStore` (like `EnsembleSettingsStore`), Music and Runtimes sections |
 
@@ -111,8 +108,7 @@ Conventions: `@Observable` coordinators, `nonisolated` pure logic with protocols
 ### Phase 0: Spike
 Small throwaway checks before building:
 - Microphone and `AVAudioEngine` tap work in the sandbox (existing speech input already uses `AVAudioEngine`); FFT pitch tracking reaches the latency target on real piano and clarinet.
-- Audiveris: official download source and size (Maven Central or GitHub releases), pinned version, minimum Java version, runs from the sandbox as a child process on a sample page, license of its dependencies.
-- Homebrew carries `openjdk@25`; Adoptium API returns the Temurin 25 `.pkg` per architecture; macOS shows the Java dialog from `/usr/bin/java` as expected.
+- Audiveris (done 2026-12-19): official `.dmg` includes its own Java 25 runtime; batch CLI confirmed. Still to check: a sample page's accuracy on piano music, and the license of its bundled dependencies.
 - Python standalone build source for the own-copy option; sandbox allows running a downloaded interpreter (Embedded-Ollama is the precedent).
 - Outgoing-network entitlement is already granted for the existing web features.
 
@@ -193,35 +189,35 @@ Reuses the web search stack (`WebSearchCoordinator`, `RawWebSearchClient`, SearX
 - **Play** uses `ScorePlayer` so she hears her own piece; save/load and MusicXML export. There is no "fill the staff from the recording" action here; that lives only in Transcribe Only.
 - The same editor is the correction UI for scans (Phase 9).
 
-### Phase 8: Runtime source choice (Node, Python, Java)
+### Phase 8: Runtime source choice (Node, Python)
+Java is no longer part of this phase: the Audiveris download carries its own (Phase 9).
 Each runtime can come from the system or from SakuraAgent's own copy. She (or the user) picks **once, at the first download or setup of that runtime, and the choice is kept**.
 
 - **Choices (`RuntimeSource`):**
-  1. **System / Homebrew:** the copy already on the Mac, or installed with Homebrew (`brew install node`, Python, `brew install openjdk@25`). Updates use the existing Homebrew path. For Java, an extra route: **Install with the macOS installer** (Phase 9).
-  2. **SakuraAgent's own copy:** an official build downloaded into `Application Support/SakuraAgent/Runtimes/<node|python|java>/`, used only by the app; it does not touch Homebrew or the system. The app checks and applies its updates.
+  1. **System / Homebrew:** the copy already on the Mac, or installed with Homebrew (`brew install node`, Python). Updates use the existing Homebrew path.
+  2. **SakuraAgent's own copy:** an official build downloaded into `Application Support/SakuraAgent/Runtimes/<node|python>/`, used only by the app; it does not touch Homebrew or the system. The app checks and applies its updates.
   3. **Point to a location:** an existing install or download the user picks; validated (runs, meets the minimum version) and used as is; reported but never updated.
-- **Picker (`RuntimeSourcePickerView`):** shown the first time a runtime is needed (Node and Python for the existing math tools and SearXNG, Java for Scan), with each option's effect, the detected system copy (path and version), the download size, and a note that it can be changed later in Settings.
+- **Picker (`RuntimeSourcePickerView`):** shown the first time a runtime is needed (Node and Python for the existing math tools and SearXNG), with each option's effect, the detected system copy (path and version), the download size, and a note that it can be changed later in Settings.
 - **Kept, never silent:** `RuntimeSourceChoiceStore` (UserDefaults) saves the choice per runtime. If the chosen copy goes missing, the app says so and offers repair, switch, or locate; it never falls back to another copy on its own. Changing the choice is only done in **Settings > Runtimes** (rows: source, path, version, status; buttons Change source, Reinstall/Update, Remove for own copy, Show in Finder). Changing Python asks first because the SymPy and SearXNG virtual environments are rebuilt from the new interpreter.
 - **Existing installs are undisturbed:** if Node, Python or the SymPy/SearXNG setup already works, it is recorded as the System choice without a prompt.
-- **One resolver:** `RuntimeLocator.locate(.node | .python | .java)` reads the saved choice. `NodeCommandRunner.defaultLocateNode`, the Python interpreter lookup (`PythonMathPaths` / `SearxngPaths`) and the new `JavaCommandRunner.defaultLocateJava` call it. The `AllowlistedCommandRunner` rules (absolute paths, no shell) stay; own-copy and chosen paths are added to what it may run.
+- **One resolver:** `RuntimeLocator.locate(.node | .python)` reads the saved choice. `NodeCommandRunner.defaultLocateNode` and the Python interpreter lookup (`PythonMathPaths` / `SearxngPaths`) call it. The `AllowlistedCommandRunner` rules (absolute paths, no shell) stay; own-copy and chosen paths are added to what it may run.
 - **Own-copy sources** (official, pinned per release, https only, SHA-256 verified, safe unzip):
 
   | Runtime | Source | License | Warning sheet |
   | --- | --- | --- | --- |
   | Node.js | nodejs.org tarballs with published `SHASUMS256.txt` | MIT | No |
   | Python | a standalone build (python-build-standalone is the usual choice; confirm in Phase 0) | PSF | No |
-  | Java | Eclipse Temurin via the Adoptium API (latest LTS, 25) | GPL-2.0 + Classpath Exception | **Yes** |
-- **Updates by choice:** System/Homebrew uses `RuntimeDependencyUpdater` (Node, Python, `openjdk@25` added to its accepted formulae and allowlist); own copy checks the official feed (nodejs.org index, Python build releases, Adoptium API), offering newer patch/minor of the installed line but never a new major; chosen location has none. **Only runtimes actually installed the chosen way are ever checked; anything else makes no network request.** A new Java LTS (29) is offered only once Audiveris is confirmed to support it.
+- **Updates by choice:** System/Homebrew uses `RuntimeDependencyUpdater` (Node and Python, already handled); own copy checks the official feed (nodejs.org index, Python build releases), offering newer patch/minor of the installed line but never a new major; chosen location has none. **Only runtimes actually installed the chosen way are ever checked; anything else makes no network request.**
 - **License warning (`LicenseWarningPolicy`):** a sheet appears before a download only when a component's license is **not MIT or another permissive license (MIT, Apache-2.0, BSD, ISC, PSF)**; an unrecognized license counts as needing it. It lists only those components: name, version, license, a "View license" link (through `openIfSafe`), the source link, plus size, storage location and "runs as a separate program, removable in Settings". A checkbox "I have read and accept these licenses" starts unchecked and **Download** stays disabled until checked; **Cancel** downloads nothing. `MusicReaderLicenseAcceptanceStore` records component, version and date, and the sheet reappears if a license changes or a component is added. The list comes from the same data as `THIRD_PARTY_LICENSES.md`.
 - **This edits shipping code** (Node/Python lookup). It ships behind the resolver with the current behavior as the default, and the existing Node/Python tests must keep passing.
 
 ### Phase 9: Scan sheet music (the advanced reader, optional)
-**Order and scope:** build after Phase 3. Everything else in Music works without it, and Java is needed only if she installs the Audiveris engine.
+**Order and scope:** build after Phase 3. Everything else in Music works without it. Java is not a prerequisite: Audiveris carries its own.
 
 **Engines** (behind one `ScoreRecognitionEngine` protocol so more can be added):
 | Engine | Needs | Accuracy | Role |
 |---|---|---|---|
-| Audiveris (AGPL-3.0) | Java, separate download | Best open-source option; grand staves, chords, voices | Default for hard pieces |
+| Audiveris (AGPL-3.0) | Its own download (includes its Java); no separate Java | Best open-source option; grand staves, chords, voices | Default for hard pieces |
 | oemer or homr (Python, deep learning) | Python via Phase 8, pip install, model download | Lower on dense piano; labeled "quick scan, check carefully" | Optional lighter engine; license and quality checked before adoption (oemer is believed MIT, homr AGPL, unverified) |
 | Swift fallback | nothing | Clean single-staff pages only | Always available |
 
@@ -229,18 +225,16 @@ Apple's frameworks have no optical music recognition (Vision reads text, not not
 
 - **Capture** (reuse `Features/HomeworkScan/`): open or drag an image or PDF, Continuity Camera "Import from iPhone", or live camera; PDF pages render with PDFKit.
 - **Preprocess (Swift):** `DetectDocumentSegmentationRequest` to crop and straighten; Core Image deskew, grayscale and adaptive threshold; resolution check (300 dpi or more recommended). Vision OCR (`RecognizeTextRequest`) keeps title, composer, tempo marks, lyrics and chord symbols as metadata.
-- **Recognition:** **Audiveris** reads grand staves, voices, chords, ties, ornaments, repeats and 8va into MusicXML, which `AudiverisBridge` hands to `MusicXMLParser`. It runs as a **separate child process** (`java -jar` / batch mode) with a timeout and memory cap, files in and out; its code is never loaded into the app. A small Swift fallback (`StaffLineDetector`, `NoteheadRecognizer`) handles clean, simple, single-staff pages only when the reader isn't installed. An installed vision model may optionally help with ambiguous symbols and OCR cleanup but is never trusted to produce the whole score.
+- **Recognition:** **Audiveris** reads grand staves, voices, chords, ties, ornaments, repeats and 8va into MusicXML, which `AudiverisBridge` hands to `MusicXMLParser`. It runs as a **separate child process** (batch mode, using its own bundled Java) with a timeout and memory cap, files in and out; its code is never loaded into the app. A small Swift fallback (`StaffLineDetector`, `NoteheadRecognizer`) handles clean, simple, single-staff pages only when the reader isn't installed. An installed vision model may optionally help with ambiguous symbols and OCR cleanup but is never trusted to produce the whole score.
 - **Validation:** `ScoreRecognitionValidator` flags measures whose durations don't match the time signature, notes outside the instrument's range, and a missing clef.
 - **Correction is mandatory:** `ScanCorrectionView` shows the photo beside the recognized score with flagged notes highlighted and "3 measures need a look" navigation; she fixes notes with the Learn to Write editor and presses Play to hear mistakes. The result is a normal `MusicScore` saved with the original image. Handwritten music and badly shadowed or curled photos are not promised, and the UI says so when confidence is low.
 
-**Java and the reader download**
-- **Java detection (`JavaCommandRunner`, mirroring `NodeCommandRunner`):** Homebrew keg first (`/opt/homebrew/opt/openjdk@25/bin/java`, or `/usr/local/opt/...`), then `/usr/libexec/java_home` and known folders, with a minimum-version check. Target **Java 25** (latest LTS); if Audiveris needs an older line, use the newest LTS it supports (Phase 0).
-- **macOS Java dialog on purpose (`JavaSystemPromptTrigger`):** when she opens a music feature that needs Java and none is found, the app runs `/usr/bin/java -version` once and ignores the output, which makes macOS show its "install Java" dialog. Rules: only on a user action that needs Java (never at launch or in the background); only after `java_home` and the known folders find nothing; only when Java's saved source is System/Homebrew or not yet chosen; at most once per session. The stub is never used to *detect* Java. Apple's dialog only offers "More Info…" (a download page) and cannot install anything, so the app's own `JavaSetupHelpView` appears with it and says "macOS may show a Java message; you can use these options instead."
-- **`JavaSetupHelpView`** (mirrors `NodeSetupHelpView`) offers the real choices: **Install with the macOS installer**, **Install Java with Homebrew** (only when Homebrew exists, never run unasked), **Let SakuraAgent keep its own copy**, **Choose a location**, and "How to get Java" (adoptium.net link and copyable command).
-- **macOS installer route:** download the official Temurin 25 `.pkg` for this Mac's architecture from the Adoptium API to a temp folder, verify the SHA-256, show the license warning with the checkbox, then open the `.pkg` with `NSWorkspace` so **macOS Installer** takes over and asks for the admin password itself. The app never installs silently or handles the password; when Installer finishes it re-checks `java_home` and continues. It installs to `/Library/Java/JavaVirtualMachines/`; later updates for this route are offered as a newer `.pkg`, only if this route was chosen and Temurin 25 is installed there.
-- **Audiveris download, at first use, only after Java is found:** pinned version, SHA-256 checked, https only, from the official source found in Phase 0, into `Application Support/SakuraAgent/MusicReader/`. Nothing downloads at launch. It goes through the license warning (AGPL-3.0). Settings shows "Music reader installed (Java 25.x, Audiveris x.y) / not installed" with progress, cancel, retry and Remove (removes Audiveris files only).
-- **Update checks only when installed:** `MusicReaderInstallState` reads the install record locally (no network) and confirms the files exist. Not installed, declined, removed or half-downloaded → no request to GitHub or Maven and no update row. When installed, the existing launch update check gains an **Audiveris** entry (newest official release via the GitHub releases API, like `GitHubSearxngLatestCommitFetcher`), applied only after the user confirms, with the license sheet shown again if the license changed. The updater gains a download-based upgrade case beside the existing Homebrew and pip/npm cases without touching them.
-- **If Java or Audiveris isn't available or is declined:** everything else in Music works; scanning uses the small Swift fallback and Find sheet music.
+**The reader download (no separate Java)**
+- **Audiveris ships its own Java.** Verified in Phase 0 (2026-12-19): the official macOS `.dmg` contains `Audiveris.app` (162 MB installed, 85 MB download) with a bundled OpenJDK 25.0.3 LTS (Azul Zulu) under `Contents/runtime` and Tesseract OCR. Scanning therefore needs **no Java setup**: no macOS Java dialog, no Homebrew `openjdk`, no Temurin `.pkg`.
+- **Download, at first use only:** from the official Audiveris GitHub release for this Mac's architecture (arm64 or x86_64), pinned version, SHA-256 checked, https only, into `Application Support/SakuraAgent/MusicReader/`. The `.dmg` shows a license agreement when mounted by hand, so the app extracts the app bundle without mounting it for the user (for example `hdiutil` with its agreement handling, or reading the image directly), and only after the app's own license warning (AGPL-3.0) has been accepted. Nothing downloads at launch. Settings shows "Music reader installed (Audiveris x.y) / not installed" with progress, cancel, retry and Remove (removes Audiveris files only).
+- **Run:** `Audiveris -batch -export -output <folder> <image-or-pdf>` as a child process with a timeout; the resulting MusicXML goes to `MusicXMLParser`. `-sheets` selects pages, `-force` reprocesses.
+- **Update checks only when installed:** `MusicReaderInstallState` reads the install record locally (no network) and confirms the files exist. Not installed, declined, removed or half-downloaded → no request to GitHub and no update row. When installed, the existing launch update check gains an **Audiveris** entry (newest official release via the GitHub releases API, like `GitHubSearxngLatestCommitFetcher`), applied only after the user confirms, with the license sheet shown again if the license changed. The updater gains a download-based upgrade case beside the existing Homebrew and pip/npm cases without touching them.
+- **If Audiveris isn't installed or is declined:** everything else in Music works; scanning uses the small Swift fallback and Find sheet music.
 
 ### Phase 10: Transcribe Only (settings option)
 - Settings > Music: "Allow automatic transcription" (off by default). When on, a **Transcribe** entry lets her pick an audio file or record; the result opens in the normal viewer for playback and correction.
@@ -265,9 +259,8 @@ Apple's frameworks have no optical music recognition (Vision reads text, not not
   - Learn to Write: `NoteHintPolicy`, drag-snap math, Check never auto-corrects, no auto-fill path exists.
   - Search: open vs link-only classification, `SheetMusicQueryBuilder`, ranking, allowlist and downloader limits (size, type, host) with a fake transport; prompt-injection text in a result stays inert.
   - Runtime choice: choice persisted and picker not shown again; existing working Node/Python recorded as System with no prompt; `RuntimeLocator` per source and never a silent fallback; missing chosen copy → repair/switch/locate; location validated; own-copy downloads reject bad checksums and unsafe archives; update checks only for the chosen, installed source (fake client asserts zero requests otherwise); Python change asks before rebuilding venvs; existing Node/Python tests unchanged and passing.
-  - Java: `JavaCommandRunner` finds the keg or another install and rejects too-old versions; `JavaSetupHelpView` states; `openjdk@25` accepted and other names rejected by the allowlist; macOS installer route (`.pkg` by architecture, checksum mismatch rejects, license warning before `NSWorkspace` open via a fake opener, post-install `java_home` re-check); `JavaSystemPromptTrigger` runs `/usr/bin/java` only when no Java is found, only on a user action, only for the System/unchosen source, once per session (fake runner), and detection itself never executes it.
-  - Reader: license warning only for non-permissive licenses (MIT/Apache/BSD/ISC/PSF skip it, unknown shows it), Download blocked until checked, warning reappears on license change, nothing downloads before first use or before Java is found, update checks only when installed; `AudiverisBridge` with a stub process (MusicXML output, failure, timeout); `ScoreRecognitionValidator`; the Swift fallback on generated fixtures at several sizes, skews and noise; correction flow.
-- **Manual QA:** real piano and clarinet; quiet and noisy rooms; latency feel; microphone prompt appears once; tune prompt once per session; Learn to Write cannot auto-fill; a Mac with no Java (macOS dialog plus the app's sheet), with Homebrew Java, with own copy, and with a chosen location; scan a real Für Elise page and correct it; pop and paywalled search results open in the browser only.
+  - Reader: license warning only for non-permissive licenses (MIT/Apache/BSD/ISC/PSF skip it, unknown shows it), Download blocked until checked, warning reappears on license change, nothing downloads before first use, update checks only when installed (fake client asserts zero requests otherwise); the Audiveris `.dmg` extraction (checksum mismatch rejects, unsafe paths rejected, license-agreement step handled without mounting); `AudiverisBridge` with a stub process (MusicXML output, failure, timeout, bundled-runtime path used); `ScoreRecognitionValidator`; the Swift fallback on generated fixtures at several sizes, skews and noise; correction flow.
+- **Manual QA:** real piano and clarinet; quiet and noisy rooms; latency feel; microphone prompt appears once; tune prompt once per session; Learn to Write cannot auto-fill; Node/Python with Homebrew, own copy and a chosen location; scan a real Für Elise page with Audiveris and correct it; pop and paywalled search results open in the browser only.
 - **Release (version 2.0):** change `MARKETING_VERSION` from `1.0` to `2.0` (both configurations); the build number stays the git commit count, so builds read `2.0.<build>`. Write `Docs/Release-Notes/v2.0.<build>.md`. Package with `Scripts/release.sh` (never `--publish` unless explicitly asked), after confirming `THIRD_PARTY_LICENSES.md` matches the warning sheet data.
 
 ## Optional Python
@@ -276,10 +269,10 @@ Not part of the default build. Only if the Swift analysis falls short in Phase 0
 ## Licensing
 Not legal advice; check the licenses at the time you ship.
 - The repo is **Apache License 2.0** (`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`); none of those need changes beyond the notices already added.
-- **Keep Audiveris (AGPL-3.0) and Java separate.** No Audiveris or Java code or jars in the repo or the app download, nothing linked into the Swift app. Audiveris is downloaded by the user's action after the license warning, and Java comes from the user's own install or an optional own-copy download. They run as separate programs exchanging files, so the AGPL duties stay with Audiveris, obtained from its official source.
-- **Done:** `THIRD_PARTY_LICENSES.md` lists the runtime-downloaded components, the Java/Node/Python runtimes, the Bravura font (SIL OFL) and public-domain scores.
+- **Keep Audiveris (AGPL-3.0) separate.** No Audiveris code or jars in the repo or the app download, nothing linked into the Swift app. Audiveris is downloaded by the user's action after the license warning. It ships with its own Java runtime (Azul Zulu OpenJDK 25, GPL-2.0 with Classpath Exception) inside its app folder, so no separate Java is installed. It runs as a separate program exchanging files, so the AGPL duties stay with Audiveris, obtained from its official source.
+- **Done:** `THIRD_PARTY_LICENSES.md` lists the runtime-downloaded components, the Node/Python runtimes, Audiveris's bundled Java, the Bravura font (SIL OFL) and public-domain scores.
 - **To do:** add exact versions and license links after Phase 0; include the Bravura license file when the font is bundled; record each sample score's source; keep the warning sheet data in step with that file.
-- **What would change things:** bundling Audiveris or a Java runtime in the app download would make you the distributor (include their licenses and offer their source); modifying and sharing Audiveris means publishing that source under the AGPL. Avoid both.
+- **What would change things:** bundling Audiveris (which contains its own Java runtime) in the app download would make you the distributor (include their licenses and offer their source); modifying and sharing Audiveris means publishing that source under the AGPL. Avoid both.
 
 ## Risks
 | Risk | Mitigation |
@@ -291,9 +284,8 @@ Not legal advice; check the licenses at the time you ship.
 | Out-of-tune instrument makes correct notes look wrong | Tuner, once-per-session prompt, calibration offset |
 | Rendering advanced piano notation is large | Build in stages with Für Elise as acceptance; list unsupported items; Verovio display-only fallback |
 | Scan accuracy on advanced pages | Audiveris, validator, mandatory correction and playback check; search for exact MusicXML first |
-| Audiveris is AGPL (app is Apache 2.0) and needs Java | Never bundle or link; runtime download; separate process; notices; app works without it |
+| Audiveris is AGPL (app is Apache 2.0) | Never bundle or link; runtime download; separate process; notices; app works without it. Its bundled Java (GPL-2.0 + Classpath Exception) stays inside its own app folder |
 | Changing where Node/Python come from could break shipping features | Current behavior is the default; one `RuntimeLocator`; choice kept and never switched silently; Python change asks first; existing tests must pass |
-| macOS Java dialog is confusing or can't install | Shown once per session, only when needed; the app's sheet carries the real options |
 | Large, slow or tampered downloads | Warning sheet shows size and licenses first; cancel/retry; pinned versions; SHA-256; https only |
 | Copyright and paywalls in search | Classical/public domain focus; open allowlist only; pop/paywalled/unknown are link-only; no scraping |
 | Unsafe search results or downloads | Untrusted-text sanitizing, `openIfSafe` + Safe Browsing, https/allowlist/size cap, content check, never executed |
@@ -304,4 +296,4 @@ Not legal advice; check the licenses at the time you ship.
 - Record a few samples of her clarinet and the piano for tuning instrument detection.
 - Clarinet tuner default target: concert B♭ (band) or concert A (orchestra); currently she picks.
 - Early notes: kept red; say if early should be forgiven.
-- Phase 0 answers: Audiveris source, size and minimum Java; `openjdk@25` in Homebrew; Python standalone source; sandbox behavior; custom renderer vs Verovio.
+- Phase 0 answers: Audiveris accuracy on a real piano page; Python standalone source; sandbox behavior; custom renderer vs Verovio.

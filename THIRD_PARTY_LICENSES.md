@@ -46,18 +46,17 @@ version you receive.
 
 ## Runtimes: your system copy or an optional copy the app installs
 
-Node.js, Python and Java are not shipped in this repository or the app
-download. For each, you choose the first time it is needed: use the copy on
-your Mac (for example from Homebrew), point the app to a location, or let
-SakuraAgent download its own copy into
-`~/Library/Application Support/SakuraAgent/Runtimes/`. Audiveris needs Java
-(for example `brew install openjdk@25`).
+Node.js and Python are not shipped in this repository or the app download. For
+each, you choose the first time it is needed: use the copy on your Mac (for
+example from Homebrew), point the app to a location, or let SakuraAgent
+download its own copy into `~/Library/Application Support/SakuraAgent/Runtimes/`.
+Audiveris needs no separate Java: its own download includes a Java runtime.
 
 | Component | License | Source |
 |---|---|---|
 | Node.js | MIT | https://nodejs.org |
 | Python | PSF License | https://www.python.org |
-| OpenJDK (Eclipse Temurin build when the app installs it) | GPL-2.0 with Classpath Exception | https://openjdk.org, https://adoptium.net |
+| OpenJDK (Azul Zulu build, bundled inside the Audiveris download) | GPL-2.0 with Classpath Exception | https://openjdk.org, https://www.azul.com/downloads/ |
 
 SakuraAgent itself stays under the Apache License 2.0. The AGPL-3.0 terms of
 Audiveris apply to Audiveris, which is obtained directly from its official
