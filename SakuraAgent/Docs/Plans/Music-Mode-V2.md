@@ -271,9 +271,16 @@ The last feature: she writes her own piece by dragging from a gallery into the s
   - Piano only: grand staff, pedal marks, arpeggio, finger numbers, tremolo, 8va brackets, two voices per staff.
   - Clarinet only: single staff, breath mark and caesura, glissando, grace notes, flutter-tongue tremolo; the written range (E3–C7) is shown and out-of-range notes are flagged, never silently moved.
 - **Drag and drop:** drag a gallery item onto the staff; it snaps to the nearest line/space and beat, with the note name shown while dragging. Dropping a notation (articulation, dynamic, ornament) on a note attaches it. A measure that would overflow shows why and refuses the drop. Move, copy, delete and undo/redo use the same drag model; keyboard and VoiceOver alternatives exist for every drop (color/drag is never the only way).
+- **Options by right-click:** any gallery item with choices asks through a context menu (right-click, or Control-click / long-press, plus a keyboard and VoiceOver route), never a hidden default. Drop it, then right-click to choose:
+  - Time signature: 2/4, 3/4, 4/4, 6/8, 12/8, cut time, and custom (for example 3/4 or 7/8).
+  - Tuplets: ratio such as 3:2 (triplet), 2:2, 5:4, 6:4, 7:4, with bracket shown or hidden.
+  - Key signature (major/minor with sharps or flats), clef, and clef change.
+  - Dynamics (pp, p, mp, mf, f, ff, sfz), ornaments (trill, mordent, turn), articulations, ties/slurs direction, octave bracket (8va, 8vb, 15ma), pedal (down, change, up), repeat/ending numbers, barline style (single, double, final), fermata, arpeggio direction, tremolo slash count (1 to 3), and finger number.
+  - The same menu on an already placed note edits or removes its marks (Change to, Remove).
+  Each option set is data (`NotationOptionSet`) so the gallery and menus come from one list per instrument, and the menu only offers choices valid for the selected note or measure (for example no tuplet that would overflow the measure).
 - **Hear and keep it:** Play uses `ScorePlayer`; save to her Music folder and export MusicXML/MIDI (needs a `MusicXMLWriter`, the inverse of the parser, round-trip tested).
 - **Never writes for her:** nothing in this mode generates notes; the live hint strip from Phase 7 stays optional.
-- **Tests:** drop snapping math, measure-capacity checks, attach/detach notations, undo/redo, instrument-specific gallery contents and range flags, MusicXML round trip (write then parse gives the same score).
+- **Tests:** drop snapping math, measure-capacity checks, option menus offer only valid choices (tuplet ratios, time signatures), attach/detach notations, undo/redo, instrument-specific gallery contents and range flags, MusicXML round trip (write then parse gives the same score).
 
 ### Phase 13: Tests, build, QA, and release
 - **Build and issues:** build after each phase, then check the Issue Navigator at warning level and fix every warning and error in project code (standard 8). Tests for all touched code at 90% coverage (standard 5), using fakes so no test needs a microphone, network, Homebrew or Java.
