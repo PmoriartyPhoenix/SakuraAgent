@@ -229,4 +229,59 @@ struct ScoreMarkingsTests {
         #expect(texts.count == 2)
         #expect(texts[1].x > texts[0].x + 0.5)
     }
+
+    // MARK: Pedal lines, two-note tremolo, multi-measure rests
+
+    @Test func pedalDrawsALineBetweenPedAndTheStar() throws {
+        let body = """
+        <direction><direction-type><pedal type="start"/></direction-type></direction>
+        \(note()) \(note()) \(note())
+        <direction><direction-type><pedal type="stop"/></direction-type></direction>
+        """
+        let layout = ScoreLayoutEngine.layout(score: try score(body))
+        #expect(layout.markingLines.count == 1)
+        let line = try #require(layout.markingLines.first)
+        #expect(line.endX > line.startX + 2)
+        #expect(line.startY == line.endY)
+    }
+
+    @Test func pedalChangeAddsANotchAndKeepsOneLine() throws {
+        let body = """
+        <direction><direction-type><pedal type="start"/></direction-type></direction>
+        \(note()) \(note())
+        <direction><direction-type><pedal type="change"/></direction-type></direction>
+        \(note()) \(note())
+        <direction><direction-type><pedal type="stop"/></direction-type></direction>
+        """
+        let layout = ScoreLayoutEngine.layout(score: try score(body))
+        // One long line plus the two strokes of the "^".
+        #expect(layout.markingLines.count == 3)
+    }
+
+    @Test func twoNoteTremoloDrawsSlashesBetweenTheStems() throws {
+        let body = note("C", octave: 4, duration: 12, extra: "<notations><ornaments><tremolo type=\"start\">3</tremolo></ornaments></notations>").replacingOccurrences(of: "<type>quarter</type>", with: "<type>half</type>")
+            + note("G", octave: 4, duration: 12, extra: "<notations><ornaments><tremolo type=\"stop\">3</tremolo></ornaments></notations>").replacingOccurrences(of: "<type>quarter</type>", with: "<type>half</type>")
+        let layout = ScoreLayoutEngine.layout(score: try score(body))
+        #expect(layout.beams.count == 3)
+        let first = try #require(layout.beams.first)
+        #expect(first.endX > first.startX)
+    }
+
+    @Test func emptyMeasuresAfterAMultipleRestAreMergedIntoOneBar() throws {
+        func measure(_ number: Int, style: String = "") -> String {
+            "<measure number=\"\(number)\">" + (number == 1 ? "<attributes><divisions>1</divisions></attributes>" : "") + style
+                + "<note><rest measure=\"yes\"/><duration>4</duration></note></measure>"
+        }
+        let xml = """
+        <?xml version="1.0"?>
+        <score-partwise><part-list><score-part id="P1"><part-name>x</part-name></score-part></part-list>
+        <part id="P1">\(measure(1, style: "<attributes><measure-style><multiple-rest>3</multiple-rest></measure-style></attributes>"))\(measure(2))\(measure(3))\(measure(4))</part>
+        </score-partwise>
+        """
+        let layout = ScoreLayoutEngine.layout(score: try MusicXMLParser.parse(data: Data(xml.utf8)))
+        #expect(layout.texts.contains { $0.text == "3" })
+        // A thick bar and its two end ticks; no separate rests for the folded measures.
+        #expect(layout.markingLines.contains { $0.thickness > 0.5 })
+        #expect(layout.notes.count == 1)
+    }
 }

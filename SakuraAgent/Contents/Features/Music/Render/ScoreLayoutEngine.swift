@@ -40,8 +40,11 @@ nonisolated struct MeasurePlan {
     /// Notes that need an accidental drawn, with the alteration to show.
     var displayedAccidentals: [ScoreNoteID: Int] = [:]
     var startsRepeat = false
+    /// For the first measure of a merged multi-measure rest: how many measures it stands for.
+    var multiRestCount: Int?
     var contentWidth: Double {
-        0.8 + (startsRepeat ? 1.6 : 0) + columns.reduce(0) { $0 + $1.width } + 0.8
+        if multiRestCount != nil { return 0.8 + 9.0 + 0.8 }
+        return 0.8 + (startsRepeat ? 1.6 : 0) + columns.reduce(0) { $0 + $1.width } + 0.8
     }
 }
 
@@ -84,6 +87,9 @@ nonisolated struct ScoreLayoutBuilder {
     var spanEvents: [SpanEvent] = []
     /// Right end of the last words placed on each line of text (keyed by its y), so the next ones start after it.
     var wordsRightEdges: [Double: Double] = [:]
+    /// Measures folded into an earlier multi-measure rest (not drawn on their own).
+    var hiddenMeasures: Set<Int> = []
+    var lastDisplayedMeasureIndex = 0
 
     // Vertical spacing, in staff spaces.
     private let firstSystemTop = 7.0
@@ -103,6 +109,7 @@ nonisolated struct ScoreLayoutBuilder {
         guard !rows.isEmpty, score.measureCount > 0 else { return .empty }
 
         plans = (0..<score.measureCount).map { planMeasure(at: $0) }
+        mergeMultiMeasureRests()
         let systemMeasureLists = breakIntoSystems()
 
         var topY = firstSystemTop
@@ -182,6 +189,34 @@ nonisolated struct ScoreLayoutBuilder {
         return plan
     }
 
+    // MARK: Multi-measure rests
+
+    /// Folds runs of empty measures after a "multiple rest" mark into one wide measure.
+    private mutating func mergeMultiMeasureRests() {
+        func isEmpty(_ measureIndex: Int) -> Bool {
+            score.parts.allSatisfy { part in
+                guard let measure = part.measures[safe: measureIndex] else { return true }
+                return !measure.notes.contains { !$0.isRest }
+            }
+        }
+        var index = 0
+        while index < plans.count {
+            if let count = score.parts.first?.measures[safe: index]?.multipleRestCount, count > 1, isEmpty(index) {
+                var merged = 1
+                while merged < count, index + merged < plans.count, isEmpty(index + merged),
+                      score.parts.first?.measures[safe: index + merged]?.multipleRestCount == nil {
+                    hiddenMeasures.insert(index + merged)
+                    merged += 1
+                }
+                if merged > 1 { plans[index].multiRestCount = merged }
+                index += merged
+            } else {
+                index += 1
+            }
+        }
+        lastDisplayedMeasureIndex = (0..<plans.count).last { !hiddenMeasures.contains($0) } ?? 0
+    }
+
     // MARK: Headers (clef, key and time signature)
 
     struct HeaderFlags {
@@ -231,7 +266,7 @@ nonisolated struct ScoreLayoutBuilder {
         var systems: [[Int]] = []
         var current: [Int] = []
         var used = 0.0
-        for measureIndex in plans.indices {
+        for measureIndex in plans.indices where !hiddenMeasures.contains(measureIndex) {
             let widthIfFirst = headerWidth(measureIndex: measureIndex, atSystemStart: true) + plans[measureIndex].contentWidth
             let widthIfLater = headerWidth(measureIndex: measureIndex, atSystemStart: false) + plans[measureIndex].contentWidth
             let width = current.isEmpty ? widthIfFirst : widthIfLater
@@ -304,7 +339,7 @@ nonisolated struct ScoreLayoutBuilder {
             placeBarlinesAndMarks(
                 measureIndex: measureIndex, measureLeft: measureLeft, contentLeft: contentLeft,
                 measureRight: measureLeft + measureWidth, rowTops: rowTops, atSystemStart: atStart,
-                isLastMeasureOfScore: measureIndex == plans.count - 1
+                isLastMeasureOfScore: measureIndex == lastDisplayedMeasureIndex
             )
             cursorX += measureWidth
         }

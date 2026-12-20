@@ -55,6 +55,20 @@ nonisolated extension ScoreLayoutBuilder {
             layout.glyphs.append(centeredGlyph(codepoint, centerX: contentLeft + contentWidth / 2, centerY: rowTop + 2))
             return
         }
+        // A merged multi-measure rest: a thick bar on the middle line with the count above.
+        if let count = plan.multiRestCount {
+            let left = contentLeft + 1.2
+            let right = contentLeft + contentWidth - 1.2
+            let y = rowTop + 2
+            layout.markingLines.append(PlacedLine(startX: left, startY: y, endX: right, endY: y, thickness: 0.9))
+            for x in [left, right] {
+                layout.markingLines.append(PlacedLine(startX: x, startY: y - 0.9, endX: x, endY: y + 0.9, thickness: 0.16))
+            }
+            if row.staffNumber == 1 {
+                layout.texts.append(PlacedText(text: String(count), x: (left + right) / 2 - 0.5, y: rowTop - 0.8, size: 1.8, style: .bold))
+            }
+            return
+        }
         // The first measure of a multi-measure rest shows how many measures it lasts.
         if let count = measure.multipleRestCount, count > 1, row.staffNumber == 1 {
             layout.texts.append(PlacedText(text: String(count), x: contentLeft + contentWidth / 2 - 0.4, y: rowTop - 0.8, size: 1.6, style: .bold))
@@ -115,6 +129,7 @@ nonisolated extension ScoreLayoutBuilder {
         placeStemsFlagsAndBeams(units: units, rowTop: rowTop)
         placeNoteMarks(units: units, measure: measure, plan: plan, row: row, measureIndex: measureIndex, rowTop: rowTop)
         placeTupletMarks(units: units, measure: measure, rowTop: rowTop)
+        placeTwoNoteTremolos(units: units, measure: measure, rowTop: rowTop)
     }
 
     // MARK: Building units

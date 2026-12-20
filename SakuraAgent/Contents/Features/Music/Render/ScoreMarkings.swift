@@ -10,6 +10,8 @@ nonisolated struct SpanEvent {
         case wedgeStop
         case octaveStart(label: String, isBelow: Bool)
         case octaveStop
+        case pedalStart
+        case pedalStop
     }
 
     let kind: Kind
@@ -23,6 +25,35 @@ nonisolated struct SpanEvent {
 /// Ornaments, tuplet numbers and brackets, dynamics, pedal, hairpins and octave brackets.
 nonisolated extension ScoreLayoutBuilder {
     private var markingThickness: Double { 0.12 }
+
+    // MARK: Two-note tremolo
+
+    /// Slashes between the stems of two notes that alternate quickly (a measured tremolo).
+    mutating func placeTwoNoteTremolos(units: [NotationUnit], measure: MusicMeasure, rowTop: Double) {
+        for startIndex in units.indices {
+            let start = units[startIndex]
+            guard !start.isRest, start.needsStem,
+                  let slashes = start.noteIndices.compactMap({ measure.notes[$0].twoNoteTremoloStarts ? measure.notes[$0].twoNoteTremoloSlashes : nil }).first,
+                  let stopIndex = units.indices.first(where: {
+                      $0 > startIndex && units[$0].voice == start.voice && units[$0].needsStem
+                          && units[$0].noteIndices.contains { measure.notes[$0].twoNoteTremoloStops }
+                  }) else { continue }
+            let stop = units[stopIndex]
+            let startMiddle = (start.stemStartY + start.tipY) / 2
+            let stopMiddle = (stop.stemStartY + stop.tipY) / 2
+            let startX = start.stemX + 0.5
+            let endX = stop.stemX - 0.5
+            guard endX > startX else { continue }
+            let count = max(1, min(slashes, 4))
+            for slash in 0..<count {
+                let offset = (Double(slash) - Double(count - 1) / 2) * 0.75
+                layout.beams.append(PlacedBeam(
+                    startX: startX, startY: rowTop + startMiddle + offset + 0.3,
+                    endX: endX, endY: rowTop + stopMiddle + offset - 0.3, thickness: 0.4
+                ))
+            }
+        }
+    }
 
     // MARK: Tuplets
 
@@ -125,12 +156,19 @@ nonisolated extension ScoreLayoutBuilder {
                 } else {
                     layout.texts.append(PlacedText(text: name, x: x - 0.3, y: belowBaseline, size: 1.8))
                 }
-            case .pedalStart, .pedalChange:
+            case .pedalStart:
                 layout.glyphs.append(PlacedGlyph(codepoint: SMuFL.pedalMark, x: x - 0.3, y: belowBaseline))
+                record(.pedalStart, row: row, systemIndex: systemIndex, x: x - 0.3, rowTop: rowTop)
+            case .pedalChange:
+                // A small "^" in the pedal line: lift and press again.
+                let lineY = rowTop + 4 + 2.7
+                layout.markingLines.append(PlacedLine(startX: x - 0.5, startY: lineY, endX: x, endY: lineY - 0.7, thickness: markingThickness))
+                layout.markingLines.append(PlacedLine(startX: x, startY: lineY - 0.7, endX: x + 0.5, endY: lineY, thickness: markingThickness))
             case .pedalStop:
                 // The release star is about 1.5 wide: keep it inside the measure when it falls at the end.
                 let starX = min(x - 0.3, contentLeft + contentWidth - 1.9)
                 layout.glyphs.append(PlacedGlyph(codepoint: SMuFL.pedalUp, x: starX, y: belowBaseline))
+                record(.pedalStop, row: row, systemIndex: systemIndex, x: starX, rowTop: rowTop)
             case .wedgeStart(let isCrescendo):
                 record(.wedgeStart(isCrescendo: isCrescendo), row: row, systemIndex: systemIndex, x: x, rowTop: rowTop)
             case .wedgeStop:
@@ -192,6 +230,7 @@ nonisolated extension ScoreLayoutBuilder {
         struct StaffKey: Hashable { let partIndex: Int; let staffNumber: Int }
         var openWedges: [StaffKey: SpanEvent] = [:]
         var openOctaves: [StaffKey: SpanEvent] = [:]
+        var openPedals: [StaffKey: SpanEvent] = [:]
 
         for event in spanEvents {
             let key = StaffKey(partIndex: event.partIndex, staffNumber: event.staffNumber)
@@ -206,11 +245,17 @@ nonisolated extension ScoreLayoutBuilder {
                 openOctaves[key] = event
             case .octaveStop:
                 if let start = openOctaves.removeValue(forKey: key) { drawOctaveBracket(from: start, to: event) }
+            case .pedalStart:
+                if let stale = openPedals[key] { drawPedalLine(from: stale, to: nil) }
+                openPedals[key] = event
+            case .pedalStop:
+                if let start = openPedals.removeValue(forKey: key) { drawPedalLine(from: start, to: event) }
             }
         }
         // A mark that never ends runs to the end of its line.
         for start in openWedges.values { drawWedge(from: start, to: nil) }
         for start in openOctaves.values { drawOctaveBracket(from: start, to: nil) }
+        for start in openPedals.values { drawPedalLine(from: start, to: nil) }
     }
 
     /// The x ranges (with their system and row top) a span covers: one, or two across a line break.
@@ -252,6 +297,19 @@ nonisolated extension ScoreLayoutBuilder {
                 ))
             }
             covered += length
+        }
+    }
+
+    /// The line that runs from "Ped." to the release star (in two pieces across a line break).
+    private mutating func drawPedalLine(from start: SpanEvent, to end: SpanEvent?) {
+        let parts = pieces(from: start, to: end)
+        for (index, piece) in parts.enumerated() {
+            // Start after the "Ped." sign; finish just before the star.
+            let left = index == 0 ? piece.startX + 3.0 : piece.startX
+            let right = (end != nil && index == parts.count - 1) ? piece.endX - 0.3 : piece.endX
+            guard right - left > 0.4 else { continue }
+            let y = piece.rowTop + 4 + 2.7
+            layout.markingLines.append(PlacedLine(startX: left, startY: y, endX: right, endY: y, thickness: markingThickness))
         }
     }
 
