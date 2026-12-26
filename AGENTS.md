@@ -51,3 +51,17 @@ issue list and fix all warnings and errors in project code before moving on (sta
 ## Other scripts
 
 See the table in `README.md` under "Building".
+
+## Build options (versions)
+
+Features are grouped into versions in `BuildFeatures/vN.features`; the default build includes all of
+them. `SakuraAgent/Scripts/build.sh --version N` builds versions 1...N plus anything they `requires`.
+When you add a feature or a new file to a feature:
+
+- Put the feature's code in its own folder and list it, its resources and its test files under
+  `exclude` patterns in the feature's block (patterns match the path inside the Xcode folder, for
+  example `*/Features/Music/*`, `Music/*` for tests).
+- Wrap code outside the feature that uses it in `#if !NO_<FLAG>` ... `#endif`.
+- Run `Scripts/build-features.sh --check`, then build both the default and `--version <lower>`.
+
+See "Build options" in `README.md` for the file format.

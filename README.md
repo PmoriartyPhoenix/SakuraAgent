@@ -118,6 +118,42 @@ Or from the command line:
 Tests use the Swift Testing framework. Live-Ollama tests are opt-in via
 `SAKURA_AGENT_RUN_LIVE_OLLAMA_TESTS`.
 
+### Build options (versions)
+
+The default build includes every feature. To build only an earlier version, for example the
+learning release without Music Mode:
+
+```sh
+SakuraAgent/Scripts/build.sh --version 1     # version 1 only (plus anything it requires)
+Scripts/build-features.sh                    # list every feature and its version
+Scripts/build-features.sh --check            # validate the lists
+Scripts/test-build-features.sh               # self-test of the resolver
+```
+
+Features are listed per version in `BuildFeatures/vN.features` (v1, v2, v3, ...). A version-N build
+includes every feature in v1...vN **plus whatever those features `requires`, even from a later
+version**, so shared parts are never left out. Each file is plain text:
+
+```
+feature music                 # starts a feature; the name is unique across all files
+description What it is.       # shown by the inventory
+flag MUSIC                    # optional: a build without it defines NO_MUSIC
+requires core other-feature   # optional: features that must be built with it
+exclude */Features/Music/*    # source or resource patterns left out when it is not built
+exclude Music/*               # test folder (patterns match the path inside the Xcode folder)
+```
+
+**To add to a version set:** add or edit a `feature` block in that version's file (create `v3.features`
+for a new version). Put every source, resource and test file of the feature under an `exclude` pattern;
+patterns are matched against the path inside the synchronized Xcode folder (`Contents/Features/Foo/...`,
+`Resources/Foo/...`, or `Foo/...` for the Tests folder). A feature's code goes in its own folder so one pattern
+covers it. Run `Scripts/build-features.sh --check`, then build both ways (default and `--version N`).
+
+**Code outside the feature that refers to it** must be wrapped in `#if !NO_<FLAG>` ... `#endif`
+(for example the sheet-music tool in `ChatRuntimeCoordinator.swift` uses `#if !NO_MUSIC`). The
+feature's own files need no guards, because they are not compiled at all. Organize by feature, not by
+what is being worked on: going back to change a v1 feature never needs a different build.
+
 ### Packaging a release
 
 ```sh

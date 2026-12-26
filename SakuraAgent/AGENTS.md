@@ -72,3 +72,17 @@ This app talks to **Ollama first**, deliberately — `ChatRuntimeCoordinator` ca
 3. never put the real network client in the same file as the feature's tested logic — bundling them drags that file's coverage below the 90% gate. This project already made and fixed that mistake twice (Phase 5, Phase 9); don't reintroduce it.
 
 Cloud members are discuraged (visual and dismiss buttons), but can be put into a pannel along with the local llms. it must have warnings and visual indicators for their use, but allowing the connectors to be set.  the user must be able to be warned of what they are sending and have visual indicators that cloud providers are in the mix. 
+
+## Build options (versions)
+
+Features are grouped into versions in `BuildFeatures/vN.features`; the default build includes all of
+them. `SakuraAgent/Scripts/build.sh --version N` builds versions 1...N plus anything they `requires`.
+When you add a feature or a new file to a feature:
+
+- Put the feature's code in its own folder and list it, its resources and its test files under
+  `exclude` patterns in the feature's block (patterns match the path inside the Xcode folder, for
+  example `*/Features/Music/*`, `Music/*` for tests).
+- Wrap code outside the feature that uses it in `#if !NO_<FLAG>` ... `#endif`.
+- Run `Scripts/build-features.sh --check`, then build both the default and `--version <lower>`.
+
+See "Build options" in `README.md` for the file format.

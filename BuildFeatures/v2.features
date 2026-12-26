@@ -1,0 +1,12 @@
+# Features introduced in version 2.0.
+# A feature is built when its version is at or below the requested one, or when a built feature
+# requires it. No version requested (the default) builds every feature.
+
+feature music
+description Music Mode: sheet music import and display, find sheet music, audio analysis, tuner, Pitch Meter, Play Along.
+flag MUSIC
+# Patterns are matched against the path inside the Xcode folder (Contents/Features/Music/..., or Music/* for the test folder).
+requires core
+exclude */Features/Music/*
+exclude */Resources/Music/*
+exclude Music/*

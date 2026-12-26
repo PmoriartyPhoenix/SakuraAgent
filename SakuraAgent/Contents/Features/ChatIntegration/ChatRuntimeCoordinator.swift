@@ -778,6 +778,7 @@ final class ChatRuntimeCoordinator {
                 richContentViewerController: richContentViewerController
             )
         ] : []
+        #if !NO_MUSIC
         if searchAllowed {
             // Finding sheet music uses the same search engine, so it follows the same on/off setting.
             // It talks to the engine directly: one find runs several queries, more than the
@@ -790,6 +791,7 @@ final class ChatRuntimeCoordinator {
                 language: { [languageController] in languageController.languageForModelPrompt }
             ))
         }
+        #endif
         if selectedMode.allowedTools.contains(.pointAtPage) {
             sources.append(PagePointerToolSource(controller: webPointerOverlayController))
         }

@@ -45,6 +45,8 @@
   - [x] `TunerView` with the Training button, `TeachTheNoteView`, reference tone, A4 control, clarinet tuning targets, calibration; Japanese strings added
   - Notes: fingering text is deferred (only the clarinet register is shown); hosting the tuner and Pitch Meter in the Music window waits for Phase 11; an optional Core ML pitch engine (SwiftF0 / Basic Pitch) stays a later option behind the analyzer, to evaluate on real recordings
 - [ ] Phase 6: **Play Along** (blue hit, red miss/late, ghost notes, chords with partial credit)
+  - [x] `PlayAlongScorer`, `PlayAlongSummary`, `PlayAlongPlan` (tempo scale, staff choice, loop, count-in), `WaitForMeCursor`, `HeardNoteCollector` (pure, tested)
+  - [ ] `PlayAlongSession` (clock, listening, live judgements), colored noteheads and ghost notes in `ScoreCanvasView`, controls (Listen, tempo, hands, loop, wait for me), end summary, Pitch Meter panel on the right
   - [ ] Small **Pitch Meter window** on the right side of Play Along: the note being heard and an EQ-style bar for how far above or below the expected note she is
 - [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
 - [ ] Phase 8: **Runtime source choice** for Node and Python (system/Homebrew, own copy, or chosen location; chosen once and kept)
@@ -53,6 +55,7 @@
 - [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
 - [ ] Phase 12: **Compose (final use case): a gallery of notes and notations for the chosen instrument, dragged and dropped into the score to write her own music**
 - [ ] Phase 13: Tests, build and warnings check, manual QA, version bump to 2.0, package
+- [x] Build options: `BuildFeatures/vN.features` inventory, `Scripts/build-features.sh`, `build.sh --version N`, `NO_<FLAG>` guards; documented in README.md and AGENTS.md
 - [x] `THIRD_PARTY_LICENSES.md` updated (runtime-downloaded components, Node/Python runtimes, bundled Java note, fonts and scores)
 
 ### Later (real-world checks, not blocking the build)

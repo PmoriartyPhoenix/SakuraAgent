@@ -1,0 +1,5 @@
+# Features that make up version 1 (the learning release, before Music).
+# See "Build options" in README.md for the file format and how to add a feature.
+
+feature core
+description Everything that is not claimed by another feature: chat, helpers, dictionary, math, search, voice.
