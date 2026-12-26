@@ -24,6 +24,25 @@ nonisolated enum NoteHighlight: Equatable, Sendable {
     }
 }
 
+/// A semi-transparent red note showing what she actually played, next to the note the score asks for.
+nonisolated struct GhostNote: Equatable, Sendable {
+    /// The written note this ghost belongs to.
+    let noteID: ScoreNoteID
+    /// How many semitones above (+) or below (-) the written note she played.
+    let semitonesFromExpected: Int
+    /// "late" or "early" when the pitch was right but the time was not.
+    let timingLabel: String?
+
+    /// The steps of the staff (lines and spaces) a semitone change moves, using the major scale's spelling.
+    private static let stepOfPitchClass = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]
+
+    /// Staff spaces to move up (negative y) for this many semitones from a given sounding note.
+    static func staffSpacesUp(from expectedMidi: Int, semitones: Int) -> Double {
+        func position(_ midi: Int) -> Int { (midi / 12) * 7 + stepOfPitchClass[((midi % 12) + 12) % 12] }
+        return Double(position(expectedMidi + semitones) - position(expectedMidi)) * 0.5
+    }
+}
+
 /// A moving position marker: this far into a measure.
 nonisolated struct ScoreCursor: Equatable, Sendable {
     let measureIndex: Int
@@ -38,6 +57,8 @@ struct ScoreCanvasView: View {
     /// Points per staff space (the gap between two staff lines).
     var staffSpace: CGFloat = 9
     var noteHighlights: [ScoreNoteID: NoteHighlight] = [:]
+    /// Ghost notes with the sounding MIDI note the score expected, so the ghost can be placed on the staff.
+    var ghostNotes: [(ghost: GhostNote, expectedMidi: Int)] = []
     var cursor: ScoreCursor?
     var onNoteTapped: ((ScoreNoteID) -> Void)?
 
@@ -99,6 +120,20 @@ struct ScoreCanvasView: View {
             if let accidental = note.accidental { draw(accidental, in: &context, space: space, color: color) }
             for dot in note.dots { draw(dot, in: &context, space: space, color: color) }
             if let highlight = noteHighlights[note.id] { drawMarker(for: highlight, at: note, in: &context, space: space) }
+        }
+
+        for item in ghostNotes {
+            guard let note = layout.notes.first(where: { $0.id == item.ghost.noteID }) else { continue }
+            let shift = -GhostNote.staffSpacesUp(from: item.expectedMidi, semitones: item.ghost.semitonesFromExpected)
+            var glyph = note.glyph
+            glyph = PlacedGlyph(codepoint: glyph.codepoint, x: glyph.x + 1.4, y: glyph.y + shift, scale: glyph.scale)
+            draw(glyph, in: &context, space: space, color: Color.red.opacity(0.4))
+            if let label = item.ghost.timingLabel {
+                context.draw(
+                    Text(label).font(.system(size: 1.1 * space)).foregroundStyle(Color.red),
+                    at: CGPoint(x: (note.centerX + 1.4) * space, y: (note.centerY + shift + 1.8) * space), anchor: .center
+                )
+            }
         }
 
         if let cursor, let position = layout.position(ofMeasure: cursor.measureIndex, quarterOffset: cursor.quarterOffset),
@@ -192,6 +227,7 @@ struct ScoreSheetView: View {
     let score: MusicScore
     var staffSpace: CGFloat = 9
     var noteHighlights: [ScoreNoteID: NoteHighlight] = [:]
+    var ghostNotes: [(ghost: GhostNote, expectedMidi: Int)] = []
     var cursor: ScoreCursor?
     var onNoteTapped: ((ScoreNoteID) -> Void)?
 
@@ -211,7 +247,7 @@ struct ScoreSheetView: View {
                     }
                     if MusicFontGlyphs.shared.isAvailable {
                         ScoreCanvasView(
-                            layout: layout, staffSpace: staffSpace, noteHighlights: noteHighlights,
+                            layout: layout, staffSpace: staffSpace, noteHighlights: noteHighlights, ghostNotes: ghostNotes,
                             cursor: cursor, onNoteTapped: onNoteTapped
                         )
                         .padding(.top, 12)

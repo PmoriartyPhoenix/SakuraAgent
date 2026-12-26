@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which staff to practise: both hands, or one staff first.
-nonisolated enum PlayAlongStaffChoice: Equatable, Sendable {
+nonisolated enum PlayAlongStaffChoice: Hashable, Sendable {
     case all
     case staff(Int)
 }

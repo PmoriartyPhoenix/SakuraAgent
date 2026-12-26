@@ -112,4 +112,27 @@ struct PlayAlongSessionTests {
         session.stop()
         #expect(session.phase == .finished)
     }
+
+    @Test func theCanvasGetsHighlightsAndGhostsForWhatWasJudged() async {
+        let audio = SyntheticAudio.silence(seconds: 0.5) + clarinetNote(70) + clarinetNote(74) + SyntheticAudio.silence(seconds: 1.5)
+        let session = makeSession(audio: audio)
+        var settings = PlayAlongSettings()
+        settings.countInSeconds = 0.5
+        session.begin(settings: settings)
+        await session.listening.waitUntilFinished()
+        session.stop()
+        let highlights = session.noteHighlights
+        #expect(highlights[ScoreNoteID(partIndex: 0, measureIndex: 0, noteIndex: 0)] == .hit)
+        #expect(highlights[ScoreNoteID(partIndex: 0, measureIndex: 0, noteIndex: 1)] == .missed)
+        #expect(session.ghostPlacements.contains { $0.ghost.semitonesFromExpected == 2 && $0.expectedMidi == 72 })
+    }
+
+    @Test func aGhostSitsTheRightNumberOfStaffStepsAway() {
+        // C up to D is one step (half a staff space); C up to E-flat is still two steps up the staff.
+        #expect(GhostNote.staffSpacesUp(from: 60, semitones: 2) == 0.5)
+        #expect(GhostNote.staffSpacesUp(from: 60, semitones: 4) == 1.0)
+        #expect(GhostNote.staffSpacesUp(from: 60, semitones: 12) == 3.5)
+        #expect(GhostNote.staffSpacesUp(from: 60, semitones: -1) == -0.5)
+        #expect(GhostNote.staffSpacesUp(from: 60, semitones: 0) == 0)
+    }
 }

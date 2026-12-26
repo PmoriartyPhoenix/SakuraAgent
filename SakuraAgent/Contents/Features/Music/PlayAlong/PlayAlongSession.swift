@@ -58,12 +58,61 @@ final class PlayAlongSession {
         return nil
     }
 
-    /// Ghost notes to draw: where she actually played, for wrong, late and early notes, plus extras.
+
+    /// The notes she played that are shown as ghosts.
     var ghostNotes: [HeardNote] {
         judgements.flatMap { chord in
             chord.notes.compactMap { $0.outcome.isHit || $0.outcome == .missed ? nil : $0.heard } + chord.extras.map(\.heard)
         }
     }
+
+    /// How each judged written note is drawn; the notes about to be played are marked as selected.
+    var noteHighlights: [ScoreNoteID: NoteHighlight] {
+        var result: [ScoreNoteID: NoteHighlight] = [:]
+        if phase == .playing || phase == .countIn, let plan {
+            let upcoming = waitCursor?.currentChord ?? plan.nextNotes(atOrAfter: elapsed - scorer.timingToleranceSeconds)
+            for note in upcoming { if let id = note.sourceNoteID { result[id] = .selected } }
+        }
+        for chord in judgements {
+            for note in chord.notes {
+                guard let id = note.expected.sourceNoteID else { continue }
+                switch note.outcome {
+                case .hit: result[id] = .hit
+                case .late, .early: result[id] = .late
+                case .wrongPitch, .missed:
+                    // A note still waiting for its window to close is not shown as missed yet.
+                    if note.outcome != .missed || phase == .finished || isSettled(chord.chordID) { result[id] = .missed }
+                }
+            }
+        }
+        return result
+    }
+
+    /// Ghost notes for the canvas: where she played instead of (or as well as) the written note.
+    var ghostPlacements: [(ghost: GhostNote, expectedMidi: Int)] {
+        var placements: [(ghost: GhostNote, expectedMidi: Int)] = []
+        for chord in judgements {
+            for note in chord.notes {
+                guard let id = note.expected.sourceNoteID, let heard = note.heard else { continue }
+                let label: String?
+                switch note.outcome {
+                case .hit, .missed: continue
+                case .late: label = appString("late")
+                case .early: label = appString("early")
+                case .wrongPitch: label = nil
+                }
+                placements.append((GhostNote(noteID: id, semitonesFromExpected: heard.midi - note.expected.midi, timingLabel: label), note.expected.midi))
+            }
+            if let anchor = chord.notes.first(where: { $0.expected.sourceNoteID != nil }), let id = anchor.expected.sourceNoteID {
+                for extra in chord.extras {
+                    placements.append((GhostNote(noteID: id, semitonesFromExpected: extra.heard.midi - anchor.expected.midi, timingLabel: nil), anchor.expected.midi))
+                }
+            }
+        }
+        return placements
+    }
+
+    private func isSettled(_ chordID: Int) -> Bool { settled.contains { $0.chordID == chordID } }
 
     /// Starts a run. The first call after Listen sets the clock to the next frame of sound.
     func begin(settings: PlayAlongSettings) {
