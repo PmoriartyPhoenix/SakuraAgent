@@ -67,7 +67,12 @@ nonisolated struct ExpectedNoteDetector {
         peaks.sort { $0.magnitude > $1.magnitude }
 
         var accepted: [(midi: Int, frequency: Double)] = []
+        var processedBins: [Int] = []
         for peak in peaks {
+            // A window leaks a little sound a few bins either side of a strong peak; those side bumps
+            // are not notes. Peaks are taken strongest first, so anything this close to one is skipped.
+            if processedBins.contains(where: { abs($0 - peak.bin) <= 4 }) { continue }
+            processedBins.append(peak.bin)
             let frequency = spectrum.frequency(ofBin: peak.bin)
             guard let note = PitchMath.nearestNote(forFrequency: frequency, referenceA4Hz: referenceA4Hz, calibrationCents: calibrationCents)
             else { continue }

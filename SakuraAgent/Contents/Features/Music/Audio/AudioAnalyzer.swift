@@ -35,6 +35,17 @@ nonisolated struct AudioAnalyzer {
     private var fluxDetector = SpectralFluxOnsetDetector()
     private var pitchDetector = PitchChangeOnsetDetector()
 
+    /// Uses one of the ready-made FFT settings (`.playAlong`, `.tuner`, `.lowPiano`).
+    init?(
+        profile: InstrumentProfile, sampleRate: Double, tuning: AnalysisTuning,
+        referenceA4Hz: Double = PitchMath.defaultReferenceA4Hz, calibrationCents: Double = 0
+    ) {
+        self.init(
+            profile: profile, sampleRate: sampleRate, frameSize: tuning.frameSize, hopSize: tuning.hopSize,
+            referenceA4Hz: referenceA4Hz, calibrationCents: calibrationCents
+        )
+    }
+
     init?(
         profile: InstrumentProfile, sampleRate: Double, frameSize: Int = 4096, hopSize: Int = 512,
         referenceA4Hz: Double = PitchMath.defaultReferenceA4Hz, calibrationCents: Double = 0
@@ -76,10 +87,19 @@ nonisolated struct AudioAnalyzer {
         vDSP_rmsqv(window, 1, &rms, vDSP_Length(window.count))
         let spectrum = spectrumAnalyzer.analyze(samples: window)
 
-        // Single-line instruments use a shorter window for pitch (about 46 ms), so the frames spent
-        // changing from one note to the next are fewer. The piano needs the long window for its low notes.
-        let pitchSamples = profile.kind == .piano ? window : Array(window.suffix(min(frameSize, 2048)))
-        var pitch = pitchTracker.estimate(samples: pitchSamples)
+        // Single-line instruments use a shorter window for pitch (about 46 ms) when quick response
+        // matters, so the frames spent changing from one note to the next are fewer. The piano, and
+        // the long-window tuner settings, use the whole window for the finest pitch.
+        let useShortPitchWindow = profile.kind != .piano && frameSize < 8192
+        let pitchSamples = useShortPitchWindow ? Array(window.suffix(min(frameSize, 2048))) : window
+        var pitch: PitchEstimate?
+        if let found = pitchTracker.estimate(samples: pitchSamples) {
+            // Cross-check against the spectrum: refines the frequency and catches octave errors.
+            let verified = PitchVerifier.verify(
+                found, in: spectrum, minimumHz: pitchTracker.minimumFrequencyHz, maximumHz: pitchTracker.maximumFrequencyHz
+            )
+            pitch = PitchEstimate(frequencyHz: verified.frequencyHz, confidence: verified.confidence)
+        }
         if let found = pitch, found.confidence < minimumPitchConfidence { pitch = nil }
         let note = pitch.flatMap {
             PitchMath.nearestNote(forFrequency: $0.frequencyHz, referenceA4Hz: referenceA4Hz, calibrationCents: calibrationCents)
