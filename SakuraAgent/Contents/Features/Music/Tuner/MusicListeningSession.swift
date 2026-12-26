@@ -36,6 +36,12 @@ final class MusicListeningSession {
         didSet { meter.expectedSoundingMidi = expectedSoundingMidi }
     }
 
+    /// Called for every analysis frame with its time in seconds since listening began (steady even when
+    /// the analysis restarts for another instrument). Play Along uses this as its clock.
+    var onFrame: ((AnalysisFrame, Double) -> Void)?
+    /// Seconds of sound received so far.
+    private(set) var audioSeconds = 0.0
+
     private let source: AudioSampleSource
     private let tuning: AnalysisTuning
     private var analyzer: AudioAnalyzer?
@@ -44,6 +50,8 @@ final class MusicListeningSession {
     private var tuner = TunerModel()
     private var detector = InstrumentDetector()
     private var task: Task<Void, Never>?
+    /// `audioSeconds` when the current analyzer was created, so frame times stay on one clock.
+    private var analyzerStartSeconds = 0.0
 
     init(source: AudioSampleSource, tuning: AnalysisTuning = .tuner) {
         self.source = source
@@ -97,6 +105,7 @@ final class MusicListeningSession {
         guard var current = analyzer else { return }
         let frames = current.append(block)
         analyzer = current
+        audioSeconds += Double(block.count) / max(sampleRate, 1)
         for frame in frames {
             let answer = detector.observe(frame)
             if answer != detection {
@@ -104,6 +113,7 @@ final class MusicListeningSession {
                 detection = answer
                 if choice == .auto, choice.profile(detected: answer).kind != before { profileChanged(); return }
             }
+            onFrame?(frame, analyzerStartSeconds + frame.time)
             meterDisplay = meter.update(estimate: frame.pitch, rms: frame.rms)
             tunerReading = frame.pitch.flatMap { tuner.reading(frequencyHz: $0.frequencyHz) }
         }
@@ -122,6 +132,7 @@ final class MusicListeningSession {
         activeProfile = choice.profile(detected: detection)
         let tuningToUse = AnalysisTuning.forTuner(lowestSoundingMidi: activeProfile.lowestSoundingMidi)
         // A source that gives less than the tuning's window is still served by the tuner setting.
+        analyzerStartSeconds = audioSeconds
         analyzer = AudioAnalyzer(profile: activeProfile, sampleRate: sampleRate, tuning: tuning == .playAlong ? tuning : tuningToUse)
         meter.reset()
     }

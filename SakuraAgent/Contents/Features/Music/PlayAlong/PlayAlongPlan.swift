@@ -73,6 +73,8 @@ nonisolated struct WaitForMeCursor: Equatable, Sendable {
     private let chords: [[ExpectedPlayNote]]
     private(set) var chordIndex = 0
     private var remaining: Set<Int>
+    /// Chords she played all of (a skipped chord is not in here).
+    private(set) var completedChordIDs = Set<Int>()
 
     init(plan: PlayAlongPlan) {
         let grouped = Dictionary(grouping: plan.notes, by: \.chordID).values.sorted { ($0.first?.time ?? 0) < ($1.first?.time ?? 0) }
@@ -89,6 +91,7 @@ nonisolated struct WaitForMeCursor: Equatable, Sendable {
         guard !isFinished else { return false }
         remaining.remove(midi)
         guard remaining.isEmpty else { return false }
+        completedChordIDs.insert(chords[chordIndex][0].chordID)
         skip()
         return true
     }
