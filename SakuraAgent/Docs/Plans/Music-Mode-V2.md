@@ -66,7 +66,12 @@
   - [x] Checked for real (2026-12-27): the Audiveris 5.11.0 arm64 `.dmg` downloads, matches the published SHA-256, its license prompt is answered and `Audiveris.app` copies out with `ditto`; its launcher prints the batch options
   - [ ] Not built (optional, per the plan): the Swift fallback for clean single-staff pages, the lighter Python engine (oemer/homr), Vision page-straightening, and the correction view's jump-to-measure highlighting (the list shows the first measure to check)
   - [ ] Later: run the real reader on a real photo or PDF of piano music and judge accuracy
-- [ ] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
+- [x] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
+  - [x] `Music/Transcribe/`: `AudioFileSamples` (any format macOS decodes, mono, 15-minute cap), `PolyphonicPitchDetector` (harmonic scoring with removal of each found note's harmonics, local-peak check), `TranscriptionNoteBuilder` (bridges dropouts, splits re-struck notes, window edge correction), `KeyEstimator` (Krumhansl-Schmuckler) and `MeterEstimator` (4/4 default, 3/4 and a pickup only with clear evidence), `TranscriptionPipeline` (auto instrument from overlap, range and odd harmonics; clarinet written a major second above, `transposeSemitones = -2`; builds through `MIDIScoreBuilder`), `TranscribeModel` and `TranscribeView` (record or file, off unless `MusicSettings.allowsAutomaticTranscription`)
+  - [x] Tests with generated audio: `TranscriptionTests` (17) and `TranscribeModelTests` (6)
+  - [ ] Not built: the optional LLM tie-breaking and explanation (the deterministic path is the whole feature), `SoundAnalysis` instrument families, a Settings toggle (comes with Phase 11)
+  - [ ] Known limits: a note exactly an octave above another sounding note is not reported separately; the lowest piano notes are too close to tell apart; 6/8 and other compound meters are not guessed
+  - [ ] Later: judge accuracy on a real piano and clarinet recording
 - [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
 - [ ] Phase 12: **Compose (final use case): a gallery of notes and notations for the chosen instrument, dragged and dropped into the score to write her own music**
 - [ ] Phase 13: Tests, build and warnings check, manual QA, version bump to 2.0, package
