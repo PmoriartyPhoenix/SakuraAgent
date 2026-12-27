@@ -5,8 +5,8 @@ import Foundation
 struct ScorePlayerTests {
     private func timeline() throws -> PlaybackTimeline {
         var editor = ScoreEditor.blank(measureCount: 1)
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .c, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .d, octave: 4), measure: 0, staff: 1, startDivision: 4).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .c, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .d, octave: 4), measure: 0, staff: 1, startDivision: 4).get()
         var timeline = ScorePlaybackBuilder.build(score: editor.score)
         timeline.tempoChanges = [TempoChange(quarter: 0, beatsPerMinute: 120)]
         return timeline

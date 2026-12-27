@@ -6,7 +6,7 @@ struct WriteHintsTests {
     private func score(_ pitches: [MusicPitch]) throws -> MusicScore {
         var editor = ScoreEditor.blank(measureCount: 2)
         for (index, pitch) in pitches.enumerated() {
-            try editor.place(.note(.quarter, dots: 0), pitch: pitch, measure: index / 4, staff: 1, startDivision: (index % 4) * 4).get()
+            _ = try editor.place(.note(.quarter, dots: 0), pitch: pitch, measure: index / 4, staff: 1, startDivision: (index % 4) * 4).get()
         }
         return editor.score
     }

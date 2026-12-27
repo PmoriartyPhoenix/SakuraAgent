@@ -42,8 +42,8 @@ struct ScoreEditorTests {
 
     @Test func aNoteOverAnotherReplacesIt() throws {
         var editor = ScoreEditor.blank()
-        try editor.place(.note(.half, dots: 0), pitch: MusicPitch(step: .c, octave: 5), measure: 0, staff: 1, startDivision: 0).get()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .d, octave: 5), measure: 0, staff: 1, startDivision: 4).get()
+        _ = try editor.place(.note(.half, dots: 0), pitch: MusicPitch(step: .c, octave: 5), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .d, octave: 5), measure: 0, staff: 1, startDivision: 4).get()
         let sounding = notes(editor).filter { !$0.isRest }
         #expect(sounding.map(\.pitch?.step) == [.d])
         #expect(total(notes(editor)) == 16)
@@ -57,8 +57,8 @@ struct ScoreEditorTests {
 
     @Test func twoNotesOfTheSameLengthAtTheSamePlaceMakeAChord() throws {
         var editor = ScoreEditor.blank()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .c, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .e, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .c, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .e, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
         let sounding = notes(editor).filter { !$0.isRest }
         #expect(sounding.count == 2)
         #expect(sounding.filter(\.isChordMember).count == 1)
@@ -83,7 +83,7 @@ struct ScoreEditorTests {
 
     @Test func undoAndRedoStepThroughChanges() throws {
         var editor = ScoreEditor.blank()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .a, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .a, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
         editor.undo()
         #expect(notes(editor).allSatisfy { $0.isRest })
         #expect(editor.canRedo)

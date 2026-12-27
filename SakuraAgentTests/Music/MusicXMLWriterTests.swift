@@ -5,11 +5,11 @@ import Foundation
 struct MusicXMLWriterTests {
     private func sample(grand: Bool = false) throws -> MusicScore {
         var editor = ScoreEditor.blank(title: "My Tune", isGrandStaff: grand, measureCount: 2, keyFifths: 1)
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .e, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
-        try editor.place(.note(.half, dots: 1), pitch: MusicPitch(step: .f, alter: 1, octave: 4), measure: 0, staff: 1, startDivision: 4).get()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .g, octave: 4), measure: 1, staff: 1, startDivision: 0).get()
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .b, octave: 4), measure: 1, staff: 1, startDivision: 0).get()
-        if grand { try editor.place(.note(.whole, dots: 0), pitch: MusicPitch(step: .c, octave: 3), measure: 0, staff: 2, startDivision: 0).get() }
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .e, octave: 4), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.half, dots: 1), pitch: MusicPitch(step: .f, alter: 1, octave: 4), measure: 0, staff: 1, startDivision: 4).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .g, octave: 4), measure: 1, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .b, octave: 4), measure: 1, staff: 1, startDivision: 0).get()
+        if grand { _ = try editor.place(.note(.whole, dots: 0), pitch: MusicPitch(step: .c, octave: 3), measure: 0, staff: 2, startDivision: 0).get() }
         return editor.score
     }
 
@@ -50,7 +50,7 @@ struct MusicXMLWriterTests {
 
     @Test func aClarinetPartKeepsItsTransposition() throws {
         var editor = ScoreEditor.blank(transposeSemitones: -2)
-        try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .c, octave: 5), measure: 0, staff: 1, startDivision: 0).get()
+        _ = try editor.place(.note(.quarter, dots: 0), pitch: MusicPitch(step: .c, octave: 5), measure: 0, staff: 1, startDivision: 0).get()
         let read = try MusicXMLParser.parse(data: Data(MusicXMLWriter.xml(for: editor.score).utf8))
         #expect(read.parts[0].transposeSemitones == -2)
     }

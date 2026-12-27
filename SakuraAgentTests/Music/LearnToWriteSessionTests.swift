@@ -76,7 +76,7 @@ struct LearnToWriteSessionTests {
 
     @Test func aTakeThatMatchesWhatWasWrittenIsMarkedBlue() async throws {
         // A written E4 on a clarinet sounds D4 (62).
-        var editor = ScoreEditor.blank(measureCount: 1)
+        let editor = ScoreEditor.blank(measureCount: 1)
         let session = makeSession(
             audio: SyntheticAudio.silence(seconds: 0.4) + SyntheticAudio.tone(midis: [62.0], seconds: 0.6, amplitude: 0.4, harmonics: 4, oddOnly: true) + SyntheticAudio.silence(seconds: 0.4),
             editor: editor
