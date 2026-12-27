@@ -24,22 +24,26 @@ nonisolated struct PlayAlongSettings: Equatable, Sendable {
 }
 
 /// The notes of one run: what the score expects, when, in seconds from the moment Listen is pressed.
-nonisolated struct PlayAlongPlan: Equatable, Sendable {
+nonisolated struct PlayAlongPlan: Sendable {
     let notes: [ExpectedPlayNote]
     /// Seconds from Listen to the end of the last note.
     let durationSeconds: Double
     let settings: PlayAlongSettings
+    private let timeline: PlaybackTimeline
+    private let baseSeconds: Double
 
     /// Builds the plan from a score's playback timeline. Ornament notes (a trill's extra notes) are
     /// not expected, since playing them all is not what the page asks for.
     init(timeline: PlaybackTimeline, settings: PlayAlongSettings) {
         self.settings = settings
+        self.timeline = timeline
         var events = timeline.events.filter { !$0.isDecoration }
         if case .staff(let number) = settings.staff { events = events.filter { $0.staffNumber == number } }
         events.sort { ($0.startQuarter, $0.midiNumber) < ($1.startQuarter, $1.midiNumber) }
         if let loop = settings.loopMeasures { events = Self.firstPass(of: events, in: loop) }
 
         let baseSeconds = events.first.map { timeline.seconds(atQuarter: $0.startQuarter) } ?? 0
+        self.baseSeconds = baseSeconds
         let chordStarts = Array(Set(events.map { Int(($0.startQuarter * 1000).rounded()) })).sorted()
         let scale = max(settings.tempoScale, 0.01)
         notes = events.map { event in
@@ -59,6 +63,34 @@ nonisolated struct PlayAlongPlan: Equatable, Sendable {
         func inRange(_ event: PlaybackEvent) -> Bool { event.sourceNoteID.map { range.contains($0.measureIndex) } ?? false }
         guard let first = events.firstIndex(where: inRange) else { return [] }
         return Array(events[first...].prefix { inRange($0) })
+    }
+
+    /// Where the cursor line goes `elapsed` seconds after Listen: the measure and how far into it.
+    func cursor(atElapsed elapsed: Double) -> ScoreCursor? {
+        guard !timeline.measureStarts.isEmpty else { return nil }
+        let target = max(0, elapsed - settings.countInSeconds) * max(settings.tempoScale, 0.01) + baseSeconds
+        // Time grows with the quarter, so bisect for the quarter that lands on the target.
+        var low = 0.0
+        var high = max(timeline.totalQuarters, 1)
+        for _ in 0..<40 {
+            let middle = (low + high) / 2
+            if timeline.seconds(atQuarter: middle) < target { low = middle } else { high = middle }
+        }
+        let quarter = (low + high) / 2
+        guard let start = timeline.measureStarts.last(where: { $0.startQuarter <= quarter + 1e-9 }) ?? timeline.measureStarts.first else { return nil }
+        return ScoreCursor(measureIndex: start.measureIndex, quarterOffset: max(0, quarter - start.startQuarter))
+    }
+
+    /// Seconds (from Listen) at which a count-in click sounds: one per beat, ending on the first note.
+    var countInClickTimes: [Double] {
+        guard settings.countInSeconds > 0, !settings.waitForMe else { return [] }
+        let firstQuarter = notes.isEmpty ? 0 : timeline.events.filter { !$0.isDecoration }.map(\.startQuarter).min() ?? 0
+        let beat = 60 / (timeline.beatsPerMinute(atQuarter: firstQuarter) * max(settings.tempoScale, 0.01))
+        guard beat > 0.05 else { return [] }
+        var times: [Double] = []
+        var time = settings.countInSeconds - beat
+        while time >= -1e-9 { times.append(max(0, time)); time -= beat }
+        return times.reversed()
     }
 
     /// The notes expected at or after a time, for the cursor and the Pitch Meter.

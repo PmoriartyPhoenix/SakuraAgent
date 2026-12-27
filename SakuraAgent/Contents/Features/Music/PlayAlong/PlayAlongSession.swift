@@ -38,6 +38,11 @@ final class PlayAlongSession {
     private var settled: [ChordJudgement] = []
     private var startTime: Double?
     private var settings = PlayAlongSettings()
+    private var clicksSounded = 0
+    /// Plays one count-in click; the app supplies the speaker, tests supply a counter.
+    var playClick: (_ isAccent: Bool) -> Void = { _ in }
+    /// The moving line on the page.
+    private(set) var cursor: ScoreCursor?
 
     init(timeline: PlaybackTimeline, listening: MusicListeningSession) {
         self.timeline = timeline
@@ -131,6 +136,8 @@ final class PlayAlongSession {
         waitCursor = settings.waitForMe ? WaitForMeCursor(plan: newPlan) : nil
         phase = settings.countInSeconds > 0 && !settings.waitForMe ? .countIn : .playing
         listening.expectedSoundingMidi = nil
+        clicksSounded = 0
+        cursor = newPlan.cursor(atElapsed: 0)
         listening.start()
     }
 
@@ -145,6 +152,12 @@ final class PlayAlongSession {
         startTime = start
         elapsed = time - start
         if phase == .countIn, elapsed >= plan.settings.countInSeconds { phase = .playing }
+        let clicks = plan.countInClickTimes
+        while clicksSounded < clicks.count, clicks[clicksSounded] <= elapsed {
+            playClick(clicksSounded == 0)
+            clicksSounded += 1
+        }
+        if waitCursor == nil { cursor = plan.cursor(atElapsed: elapsed) }
 
         if var cursor = waitCursor {
             let notes = collector.collect(frame: frame, expected: cursor.currentChord.map(\.midi))

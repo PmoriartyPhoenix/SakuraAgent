@@ -31,8 +31,15 @@ nonisolated struct PlaybackHold: Equatable, Sendable {
     let extraQuarters: Double
 }
 
+/// Where a written measure starts in the played order (first part), so a cursor can follow time onto the page.
+nonisolated struct PlaybackMeasureStart: Equatable, Sendable {
+    let measureIndex: Int
+    let startQuarter: Double
+}
+
 /// Everything needed to play a score or follow along with it.
 nonisolated struct PlaybackTimeline: Sendable {
+    var measureStarts: [PlaybackMeasureStart] = []
     var events: [PlaybackEvent] = []
     var tempoChanges: [TempoChange] = []
     var holds: [PlaybackHold] = []
@@ -87,6 +94,7 @@ nonisolated enum ScorePlaybackBuilder {
             }
             timeline.totalQuarters = max(timeline.totalQuarters, offset)
 
+            if partIndex == 0 { timeline.measureStarts = played.map { PlaybackMeasureStart(measureIndex: $0.index, startQuarter: $0.startQuarter) } }
             if partIndex == 0 { timeline.tempoChanges = tempoChanges(part: part, played: played, initial: score.initialTempoBeatsPerMinute) }
             let loudness = Loudness(part: part, played: played, endQuarter: offset)
             let result = events(part: part, partIndex: partIndex, played: played, loudness: loudness)

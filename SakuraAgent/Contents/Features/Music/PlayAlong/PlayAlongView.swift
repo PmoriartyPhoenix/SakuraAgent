@@ -15,7 +15,10 @@ struct PlayAlongView: View {
         self.score = score
         let listening = MusicListeningSession(source: source, tuning: .playAlong)
         listening.choice = .piano
-        _session = State(initialValue: PlayAlongSession(timeline: ScorePlaybackBuilder.build(score: score), listening: listening))
+        let run = PlayAlongSession(timeline: ScorePlaybackBuilder.build(score: score), listening: listening)
+        let clicker = CountInClickPlayer()
+        run.playClick = { isAccent in clicker.click(isAccent: isAccent) }
+        _session = State(initialValue: run)
     }
 
     private var isRunning: Bool { session.phase == .countIn || session.phase == .playing }
@@ -25,7 +28,7 @@ struct PlayAlongView: View {
             VStack(spacing: 8) {
                 controls
                 ScoreSheetView(
-                    score: score, noteHighlights: session.noteHighlights, ghostNotes: session.ghostPlacements
+                    score: score, noteHighlights: session.noteHighlights, ghostNotes: session.ghostPlacements, cursor: session.cursor
                 )
             }
             Divider()

@@ -47,7 +47,8 @@
 - [x] Phase 6: **Play Along** (blue hit, red miss/late, ghost notes, chords with partial credit)
   - [x] `PlayAlongScorer`, `PlayAlongSummary`, `PlayAlongPlan` (tempo scale, staff choice, loop, count-in), `WaitForMeCursor`, `HeardNoteCollector` (pure, tested)
   - [x] `PlayAlongSession` (clock from the audio, live judgements, wait for me), ghost notes in `ScoreCanvasView`, `PlayAlongView` (Listen, tempo, hands, loop, wait for me, end summary, Pitch Meter on the right)
-  - [ ] Not yet: an audible count-in click, the moving cursor line (the next notes are highlighted instead), the Music window that hosts the view (Phase 11), and tuning the timing latency on real playing (`HeardNoteCollector.latencySeconds`)
+  - [x] Audible count-in click (`CountInClickPlayer`) and the moving cursor line
+  - [ ] Later: the Music window that hosts the view (Phase 11), and tuning the timing latency on real playing (`HeardNoteCollector.latencySeconds`, in the Later list)
   - [ ] Small **Pitch Meter window** on the right side of Play Along: the note being heard and an EQ-style bar for how far above or below the expected note she is
 - [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
 - [ ] Phase 8: **Runtime source choice** for Node and Python (system/Homebrew, own copy, or chosen location; chosen once and kept)

@@ -135,4 +135,18 @@ struct PlayAlongSessionTests {
         #expect(GhostNote.staffSpacesUp(from: 60, semitones: -1) == -0.5)
         #expect(GhostNote.staffSpacesUp(from: 60, semitones: 0) == 0)
     }
+
+    @Test func theCountInClicksAreSoundedAsTheClockPasses() async {
+        let audio = SyntheticAudio.silence(seconds: 2)
+        let session = makeSession(audio: audio)
+        var clicks: [Bool] = []
+        session.playClick = { clicks.append($0) }
+        var settings = PlayAlongSettings()
+        settings.countInSeconds = 1
+        session.begin(settings: settings)
+        await session.listening.waitUntilFinished()
+        session.stop()
+        // 120 bpm: clicks at 0 and 0.5 seconds, the first one accented.
+        #expect(clicks == [true, false])
+    }
 }
