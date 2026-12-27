@@ -72,7 +72,13 @@
   - [ ] Not built: the optional LLM tie-breaking and explanation (the deterministic path is the whole feature), `SoundAnalysis` instrument families, a Settings toggle (comes with Phase 11)
   - [ ] Known limits: a note exactly an octave above another sounding note is not reported separately; the lowest piano notes are too close to tell apart; 6/8 and other compound meters are not guessed
   - [ ] Later: judge accuracy on a real piano and clarinet recording
-- [ ] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
+- [x] Phase 11: Settings, Music window and toolbar entry, microphone permission, Japanese strings, docs
+  - [x] `Music/Window/` (`MusicWindowModel`, `MusicWindowView`): `Window("Music", id: AppWindowID.music)` with Play Along, Learn to Write, Transcribe (only when allowed), Tune, Find, Scan; Open menu (file, samples); one-time "tune first?" suggestion; a downloaded PDF or picture goes straight to Scan; toolbar Music button in `MainChatWindowView` (`#if !NO_MUSIC`)
+  - [x] `Music/Find/` `FindSheetMusicModel` and `FindSheetMusicView` ("Find sheet music" box: Open or Link only per result; the confirmation dialog shows host and size from a HEAD request, `SheetMusicSizeProbe`; nothing downloads before Yes)
+  - [x] Settings > Music (`MusicSettings`, `MusicSettingsSectionView`): transcription option (off), starting tempo, count-in, wait for me, hints, tune suggestion, default instrument; Play Along and Learn to Write start from them
+  - [x] Microphone: no audio-input entitlement (App Sandbox is off); `NSMicrophoneUsageDescription` text and Japanese updated in both configurations; `Docs/Decisions/Sandbox-And-Entitlements.md` updated
+  - [x] Japanese strings; Music sections in `Docs/User-Guide.md` and `Docs/Manual-QA-Script.md`; 16 tests in `MusicWindowTests`
+  - [ ] Later: check the Music window by eye (layout of the tabs and the Find list) and the microphone prompt on a clean first run
 - [ ] Phase 12: **Compose (final use case): a gallery of notes and notations for the chosen instrument, dragged and dropped into the score to write her own music**
 - [ ] Phase 13: Tests, build and warnings check, manual QA, version bump to 2.0, package
 - [x] Build options: `BuildFeatures/vN.features` inventory, `Scripts/build-features.sh`, `build.sh --version N`, `NO_<FLAG>` guards; documented in README.md and AGENTS.md

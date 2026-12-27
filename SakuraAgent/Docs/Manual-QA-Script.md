@@ -68,6 +68,21 @@ Each row: **Setup** → **Action** → **Expected**. Run top to bottom on a clea
 |---|---|---|
 | Router's default model loaded, plus `deepseek-r1:8b` for a homework session, browser open with a few tabs, floating checklist open | Use the app normally for several minutes | No heavy swapping, no multi-second UI stalls; if this machine's Ollama install doesn't actually keep two models resident simultaneously (see the Phase 9 performance note — confirm with `ollama ps` while this is running), that's expected given this environment's measured zero-default `keep_alive` behavior, not a bug to chase here |
 
+## Music (needs the real microphone and instruments)
+
+| Setup | Action | Expected |
+|---|---|---|
+| First use | Click the Music toolbar button | The Music window opens; macOS asks for microphone access only when a listening part starts; the tune suggestion shows once |
+| Piano, Für Elise sample | Play Along at 70% tempo, play the first bars | Right notes turn blue, a wrong note turns red with a ghost note where you played; latency feels fine |
+| B♭ clarinet, Ode to Joy (clarinet) | Play Along | Written pitch is graded against the sounding pitch (two semitones lower); a held note is not scored twice |
+| Tune tab | Play A on each instrument | Needle and cents readout follow the pitch; the reference tone sounds |
+| Learn to Write | Drag notes onto the staff, play, press Check | Hints say what you play but never add notes; saved score reopens |
+| Find | Search "Für Elise", press Open on a Mutopia result | A dialog shows the host and size; Cancel downloads nothing; Download opens the score |
+| Find | Press Link only on a store result | The page opens in the browser; nothing is downloaded |
+| Scan | Choose a photo or PDF of a page (first time) | The license warning shows; Cancel fetches nothing; after accepting, the reader downloads and the result opens for checking with problem measures listed |
+| Settings > Music | Turn on Allow automatic transcription; open Transcribe; record a short tune | Notes appear as a score marked as a best guess; turning the setting off hides Transcribe |
+| Any listening part | Close the Music window | The microphone indicator goes off |
+
 ## Packaging
 
 | Setup | Action | Expected |

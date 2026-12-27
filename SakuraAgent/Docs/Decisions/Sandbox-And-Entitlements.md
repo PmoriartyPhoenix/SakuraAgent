@@ -12,3 +12,7 @@
 - If App Sandbox is ever reintroduced (e.g. a future non-`brew` distribution path), `AllowlistedCommandRunner` and the Homebrew/Ollama install flow would need to be redesigned around an XPC helper or a pre-installed, non-sandboxed command-line companion — out of scope for now.
 
 **How to apply:** Do not re-enable App Sandbox for this target without first redesigning the Phase 1 process-running flow.
+
+## Update (Music window, 2026-12)
+
+The Music window listens to the microphone (Play Along, Learn to Write, Tune, Transcribe). No audio-input entitlement is needed because App Sandbox stays off (`com.apple.security.device.audio-input` only applies to sandboxed apps). The microphone needs only `NSMicrophoneUsageDescription`, which already existed for voice input; its text (and its Japanese) now also names the Music window. Speech recognition keeps its own description. Microphone access is requested the first time a listening part starts, and stops when the part or the window closes.

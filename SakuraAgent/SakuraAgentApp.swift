@@ -89,6 +89,22 @@ struct SakuraAgentApp: App {
             }
         }
 
+        #if !NO_MUSIC
+        // Play Along, Learn to Write, Transcribe, Tune, Find and Scan. Closing it stops the microphone.
+        Window(appString("Music"), id: AppWindowID.music) {
+            MusicWindowView(makeFinder: {
+                let client = SearxngRawWebSearchClient(
+                    transport: appDelegate.searxngService.transport, engines: WebSearchSettingsStore().selectedEngines
+                )
+                return SheetMusicFinder(webSearch: { query, maxResults in
+                    try await client.search(query: query, maxResults: maxResults, categories: [])
+                })
+            })
+            .interfaceLocale()
+        }
+        .defaultSize(width: 980, height: 680)
+        #endif
+
         Window(appString("Dictation"), id: "dictation") {
             DictationWindowView(coordinator: voiceInputCoordinator)
             .interfaceLocale()

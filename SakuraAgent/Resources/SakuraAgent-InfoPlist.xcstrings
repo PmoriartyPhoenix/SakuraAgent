@@ -44,13 +44,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "SakuraAgent uses the microphone for voice input, so you can speak your question instead of typing it."
+            "value" : "SakuraAgent uses the microphone for voice input, so you can speak your question instead of typing it, and in the Music window to hear you play, tune your instrument, and (if you allow it) write down a recording."
           }
         },
         "ja" : {
           "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "SakuraAgentはマイクを使用して音声入力を行うため、質問を入力する代わりに話すことができます。"
+            "state" : "translated",
+            "value" : "SakuraAgentはマイクを使用して、質問を入力する代わりに声で入力できるようにし、音楽ウィンドウでは演奏を聞き取り、楽器のチューニングを行い、許可した場合は録音を楽譜に書き起こします。"
           }
         }
       }

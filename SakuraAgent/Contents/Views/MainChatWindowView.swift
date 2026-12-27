@@ -179,6 +179,9 @@ struct MainChatWindowView: View {
                     equationInputButton
                 }
                 dictionaryLookupButton
+                #if !NO_MUSIC
+                musicButton
+                #endif
                 userPreferenceMemoryButton
                 Button {
                     isShowingSettings = true
@@ -598,6 +601,19 @@ struct MainChatWindowView: View {
     /// next to the other composer-adjacent buttons; highlighted while the
     /// pad window is open, same toggle convention as `voiceInputButton`.
     /// Opens the Scan Homework window (Homework Helper's page scanner).
+    #if !NO_MUSIC
+    /// Opens the Music window (Play Along, Learn to Write, Tune and the rest).
+    private var musicButton: some View {
+        Button {
+            openWindow(id: AppWindowID.music)
+        } label: {
+            Label(appString("Music"), systemImage: "music.note")
+        }
+        .help(appString("Open the Music window: play along, learn to write music, tune, and find sheet music"))
+        .accessibilityLabel(appString("Music"))
+    }
+    #endif
+
     private var homeworkScanButton: some View {
         Button {
             openWindow(id: "homework-scan")

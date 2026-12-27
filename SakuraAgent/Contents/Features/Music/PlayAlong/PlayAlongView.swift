@@ -5,8 +5,8 @@ import SwiftUI
 struct PlayAlongView: View {
     let score: MusicScore
     @State private var session: PlayAlongSession
-    @State private var settings = PlayAlongSettings()
-    @State private var instrument = InstrumentChoice.piano
+    @State private var settings = MusicSettings().playAlongSettings
+    @State private var instrument = MusicSettings().defaultInstrument
     @State private var isLooping = false
     @State private var loopStart = 1
     @State private var loopEnd = 4
@@ -14,7 +14,7 @@ struct PlayAlongView: View {
     init(score: MusicScore, source: AudioSampleSource = MicrophoneCapture()) {
         self.score = score
         let listening = MusicListeningSession(source: source, tuning: .playAlong)
-        listening.choice = .piano
+        listening.choice = MusicSettings().defaultInstrument
         let run = PlayAlongSession(timeline: ScorePlaybackBuilder.build(score: score), listening: listening)
         let clicker = CountInClickPlayer()
         run.playClick = { isAccent in clicker.click(isAccent: isAccent) }

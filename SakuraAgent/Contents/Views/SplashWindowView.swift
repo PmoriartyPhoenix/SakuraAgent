@@ -34,4 +34,5 @@ struct SplashWindowView: View {
 enum AppWindowID {
     static let splash = "splash"
     static let main = "main"
+    static let music = "music"
 }

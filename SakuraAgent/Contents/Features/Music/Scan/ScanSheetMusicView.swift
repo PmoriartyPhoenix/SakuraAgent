@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 struct ScanSheetMusicView: View {
     @State private var model = ScanSheetMusicModel()
     @State private var hasAcceptedLicense = false
+    /// A picture or PDF to read at once, for example one just downloaded.
+    var fileToScan: URL?
     /// Called with the checked score when the person chooses to correct and use it.
     var onUseScore: (MusicScore) -> Void = { _ in }
 
@@ -18,6 +20,11 @@ struct ScanSheetMusicView: View {
             content
         }
         .padding()
+        .task(id: fileToScan) {
+            guard let fileToScan, model.stage == .idle else { return }
+            hasAcceptedLicense = false
+            await model.scan(fileToScan)
+        }
     }
 
     @ViewBuilder

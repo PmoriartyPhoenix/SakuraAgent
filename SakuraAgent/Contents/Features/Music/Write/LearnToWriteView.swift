@@ -4,7 +4,7 @@ import SwiftUI
 /// and tapped), the hint strip says what she is playing, and Check compares her take with the page.
 struct LearnToWriteView: View {
     @State private var session: LearnToWriteSession
-    @State private var instrument = InstrumentChoice.clarinet
+    @State private var instrument = MusicSettings().defaultInstrument
     @State private var isGrandStaff = false
     @State private var title = ""
     @State private var showsOpenList = false
@@ -12,8 +12,10 @@ struct LearnToWriteView: View {
 
     init(source: AudioSampleSource = MicrophoneCapture()) {
         let listening = MusicListeningSession(source: source, tuning: .playAlong)
-        listening.choice = .clarinet
-        _session = State(initialValue: LearnToWriteSession(listening: listening))
+        listening.choice = MusicSettings().defaultInstrument
+        let writing = LearnToWriteSession(listening: listening)
+        writing.hintLevel = MusicSettings().hintLevel
+        _session = State(initialValue: writing)
     }
 
     var body: some View {
