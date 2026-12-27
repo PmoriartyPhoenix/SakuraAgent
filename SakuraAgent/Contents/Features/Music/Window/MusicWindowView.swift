@@ -69,6 +69,8 @@ struct MusicWindowView: View {
             }
         case .learnToWrite:
             LearnToWriteView()
+        case .compose:
+            ComposeView(instrument: MusicSettings().defaultInstrument)
         case .transcribe:
             TranscribeView { model.use($0) }
         case .tune:

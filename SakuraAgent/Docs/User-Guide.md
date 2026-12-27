@@ -32,6 +32,12 @@ and check for Ollama/model updates.
   count-in, which hand, and "Wait for me" (the music waits for the right note).
 - **Learn to Write** — a blank staff that listens and hints, but you place every note yourself by dragging
   from the palette. It never writes the piece for you.
+- **Compose** — write your own piece. Drag notes, rests and marks from the gallery onto the staff. Tap a note
+  to pick it, then use **Marks** to add or change dynamics, articulations, ornaments, ties, slurs and more (the
+  menu only offers choices that fit). Right-click a gallery item to choose its option, for example the
+  loudness or the time signature. Marks that last (hairpins, pedal, 8va) get longer or shorter with the − and +
+  buttons. The gallery changes with the instrument; notes outside what it can play are marked red, never moved.
+  Play it back, save it, or export it as MusicXML or MIDI. It never writes notes for you.
 - **Tune** — a tuner with a reference tone and "Teach the note" lessons. The window suggests tuning first.
 - **Find** — type a piece and press Find. A result marked **Open** is a score file on a trusted free site;
   SakuraAgent shows where it comes from and how big it is, and downloads it only after you agree. A result
@@ -80,6 +86,12 @@ SakuraAgentはローカルで動くチャットアシスタントです。イン
   「待っていて」（正しい音を弾くまで音楽が待つ）を設定できます。
 - **書いて学ぶ** — 聞いてヒントをくれる白紙の五線です。音符はパレットからドラッグして自分で置きます。
   曲を代わりに書くことはありません。
+- **作曲** — 自分の曲を書きます。ギャラリーから音符・休符・記号を五線へドラッグします。音符をタップして選び、
+  「記号」から強弱、アーティキュレーション、装飾音、タイ、スラーなどを付けたり変えたりできます（メニューには
+  合うものだけが出ます）。ギャラリーの項目を右クリックすると、強さや拍子記号などの選択肢を選べます。
+  ヘアピン、ペダル、8va など続く記号は − と + で長さを変えられます。ギャラリーは楽器によって変わり、
+  楽器の演奏できない音は赤で示され、動かされることはありません。再生、保存、MusicXML・MIDI の書き出しができます。
+  音符を代わりに書くことはありません。
 - **チューニング** — 基準音と「音を覚える」レッスン付きのチューナーです。ウィンドウは先にチューニングを勧めます。
 - **探す** — 曲名を入力して「探す」を押します。**開く**と表示された結果は、信頼できる無料サイト上の楽譜ファイルです。
   提供元とサイズを表示し、同意した後にだけダウンロードします。**リンクのみ**はブラウザで開きます。

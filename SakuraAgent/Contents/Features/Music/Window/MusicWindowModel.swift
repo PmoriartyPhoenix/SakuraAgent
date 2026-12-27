@@ -5,6 +5,7 @@ import Observation
 enum MusicTab: String, CaseIterable, Identifiable {
     case playAlong
     case learnToWrite
+    case compose
     case transcribe
     case tune
     case find
@@ -16,6 +17,7 @@ enum MusicTab: String, CaseIterable, Identifiable {
         switch self {
         case .playAlong: return appString("Play Along")
         case .learnToWrite: return appString("Learn to Write")
+        case .compose: return appString("Compose")
         case .transcribe: return appString("Transcribe")
         case .tune: return appString("Tune")
         case .find: return appString("Find")

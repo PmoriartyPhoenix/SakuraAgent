@@ -41,18 +41,17 @@ nonisolated enum ComposeEdits {
 
     private static func measures(_ score: MusicScore) -> [MusicMeasure] { score.parts.first?.measures ?? [] }
 
-    /// The place `divisions` after `position`, clamped to the last division of the piece.
+    /// The place `divisions` after `position` (before it when negative), kept inside the piece.
     static func position(_ position: ScorePosition, plus divisions: Int, in score: MusicScore) -> ScorePosition {
         let all = measures(score)
         guard !all.isEmpty else { return position }
-        var measure = position.measure
-        var division = position.division + divisions
-        while measure < all.count, division >= all[measure].fullMeasureDivisions {
-            if measure == all.count - 1 { return ScorePosition(measure: measure, division: max(all[measure].fullMeasureDivisions - 1, 0)) }
-            division -= all[measure].fullMeasureDivisions
-            measure += 1
+        let total = all.reduce(0) { $0 + $1.fullMeasureDivisions }
+        var remaining = min(max(linear(position, in: score) + divisions, 0), max(total - 1, 0))
+        for (index, measure) in all.enumerated() {
+            if remaining < measure.fullMeasureDivisions { return ScorePosition(measure: index, division: remaining) }
+            remaining -= measure.fullMeasureDivisions
         }
-        return ScorePosition(measure: min(measure, all.count - 1), division: max(division, 0))
+        return ScorePosition(measure: all.count - 1, division: max(all[all.count - 1].fullMeasureDivisions - 1, 0))
     }
 
     /// Divisions from the start of the piece, so positions in different measures can be compared and subtracted.

@@ -55,8 +55,10 @@ nonisolated struct ComposeGalleryItem: Identifiable, Equatable, Sendable {
     /// For example "articulation.staccato". Notes and rests use the staff-writing ids "note.quarter" and "rest.quarter".
     let id: String
     let title: String
-    /// A short sign for the gallery button.
+    /// A short sign for the gallery button, used when there is no music-font glyph.
     let symbol: String
+    /// The music-font (SMuFL) glyphs that draw the item's picture, side by side.
+    var glyphs: [UInt32] = []
     let category: ComposeCategory
     let target: ComposeTargetKind
     /// Which instruments see it; nil means all.
@@ -91,9 +93,9 @@ nonisolated enum ComposeGallery {
 
     private static func item(
         _ id: String, _ title: String, _ symbol: String, _ category: ComposeCategory, on target: ComposeTargetKind,
-        for instruments: Set<InstrumentProfile.Kind>? = nil, options: NotationOptionSet? = nil
+        for instruments: Set<InstrumentProfile.Kind>? = nil, options: NotationOptionSet? = nil, glyphs: [UInt32] = []
     ) -> ComposeGalleryItem {
-        ComposeGalleryItem(id: id, title: title, symbol: symbol, category: category, target: target, instruments: instruments, options: options)
+        ComposeGalleryItem(id: id, title: title, symbol: symbol, glyphs: glyphs, category: category, target: target, instruments: instruments, options: options)
     }
 
     private static func lengthOptions(default defaultID: String) -> NotationOptionSet {
@@ -119,19 +121,19 @@ nonisolated enum ComposeGallery {
     static var allItems: [ComposeGalleryItem] {
         var items: [ComposeGalleryItem] = []
         // Note type, names (plain, dotted, rest), the sign for the note and for the rest.
-        let shapes: [(MusicNoteType, String, String, String, String, String)] = [
-            (.whole, appString("Whole note"), appString("Dotted whole note"), appString("Whole rest"), "𝅝", "𝄻"),
-            (.half, appString("Half note"), appString("Dotted half note"), appString("Half rest"), "𝅗𝅥", "𝄼"),
-            (.quarter, appString("Quarter note"), appString("Dotted quarter note"), appString("Quarter rest"), "♩", "𝄽"),
-            (.eighth, appString("Eighth note"), appString("Dotted eighth note"), appString("Eighth rest"), "♪", "𝄾"),
-            (.sixteenth, appString("Sixteenth note"), appString("Dotted sixteenth note"), appString("Sixteenth rest"), "𝅘𝅥𝅯", "𝄿")
+        let shapes: [(MusicNoteType, String, String, String, UInt32, UInt32)] = [
+            (.whole, appString("Whole note"), appString("Dotted whole note"), appString("Whole rest"), 0xE1D2, SMuFL.restWhole),
+            (.half, appString("Half note"), appString("Dotted half note"), appString("Half rest"), 0xE1D3, SMuFL.restHalf),
+            (.quarter, appString("Quarter note"), appString("Dotted quarter note"), appString("Quarter rest"), 0xE1D5, SMuFL.restQuarter),
+            (.eighth, appString("Eighth note"), appString("Dotted eighth note"), appString("Eighth rest"), 0xE1D7, SMuFL.rest8th),
+            (.sixteenth, appString("Sixteenth note"), appString("Dotted sixteenth note"), appString("Sixteenth rest"), 0xE1D9, SMuFL.rest16th)
         ]
         for shape in shapes {
-            var note = item("note.\(shape.0.rawValue)", shape.1, shape.4, .notes, on: .staffSpot)
+            var note = item("note.\(shape.0.rawValue)", shape.1, "", .notes, on: .staffSpot, glyphs: [shape.4])
             note.piece = .note(shape.0, dots: 0)
-            var dotted = item("note.\(shape.0.rawValue).dotted", shape.2, shape.4 + ".", .notes, on: .staffSpot)
+            var dotted = item("note.\(shape.0.rawValue).dotted", shape.2, "", .notes, on: .staffSpot, glyphs: [shape.4, 0xE1FC])
             dotted.piece = .note(shape.0, dots: 1)
-            var rest = item("rest.\(shape.0.rawValue)", shape.3, shape.5, .rests, on: .staffSpot)
+            var rest = item("rest.\(shape.0.rawValue)", shape.3, "", .rests, on: .staffSpot, glyphs: [shape.5])
             rest.piece = .rest(shape.0, dots: 0)
             items += [note, dotted, rest]
         }
@@ -211,8 +213,26 @@ nonisolated enum ComposeGallery {
             item("glissando", appString("Glissando to the next note"), "↗", .instrumentSpecific, on: .note, for: clarinet),
             item("flutter", appString("Flutter-tongue"), "𝆖", .instrumentSpecific, on: .note, for: clarinet)
         ]
-        return items
+        return items.map { entry in
+            var withGlyphs = entry
+            if withGlyphs.glyphs.isEmpty, let glyphs = glyphsByItemID[entry.id] { withGlyphs.glyphs = glyphs }
+            return withGlyphs
+        }
     }
+
+    /// The music-font pictures for items whose sign is not plain text.
+    private static let glyphsByItemID: [String: [UInt32]] = [
+        "accidental": [SMuFL.accidentalSharp],
+        "articulation.staccato": [SMuFL.staccatoAbove], "articulation.accent": [SMuFL.accentAbove],
+        "articulation.tenuto": [SMuFL.tenutoAbove], "articulation.marcato": [SMuFL.marcatoAbove],
+        "articulation.breath": [SMuFL.breathMarkComma], "articulation.caesura": [SMuFL.caesura],
+        "ornament.trill": [SMuFL.ornamentTrill], "ornament.mordent": [SMuFL.ornamentMordent],
+        "ornament.turn": [SMuFL.ornamentTurn], "ornament.fermata": [SMuFL.fermataAbove],
+        "dynamic": [SMuFL.dynamicCodepoints["mf"] ?? 0xE52D], "clef": [SMuFL.gClef],
+        "repeat.start": [0xE040], "repeat.end": [0xE041],
+        "pedal": [SMuFL.pedalMark], "arpeggio": [SMuFL.arpeggioSegment],
+        "tremolo": [SMuFL.tremoloOne], "flutter": [0xE222]
+    ]
 
     /// The items this instrument shows. A generic instrument shows only what both do.
     static func items(for kind: InstrumentProfile.Kind) -> [ComposeGalleryItem] {
