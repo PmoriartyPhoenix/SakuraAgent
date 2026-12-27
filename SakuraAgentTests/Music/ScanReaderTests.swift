@@ -344,3 +344,109 @@ struct AudiverisBridgeTests {
         #expect(AudiverisBridge.findScoreFile(in: folder)?.lastPathComponent == "x.mxl")
     }
 }
+
+// MARK: - Scan model
+
+private struct StubEngine: ScoreRecognitionEngine {
+    let result: Result<MusicScore, ScoreRecognitionError>
+    func recognize(input: URL, workFolder: URL) async throws -> MusicScore { try result.get() }
+}
+
+@MainActor
+struct ScanSheetMusicModelTests {
+    private func installedReader() throws -> MusicReaderPaths {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("scan-model-\(UUID().uuidString)", isDirectory: true)
+        let paths = MusicReaderPaths(root: root)
+        try FileManager.default.createDirectory(at: paths.executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: paths.executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: paths.executable.path)
+        let record = MusicReaderInstallRecord(version: "5.11.0", license: "AGPL-3.0", installedAt: Date())
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(record).write(to: paths.installRecord)
+        return paths
+    }
+
+    private func page() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("page-\(UUID().uuidString).png")
+        try Data("png".utf8).write(to: url)
+        return url
+    }
+
+    private func makeModel(paths: MusicReaderPaths, engine: StubEngine, store: WrittenScoreStore? = nil) -> ScanSheetMusicModel {
+        ScanSheetMusicModel(
+            installState: MusicReaderInstallState(paths: paths), installer: MusicReaderInstaller(paths: paths),
+            resolver: MusicReaderReleaseResolver(fetcher: ReaderFeed(json: Data("nope".utf8)), architecture: .arm64),
+            acceptance: MusicReaderLicenseAcceptanceStore(defaults: UserDefaults(suiteName: "ScanModelTests-\(UUID().uuidString)")!),
+            engine: engine, store: store ?? WrittenScoreStore(directory: paths.root.appendingPathComponent("saved")),
+            workFolder: paths.root.appendingPathComponent("work")
+        )
+    }
+
+    private var badScore: MusicScore { score([measure(number: "1", notes: [note(start: 0, duration: 4)]), measure(number: "2", notes: [note(start: 0, duration: 4)])]) }
+
+    @Test func aScanWithTheReaderInstalledEndsInReviewWithTheProblemsFound() async throws {
+        let paths = try installedReader(); defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = makeModel(paths: paths, engine: StubEngine(result: .success(badScore)))
+        await model.scan(try page())
+        #expect(model.stage == .review)
+        #expect(model.measuresNeedingALook == [1])
+    }
+
+    @Test func withoutTheReaderNothingIsDownloadedUntilThePersonAgrees() async throws {
+        let empty = MusicReaderPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("scan-none-\(UUID().uuidString)", isDirectory: true))
+        let model = makeModel(paths: empty, engine: StubEngine(result: .success(badScore)))
+        await model.scan(try page())
+        // The release lookup fails in this test (no network), which is reported rather than hidden.
+        guard case .failed = model.stage else { Issue.record("expected a failure message"); return }
+        model.reset()
+        #expect(model.stage == .idle)
+        #expect(!MusicReaderInstallState(paths: empty).isInstalled)
+    }
+
+    @Test func aReaderFailureBecomesAFriendlyMessage() async throws {
+        let paths = try installedReader(); defer { try? FileManager.default.removeItem(at: paths.root) }
+        let timedOut = makeModel(paths: paths, engine: StubEngine(result: .failure(.timedOut)))
+        await timedOut.scan(try page())
+        guard case .failed(let message) = timedOut.stage else { Issue.record("expected failure"); return }
+        #expect(!message.isEmpty)
+        let nothing = makeModel(paths: paths, engine: StubEngine(result: .failure(.noScoreProduced(detail: ""))))
+        await nothing.scan(try page())
+        guard case .failed = nothing.stage else { Issue.record("expected failure"); return }
+    }
+
+    @Test func savingKeepsTheScoreAndACopyOfThePicture() async throws {
+        let paths = try installedReader(); defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = makeModel(paths: paths, engine: StubEngine(result: .success(badScore)))
+        await model.scan(try page())
+        let url = try #require(model.save(badScore, named: "My scan"))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(FileManager.default.fileExists(atPath: url.deletingPathExtension().appendingPathExtension("png").path))
+    }
+
+    @Test func declineLeavesEverythingAlone() async throws {
+        let empty = MusicReaderPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("scan-decline-\(UUID().uuidString)", isDirectory: true))
+        let model = makeModel(paths: empty, engine: StubEngine(result: .success(badScore)))
+        await model.scan(try page())
+        model.declineInstall()
+        #expect(model.stage == .idle)
+        #expect(!MusicReaderInstallState(paths: empty).isInstalled)
+    }
+}
+
+struct ScanInputPreparerTests {
+    @Test func formatsTheReaderKnowsArePassedOnUnchanged() throws {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("prep-\(UUID().uuidString)")
+        let png = URL(fileURLWithPath: "/tmp/a.png")
+        #expect(try ScanInputPreparer.prepare(png, workFolder: work) == png)
+        #expect(try ScanInputPreparer.prepare(URL(fileURLWithPath: "/tmp/b.PDF"), workFolder: work).lastPathComponent == "b.PDF")
+    }
+
+    @Test func otherFilesAreRefusedAndBrokenPicturesReported() throws {
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("prep-\(UUID().uuidString)")
+        #expect(throws: ScanInputPreparer.PrepareError.unsupported("txt")) { try ScanInputPreparer.prepare(URL(fileURLWithPath: "/tmp/a.txt"), workFolder: work) }
+        let broken = FileManager.default.temporaryDirectory.appendingPathComponent("broken-\(UUID().uuidString).heic")
+        try Data("not a picture".utf8).write(to: broken)
+        defer { try? FileManager.default.removeItem(at: broken) }
+        #expect(throws: ScanInputPreparer.PrepareError.unreadablePicture) { try ScanInputPreparer.prepare(broken, workFolder: work) }
+    }
+}
