@@ -103,3 +103,10 @@ struct MusicWindowView: View {
         Task { await model.open(file: url) }
     }
 }
+
+#Preview("Music window") {
+    MusicWindowView(makeFinder: {
+        SheetMusicFinder(webSearch: { _, _ in [] })
+    })
+    .frame(width: 900, height: 600)
+}
