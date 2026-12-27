@@ -106,6 +106,29 @@ nonisolated struct ColumnPosition: Equatable, Sendable {
     let systemIndex: Int
 }
 
+/// One staff of one measure as drawn, so a place on the page can be turned into a measure, a staff and a pitch.
+nonisolated struct StaffArea: Equatable, Sendable {
+    let measureIndex: Int
+    let partIndex: Int
+    let staffNumber: Int
+    /// The staff's top line.
+    let topY: Double
+    /// Where notes can go, left to right.
+    let leftX: Double
+    let rightX: Double
+}
+
+/// A spot on a staff chosen by pointing: which measure and staff, how high, and how far along.
+nonisolated struct PlacementTarget: Equatable, Sendable {
+    let measureIndex: Int
+    let partIndex: Int
+    let staffNumber: Int
+    /// Staff spaces below the staff's top line (negative above it).
+    let yFromTopLine: Double
+    /// 0 at the left of the writing area of the measure, 1 at the right.
+    let fractionAcrossMeasure: Double
+}
+
 /// Everything to draw, with coordinates in staff spaces from the page's top-left.
 nonisolated struct ScoreLayout: Equatable, Sendable {
     var width = 0.0
@@ -126,6 +149,7 @@ nonisolated struct ScoreLayout: Equatable, Sendable {
     /// Small filled circles (the dots of repeat signs), as centers.
     var repeatDots: [CGPoint] = []
     var columns: [ColumnPosition] = []
+    var staffAreas: [StaffArea] = []
     /// Rectangles of braces to draw (grand staves), as (x, top, bottom).
     var braces: [(x: Double, top: Double, bottom: Double)] = []
 
@@ -137,6 +161,17 @@ nonisolated struct ScoreLayout: Equatable, Sendable {
     /// The note drawn at `point` (staff-space coordinates), if any.
     func noteID(at point: CGPoint) -> ScoreNoteID? {
         notes.first { $0.bounds.contains(point) }?.id
+    }
+
+    /// The staff a point is on or near (within a few ledger lines), or nil if it is nowhere near one.
+    func placementTarget(at point: CGPoint, ledgerReach: Double = 6) -> PlacementTarget? {
+        let candidates = staffAreas.filter { point.x >= $0.leftX && point.x <= $0.rightX && point.y >= $0.topY - ledgerReach && point.y <= $0.topY + 4 + ledgerReach }
+        guard let area = candidates.min(by: { abs($0.topY + 2 - point.y) < abs($1.topY + 2 - point.y) }) else { return nil }
+        let width = max(area.rightX - area.leftX, 0.001)
+        return PlacementTarget(
+            measureIndex: area.measureIndex, partIndex: area.partIndex, staffNumber: area.staffNumber,
+            yFromTopLine: point.y - area.topY, fractionAcrossMeasure: (point.x - area.leftX) / width
+        )
     }
 
     /// Where `quarterOffset` quarter notes into `measureIndex` is on the page.

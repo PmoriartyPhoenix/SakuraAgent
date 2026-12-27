@@ -325,6 +325,10 @@ nonisolated struct ScoreLayoutBuilder {
                 measureIndex: measureIndex, plan: plan, contentLeft: contentLeft, stretch: stretch, systemIndex: systemIndex
             )
             for rowIndex in rows.indices {
+                layout.staffAreas.append(StaffArea(
+                    measureIndex: measureIndex, partIndex: rows[rowIndex].partIndex, staffNumber: rows[rowIndex].staffNumber,
+                    topY: rowTops[rowIndex], leftX: contentLeft, rightX: measureLeft + measureWidth
+                ))
                 placeNotation(
                     row: rows[rowIndex], measureIndex: measureIndex, plan: plan, columnStarts: columnStarts,
                     contentLeft: contentLeft, contentWidth: plan.contentWidth * stretch,

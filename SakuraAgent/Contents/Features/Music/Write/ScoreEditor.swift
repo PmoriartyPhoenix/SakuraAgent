@@ -123,11 +123,14 @@ nonisolated struct ScoreEditor: Equatable, Sendable {
         return MusicPitch(step: step, alter: accidental ?? StaffGeometry.keySignatureAlter(for: step, fifths: keyFifths), octave: octave)
     }
 
-    /// Snaps a place along a measure (0 at the left edge, 1 at the right) to the nearest sixteenth.
-    func snappedDivision(fractionAcrossMeasure fraction: Double, measure: Int) -> Int? {
+    /// Snaps a place along a measure (0 at the left edge, 1 at the right) to the nearest step of
+    /// `grid` divisions (a quarter note is 4), kept inside the measure.
+    func snappedDivision(fractionAcrossMeasure fraction: Double, measure: Int, grid: Int = 1) -> Int? {
         guard measures.indices.contains(measure) else { return nil }
         let length = measures[measure].fullMeasureDivisions
-        return min(max(Int((fraction * Double(length)).rounded()), 0), max(length - 1, 0))
+        let step = max(grid, 1)
+        let snapped = Int((fraction * Double(length) / Double(step)).rounded(.down)) * step
+        return min(max(snapped, 0), max(length - 1, 0) / step * step)
     }
 
     // MARK: Editing

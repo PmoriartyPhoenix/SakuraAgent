@@ -122,4 +122,35 @@ struct ScoreEditorTests {
         editor.setClef(.bass, staff: 1)
         #expect(editor.score.parts[0].measures.allSatisfy { $0.clefsByStaff[1] == .bass })
     }
+
+    @Test func theGridSnapsToTheSelectedNoteLength() {
+        let editor = ScoreEditor.blank()
+        #expect(editor.snappedDivision(fractionAcrossMeasure: 0.6, measure: 0, grid: 4) == 8)
+        #expect(editor.snappedDivision(fractionAcrossMeasure: 1.4, measure: 0, grid: 4) == 12)
+        #expect(editor.snappedDivision(fractionAcrossMeasure: -0.2, measure: 0, grid: 8) == 0)
+    }
+
+    // MARK: Pointing at the page
+
+    @Test func aPointOnABlankStaffIsFoundAndConvertedToAMeasureAndHeight() throws {
+        let editor = ScoreEditor.blank(isGrandStaff: true, measureCount: 2)
+        let layout = ScoreLayoutEngine.layout(score: editor.score)
+        let areas = layout.staffAreas
+        #expect(areas.count == 4)
+        let upper = try #require(areas.first { $0.measureIndex == 1 && $0.staffNumber == 1 })
+        let target = try #require(layout.placementTarget(at: CGPoint(x: (upper.leftX + upper.rightX) / 2, y: upper.topY + 1)))
+        #expect(target.measureIndex == 1)
+        #expect(target.staffNumber == 1)
+        #expect(abs(target.yFromTopLine - 1) < 1e-9)
+        #expect(abs(target.fractionAcrossMeasure - 0.5) < 1e-9)
+    }
+
+    @Test func aPointFarFromAnyStaffFindsNothingAndTheLowerStaffIsChosenNearIt() throws {
+        let editor = ScoreEditor.blank(isGrandStaff: true)
+        let layout = ScoreLayoutEngine.layout(score: editor.score)
+        #expect(layout.placementTarget(at: CGPoint(x: -50, y: 2)) == nil)
+        let lower = try #require(layout.staffAreas.first { $0.staffNumber == 2 })
+        let target = layout.placementTarget(at: CGPoint(x: lower.leftX + 1, y: lower.topY + 2))
+        #expect(target?.staffNumber == 2)
+    }
 }
