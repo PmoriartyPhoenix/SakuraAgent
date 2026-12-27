@@ -154,3 +154,19 @@ struct ScoreEditorTests {
         #expect(target?.staffNumber == 2)
     }
 }
+
+struct WritablePieceTests {
+    @Test func aPieceSurvivesBeingCarriedAsText() {
+        for piece in [WritablePiece.note(.quarter, dots: 1), .rest(.eighth, dots: 0), .note(.whole, dots: 0)] {
+            #expect(WritablePiece(payload: piece.payload) == piece)
+        }
+    }
+
+    @Test func nonsenseTextIsNotAPiece() {
+        #expect(WritablePiece(payload: "note:quarter") == nil)
+        #expect(WritablePiece(payload: "chord:quarter:0") == nil)
+        #expect(WritablePiece(payload: "note:breve:0") == nil)
+        #expect(WritablePiece(payload: "note:quarter:7") == nil)
+        #expect(WritablePiece(payload: "<script>") == nil)
+    }
+}

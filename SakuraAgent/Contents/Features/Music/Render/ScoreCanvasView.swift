@@ -61,6 +61,12 @@ struct ScoreCanvasView: View {
     var ghostNotes: [(ghost: GhostNote, expectedMidi: Int)] = []
     var cursor: ScoreCursor?
     var onNoteTapped: ((ScoreNoteID) -> Void)?
+    /// Learn to Write: a tap on empty page, the pointer moving, or something dropped (all in layout coordinates).
+    var onPointTapped: ((CGPoint) -> Void)?
+    var onHover: ((CGPoint?) -> Void)?
+    var onDropText: ((String, CGPoint) -> Bool)?
+    /// A small label drawn beside the pointer, such as the note name that would be placed.
+    var previewLabel: (point: CGPoint, text: String)?
 
     var body: some View {
         let space = staffSpace
@@ -71,7 +77,18 @@ struct ScoreCanvasView: View {
         .contentShape(Rectangle())
         .onTapGesture { location in
             let point = CGPoint(x: location.x / space - ScoreLayout.leftMargin, y: location.y / space)
-            if let noteID = layout.noteID(at: point) { onNoteTapped?(noteID) }
+            if let noteID = layout.noteID(at: point) { onNoteTapped?(noteID) } else { onPointTapped?(point) }
+        }
+        .onContinuousHover { phase in
+            guard let onHover else { return }
+            switch phase {
+            case .active(let location): onHover(CGPoint(x: location.x / space - ScoreLayout.leftMargin, y: location.y / space))
+            case .ended: onHover(nil)
+            }
+        }
+        .dropDestination(for: String.self) { items, location in
+            guard let text = items.first, let onDropText else { return false }
+            return onDropText(text, CGPoint(x: location.x / space - ScoreLayout.leftMargin, y: location.y / space))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Sheet music"))
@@ -134,6 +151,13 @@ struct ScoreCanvasView: View {
                     at: CGPoint(x: (note.centerX + 1.4) * space, y: (note.centerY + shift + 1.8) * space), anchor: .center
                 )
             }
+        }
+
+        if let preview = previewLabel {
+            context.draw(
+                Text(preview.text).font(.system(size: 1.5 * space, weight: .semibold)).foregroundStyle(Color.accentColor),
+                at: CGPoint(x: (preview.point.x + 1.2) * space, y: (preview.point.y - 1.6) * space), anchor: .leading
+            )
         }
 
         if let cursor, let position = layout.position(ofMeasure: cursor.measureIndex, quarterOffset: cursor.quarterOffset),
@@ -230,8 +254,14 @@ struct ScoreSheetView: View {
     var ghostNotes: [(ghost: GhostNote, expectedMidi: Int)] = []
     var cursor: ScoreCursor?
     var onNoteTapped: ((ScoreNoteID) -> Void)?
+    /// Learn to Write: pointing at, tapping, or dropping on a staff. Each gets the staff spot found.
+    var onPlacementTap: ((PlacementTarget) -> Void)?
+    var onPlacementDrop: ((String, PlacementTarget) -> Bool)?
+    /// The text to show beside the pointer for a spot (the note that would be placed).
+    var previewText: ((PlacementTarget) -> String?)?
 
     @State private var layout = ScoreLayout.empty
+    @State private var hoverPoint: CGPoint?
     @State private var laidOutWidth: CGFloat = 0
     private let horizontalMargin: CGFloat = 24
 
@@ -248,7 +278,16 @@ struct ScoreSheetView: View {
                     if MusicFontGlyphs.shared.isAvailable {
                         ScoreCanvasView(
                             layout: layout, staffSpace: staffSpace, noteHighlights: noteHighlights, ghostNotes: ghostNotes,
-                            cursor: cursor, onNoteTapped: onNoteTapped
+                            cursor: cursor, onNoteTapped: onNoteTapped,
+                            onPointTapped: onPlacementTap == nil ? nil : { point in
+                                if let target = layout.placementTarget(at: point) { onPlacementTap?(target) }
+                            },
+                            onHover: previewText == nil ? nil : { hoverPoint = $0 },
+                            onDropText: onPlacementDrop == nil ? nil : { text, point in
+                                guard let target = layout.placementTarget(at: point) else { return false }
+                                return onPlacementDrop?(text, target) ?? false
+                            },
+                            previewLabel: previewLabel()
                         )
                         .padding(.top, 12)
                     } else {
@@ -265,6 +304,11 @@ struct ScoreSheetView: View {
                 Task { await updateLayout(forViewWidth: geometry.size.width) }
             }
         }
+    }
+
+    private func previewLabel() -> (point: CGPoint, text: String)? {
+        guard let point = hoverPoint, let target = layout.placementTarget(at: point), let text = previewText?(target) else { return nil }
+        return (point, text)
     }
 
     private struct LayoutRequest: Hashable {

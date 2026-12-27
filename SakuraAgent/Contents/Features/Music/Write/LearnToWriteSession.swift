@@ -79,6 +79,13 @@ final class LearnToWriteSession {
         if case .failure(let error) = editor.setAccidental(alter, for: id) { lastError = error }
     }
 
+    /// Starts a fresh piece (a different instrument means a different staff layout and transposition).
+    func restart(grandStaff: Bool, transposeSemitones: Int) {
+        editor = .blank(title: editor.score.title, isGrandStaff: grandStaff, measureCount: max(editor.score.measureCount, 4), transposeSemitones: transposeSemitones)
+        checkItems = []
+        lastError = nil
+    }
+
     func undo() { editor.undo(); checkItems = [] }
     func redo() { editor.redo(); checkItems = [] }
     func addMeasure() { editor.addMeasure() }

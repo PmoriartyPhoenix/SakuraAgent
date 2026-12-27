@@ -22,6 +22,20 @@ nonisolated enum WritablePiece: Equatable, Sendable {
         return false
     }
 
+    /// Text carried by a drag from the palette, such as "note:quarter:1" (a dotted quarter note).
+    var payload: String { "\(isRest ? "rest" : "note"):\(noteType.rawValue):\(dots)" }
+
+    init?(payload: String) {
+        let parts = payload.split(separator: ":").map(String.init)
+        guard parts.count == 3, let type = MusicNoteType(rawValue: parts[1]), let dots = Int(parts[2]), (0...2).contains(dots),
+              ScoreEditor.divisions(for: type) != nil else { return nil }
+        switch parts[0] {
+        case "note": self = .note(type, dots: dots)
+        case "rest": self = .rest(type, dots: dots)
+        default: return nil
+        }
+    }
+
     /// Length in divisions of a quarter note split into `ScoreEditor.divisionsPerQuarter`.
     var durationDivisions: Int? {
         guard let base = ScoreEditor.divisions(for: noteType) else { return nil }

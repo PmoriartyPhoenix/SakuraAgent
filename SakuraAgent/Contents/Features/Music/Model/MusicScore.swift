@@ -1,7 +1,7 @@
 import Foundation
 
 /// A clef: the sign (G, F, C or percussion) and the staff line it sits on.
-nonisolated struct MusicClef: Equatable, Sendable {
+nonisolated struct MusicClef: Hashable, Sendable {
     let sign: String
     let line: Int
 

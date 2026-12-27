@@ -50,7 +50,11 @@
   - [x] Audible count-in click (`CountInClickPlayer`) and the moving cursor line
   - [ ] Later: the Music window that hosts the view (Phase 11), and tuning the timing latency on real playing (`HeardNoteCollector.latencySeconds`, in the Later list)
   - [ ] Small **Pitch Meter window** on the right side of Play Along: the note being heard and an EQ-style bar for how far above or below the expected note she is
-- [ ] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
+- [x] Phase 7: **Learn to Write** (hints, drag and drop, playback, no auto-writing)
+  - [x] `ScoreEditor` (blank single or grand staff, placement that keeps measures full, chords, accidentals, undo/redo, snapping), `ScoreLayout.placementTarget`, drag from the palette or pick and tap, the note name shown while pointing
+  - [x] `WriteHintModel` (three hint levels, clef nudge), `WriteChecker` (played versus written), `LearnToWriteSession`, `LearnToWriteView`
+  - [x] `ScorePlayer` (built-in instrument sounds), `MusicXMLWriter` and `WrittenScoreStore` (save, open, never overwrite unless asked)
+  - [ ] Later: a parent-set default hint level (Phase 11 settings), a score-correction mode that reuses the editor for scans (Phase 9), the Music window that hosts the view (Phase 11), trying the sound and the drag with real hands
 - [ ] Phase 8: **Runtime source choice** for Node and Python (system/Homebrew, own copy, or chosen location; chosen once and kept)
 - [ ] Phase 9: **Scan sheet music** (**optional, built after Phase 3**; for photos/scans of her own books). Audiveris engine (best accuracy; downloaded at first use with its own Java, license warning, update checks only when installed) plus optionally a lighter Python engine (oemer or homr, labeled less accurate; license and quality checked first)
 - [ ] Phase 10: **Transcribe Only** (settings option; instrument, clef split, rhythm)
