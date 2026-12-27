@@ -80,8 +80,9 @@ them. `SakuraAgent/Scripts/build.sh --version N` builds versions 1...N plus anyt
 When you add a feature or a new file to a feature:
 
 - Put the feature's code in its own folder and list it, its resources and its test files under
-  `exclude` patterns in the feature's block (patterns match the path inside the Xcode folder, for
-  example `*/Features/Music/*`, `Music/*` for tests).
+  `exclude-dir` lines in the feature's block (folders relative to the repo root; the script excludes
+  the file names inside them, so names must be unique, and every test for the feature lives in the
+  feature's test folder, e.g. `SakuraAgentTests/Music`).
 - Wrap code outside the feature that uses it in `#if !NO_<FLAG>` ... `#endif`.
 - Run `Scripts/build-features.sh --check`, then build both the default and `--version <lower>`.
 

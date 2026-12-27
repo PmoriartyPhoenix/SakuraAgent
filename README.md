@@ -139,15 +139,15 @@ feature music                 # starts a feature; the name is unique across all 
 description What it is.       # shown by the inventory
 flag MUSIC                    # optional: a build without it defines NO_MUSIC
 requires core other-feature   # optional: features that must be built with it
-exclude */Features/Music/*    # source or resource patterns left out when it is not built
-exclude Music/*               # test folder (patterns match the path inside the Xcode folder)
+exclude-dir SakuraAgent/Contents/Features/Music   # folder (from the repo root) left out when not built
+exclude-dir SakuraAgentTests/Music                # its tests; also exclude-dir for its resources
+exclude Foo.swift             # optional: a single file name or pattern
 ```
 
 **To add to a version set:** add or edit a `feature` block in that version's file (create `v3.features`
-for a new version). Put every source, resource and test file of the feature under an `exclude` pattern;
-patterns are matched against the path inside the synchronized Xcode folder (`Contents/Features/Foo/...`,
-`Resources/Foo/...`, or `Foo/...` for the Tests folder). A feature's code goes in its own folder so one pattern
-covers it. Run `Scripts/build-features.sh --check`, then build both ways (default and `--version N`).
+for a new version). Put every source, resource and test file of the feature in a folder listed with `exclude-dir`.
+Xcode matches folder patterns unreliably, so the script turns each folder into the names of the files inside
+it; those names must be unique in the repository (the script errors if one is not). Run `Scripts/build-features.sh --check`, then build both ways (default and `--version N`).
 
 **Code outside the feature that refers to it** must be wrapped in `#if !NO_<FLAG>` ... `#endif`
 (for example the sheet-music tool in `ChatRuntimeCoordinator.swift` uses `#if !NO_MUSIC`). The

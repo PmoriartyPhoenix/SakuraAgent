@@ -5,8 +5,9 @@
 feature music
 description Music Mode: sheet music import and display, find sheet music, audio analysis, tuner, Pitch Meter, Play Along.
 flag MUSIC
-# Patterns are matched against the path inside the Xcode folder (Contents/Features/Music/..., or Music/* for the test folder).
+# exclude-dir lists a folder relative to the repository root. The script turns it into the names of the
+# files inside (Xcode matches file names reliably but not folder patterns), so file names must be unique.
 requires core
-exclude */Features/Music/*
-exclude */Resources/Music/*
-exclude Music/*
+exclude-dir SakuraAgent/Contents/Features/Music
+exclude-dir SakuraAgent/Resources/Music
+exclude-dir SakuraAgentTests/Music

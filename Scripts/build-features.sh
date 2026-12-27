@@ -25,8 +25,10 @@ case "$version" in ''|*[!0-9]*) [ "$mode" = settings ] && { echo "version must b
 files=$(ls "$dir"/v*.features 2>/dev/null || true)
 [ -n "$files" ] || { echo "no v*.features files in $dir" >&2; exit 1; }
 
+root="${BUILD_FEATURES_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+
 # shellcheck disable=SC2086
-awk -v mode="$mode" -v want="${version:-0}" '
+resolved=$(awk -v mode="$mode" -v want="${version:-0}" '
 function fail(message) { print "error: " message > "/dev/stderr"; failed = 1; exit 1 }
 FNR == 1 {
   fileVersion = FILENAME; sub(/.*\/v/, "", fileVersion); sub(/\.features$/, "", fileVersion)
@@ -46,6 +48,7 @@ FNR == 1 {
   else if (key == "flag") { if (value !~ /^[A-Z][A-Z0-9_]*$/) fail(current ": flag must be UPPER_SNAKE"); flag[current] = value }
   else if (key == "requires") requires[current] = requires[current] " " value
   else if (key == "exclude") excludes[current] = excludes[current] "\n" value
+  else if (key == "exclude-dir") excludes[current] = excludes[current] "\nDIR:" value
   else fail(FILENAME ":" FNR ": unknown key " key)
 }
 END {
@@ -71,8 +74,41 @@ END {
   for (i = 1; i <= count; i++) if (!included[order[i]]) {
     if (flag[order[i]] != "") conditions = conditions " NO_" flag[order[i]]
     n = split(excludes[order[i]], lines, "\n")
-    for (j = 1; j <= n; j++) if (lines[j] != "") patterns = patterns " " lines[j]
+    for (j = 1; j <= n; j++) {
+      if (lines[j] == "") continue
+      if (lines[j] ~ /^DIR:/) print "DIR " substr(lines[j], 5)
+      else patterns = patterns " " lines[j]
+    }
   }
   print "EXCLUDED_SOURCE_FILE_NAMES=" patterns
   print "SWIFT_ACTIVE_COMPILATION_CONDITIONS=" conditions
 }' $files
+)
+
+# Xcode matches excluded patterns against file names reliably, but not against folders, so a folder
+# listed with `exclude-dir` becomes the names of the files inside it. A name that also exists
+# outside the folder would exclude that file too, so it is an error.
+excludedDirs=()
+while IFS= read -r line; do
+  case "$line" in DIR\ *) excludedDirs+=("${line#DIR }") ;; esac
+done <<< "$resolved"
+names=""
+for folder in ${excludedDirs[@]+"${excludedDirs[@]}"}; do
+  [ -d "$root/$folder" ] || { echo "error: exclude-dir $folder is not a folder under $root" >&2; exit 1; }
+  while IFS= read -r file; do
+    name=$(basename "$file")
+    elsewhere=$(find "$root" -name "$name" -not -path "$root/$folder/*" -not -path "$root/build/*" -not -path "*/.git/*" -not -path "*/DerivedData/*" 2>/dev/null | head -1)
+    if [ -n "$elsewhere" ]; then
+      echo "error: $folder/.../$name has the same name as ${elsewhere#$root/}; rename one so excluding the folder does not drop both" >&2
+      exit 1
+    fi
+    names="$names $name"
+  done < <(find "$root/$folder" -type f -not -name ".DS_Store")
+done
+while IFS= read -r line; do
+  case "$line" in
+    DIR\ *) ;;
+    EXCLUDED_SOURCE_FILE_NAMES=*) echo "$line$names" ;;
+    *) echo "$line" ;;
+  esac
+done <<< "$resolved"

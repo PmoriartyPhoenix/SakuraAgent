@@ -12,8 +12,11 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 featureSettings=()
+derivedData=()
 if [ "${1:-}" = "--version" ]; then
   while IFS= read -r line; do featureSettings+=("$line"); done < <(Scripts/build-features.sh --version "${2:?--version needs a number}")
+  # A version build gets its own build folder, so it never reuses (or leaves behind) the full build's products.
+  derivedData=(-derivedDataPath "build/DerivedData-v${2}")
 fi
 
 xcodebuild "${BUILD_ACTION:-build}" \
@@ -22,6 +25,7 @@ xcodebuild "${BUILD_ACTION:-build}" \
   -destination 'platform=macOS,arch=arm64' \
   -skipPackagePluginValidation \
   -skipMacroValidation \
+  ${derivedData[@]+"${derivedData[@]}"} \
   CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_REQUIRED=NO \
   ARCHS=arm64 \
