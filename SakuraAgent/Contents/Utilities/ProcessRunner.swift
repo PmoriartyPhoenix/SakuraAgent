@@ -113,6 +113,15 @@ nonisolated struct FoundationProcessRunner: ProcessRunner {
             process.terminationHandler = { _ in
                 stdoutPipe.fileHandleForReading.readabilityHandler = nil
                 stderrPipe.fileHandleForReading.readabilityHandler = nil
+                // A quick command can exit before the handlers above have read its output, so
+                // read whatever is still in the pipes before ending the stream.
+                for (pipe, stream) in [(stdoutPipe, ProcessOutputLine.Stream.standardOutput), (stderrPipe, .standardError)] {
+                    let remaining = pipe.fileHandleForReading.readDataToEndOfFile()
+                    guard let text = String(data: remaining, encoding: .utf8) else { continue }
+                    for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+                        continuation.yield(ProcessOutputLine(stream: stream, text: String(line)))
+                    }
+                }
                 continuation.finish()
             }
 
