@@ -11,6 +11,8 @@ struct NodeSetupHelpView: View {
     let onInstallWithHomebrew: () -> Void
 
     @State private var isShowingHowTo = false
+    @State private var isShowingSourcePicker = false
+    @State private var runtimeModel = RuntimeSettingsModel()
 
     static let homebrewCommand = "brew install node"
     static let nodeDownloadURL = URL(string: "https://nodejs.org/en/download")!
@@ -28,6 +30,10 @@ struct NodeSetupHelpView: View {
                         .help(appString("Install Node using Homebrew"))
                     }
                 }
+                Button(appString("Choose where Node comes from…")) { isShowingSourcePicker = true }
+                    .sheet(isPresented: $isShowingSourcePicker) {
+                        RuntimeSourcePickerView(kind: .node, model: runtimeModel) { isShowingSourcePicker = false }
+                    }
                 Button(appString("How to get Node")) { isShowingHowTo.toggle() }
                     .popover(isPresented: $isShowingHowTo) { howToContent }
             }

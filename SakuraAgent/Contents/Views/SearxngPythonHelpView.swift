@@ -9,6 +9,8 @@ struct SearxngPythonHelpView: View {
     let onInstallWithHomebrew: () -> Void
 
     @State private var isShowingHowTo = false
+    @State private var isShowingSourcePicker = false
+    @State private var runtimeModel = RuntimeSettingsModel()
 
     static let homebrewCommand = "brew install python@3.13"
     static let pythonDownloadURL = URL(string: "https://www.python.org/downloads/macos/")!
@@ -22,6 +24,10 @@ struct SearxngPythonHelpView: View {
                     Button(appString("Install Python with Homebrew"), action: onInstallWithHomebrew)
                     .help(appString("Install Python using Homebrew"))
                 }
+                Button(appString("Choose where Python comes from…")) { isShowingSourcePicker = true }
+                    .sheet(isPresented: $isShowingSourcePicker) {
+                        RuntimeSourcePickerView(kind: .python, model: runtimeModel) { isShowingSourcePicker = false }
+                    }
                 Button(appString("How to get Python")) { isShowingHowTo.toggle() }
                     .popover(isPresented: $isShowingHowTo) { howToContent }
             }

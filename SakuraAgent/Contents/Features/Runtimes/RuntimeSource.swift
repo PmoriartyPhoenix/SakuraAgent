@@ -17,7 +17,7 @@ nonisolated enum RuntimeKind: String, CaseIterable, Sendable, Codable {
     var minimumVersion: RuntimeVersion {
         switch self {
         case .node: RuntimeVersion(major: NodeCommandRunner.minimumMajorVersion, minor: 0, patch: 0)
-        case .python: RuntimeVersion(major: 3, minor: 9, patch: 0)
+        case .python: RuntimeVersion(major: 3, minor: 10, patch: 0)
         }
     }
 
@@ -28,6 +28,10 @@ nonisolated enum RuntimeKind: String, CaseIterable, Sendable, Codable {
         case .python: "python3"
         }
     }
+}
+
+extension RuntimeKind: Identifiable {
+    nonisolated var id: String { rawValue }
 }
 
 /// Where a runtime comes from. It is chosen once and kept; the app never switches it on its own.

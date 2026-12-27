@@ -16,6 +16,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
     case generation
     case chatTriggers
     case dictionaries
+    case runtimes
     case startupStatus
     case about
 
@@ -33,6 +34,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .generation: return appString("Generation")
         case .chatTriggers: return appString("Chat Triggers")
         case .dictionaries: return appString("Dictionaries")
+        case .runtimes: return appString("Runtimes")
         case .startupStatus: return appString("Startup Status")
         case .about: return appString("About")
         }
@@ -55,6 +57,7 @@ private enum SettingsSection: CaseIterable, Identifiable {
         case .generation: return "slider.horizontal.3"
         case .chatTriggers: return "bolt.badge.a"
         case .dictionaries: return "books.vertical"
+        case .runtimes: return "shippingbox"
         case .startupStatus: return "checklist"
         case .about: return "info.circle"
         }
@@ -271,6 +274,7 @@ struct SakuraAgentSettingsView: View {
         case .generation: generationForm
         case .chatTriggers: ChatTriggerSettingsSectionView()
         case .dictionaries: DictionarySettingsSectionView()
+        case .runtimes: RuntimesSettingsSectionView()
         case .startupStatus: StartupStatusSectionView(startupCoordinator: startupCoordinator, searxngService: searxngService, connectionMonitor: connectionMonitor)
         case .about: AboutSectionView()
         }
