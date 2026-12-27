@@ -116,7 +116,7 @@ nonisolated struct MusicDirection: Equatable, Sendable {
 /// so a chord is several notes sharing one `startDivision`.
 nonisolated struct MusicNote: Equatable, Sendable {
     /// `nil` for a rest.
-    let pitch: MusicPitch?
+    var pitch: MusicPitch?
     /// Offset from the start of the measure, in divisions.
     let startDivision: Int
     let durationDivisions: Int
@@ -127,8 +127,8 @@ nonisolated struct MusicNote: Equatable, Sendable {
     let dotCount: Int
     let isChordMember: Bool
     let isGraceNote: Bool
-    let tiesToNext: Bool
-    let tiedFromPrevious: Bool
+    var tiesToNext: Bool
+    var tiedFromPrevious: Bool
     /// Set when the note belongs to a tuplet (MusicXML `time-modification`).
     var tuplet: MusicTupletRatio?
     /// Slurs that begin on this note (a slur joins notes of different pitch, unlike a tie).

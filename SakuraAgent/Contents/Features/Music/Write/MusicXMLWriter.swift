@@ -21,7 +21,11 @@ nonisolated enum MusicXMLWriter {
         for (index, part) in score.parts.enumerated() {
             lines.append(#"  <part id="\#(partID(index, part))">"#)
             for (measureIndex, measure) in part.measures.enumerated() {
-                lines += measureLines(measure, part: part, isFirst: measureIndex == 0, tempo: measureIndex == 0 ? score.initialTempoBeatsPerMinute : nil)
+                lines += measureLines(
+                    measure, part: part, isFirst: measureIndex == 0, tempo: measureIndex == 0 ? score.initialTempoBeatsPerMinute : nil,
+                    previousEndings: measureIndex > 0 ? part.measures[measureIndex - 1].endingNumbers : [],
+                    nextEndings: measureIndex + 1 < part.measures.count ? part.measures[measureIndex + 1].endingNumbers : []
+                )
             }
             lines.append("  </part>")
         }
@@ -31,12 +35,22 @@ nonisolated enum MusicXMLWriter {
 
     private static func partID(_ index: Int, _ part: MusicPart) -> String { part.id.isEmpty ? "P\(index + 1)" : part.id }
 
-    private static func measureLines(_ measure: MusicMeasure, part: MusicPart, isFirst: Bool, tempo: Double?) -> [String] {
+    private static func measureLines(
+        _ measure: MusicMeasure, part: MusicPart, isFirst: Bool, tempo: Double?,
+        previousEndings: [Int] = [], nextEndings: [Int] = []
+    ) -> [String] {
         var lines = [#"    <measure number="\#(escaped(measure.number))">"#]
+        lines += barlineLines(measure, location: "left", previousEndings: previousEndings, nextEndings: nextEndings)
         lines.append("      <attributes>")
         lines.append("        <divisions>\(measure.divisionsPerQuarter)</divisions>")
-        lines.append("        <key><fifths>\(measure.keyFifths)</fifths></key>")
-        lines.append("        <time><beats>\(measure.beatsPerMeasure)</beats><beat-type>\(measure.beatUnit)</beat-type></time>")
+        lines.append("        <key><fifths>\(measure.keyFifths)</fifths>\(measure.keyIsMinor ? "<mode>minor</mode>" : "")</key>")
+        let symbol: String
+        switch measure.timeSymbol {
+        case .numbers: symbol = ""
+        case .common: symbol = #" symbol="common""#
+        case .cut: symbol = #" symbol="cut""#
+        }
+        lines.append("        <time\(symbol)><beats>\(measure.beatsPerMeasure)</beats><beat-type>\(measure.beatUnit)</beat-type></time>")
         if part.staffCount > 1 { lines.append("        <staves>\(part.staffCount)</staves>") }
         for staff in measure.clefsByStaff.keys.sorted() {
             guard let clef = measure.clefsByStaff[staff] else { continue }
@@ -47,16 +61,94 @@ nonisolated enum MusicXMLWriter {
         }
         lines.append("      </attributes>")
         if let tempo { lines.append(#"      <direction><sound tempo="\#(Int(tempo.rounded()))"/></direction>"#) }
+        else if !isFirst, let measureTempo = measure.tempoBeatsPerMinute { lines.append(#"      <direction><sound tempo="\#(Int(measureTempo.rounded()))"/></direction>"#) }
         let staves = Set(measure.notes.map(\.staffNumber)).sorted()
         for (position, staff) in staves.enumerated() {
             if position > 0 {
                 let length = measure.notes.filter { $0.staffNumber == staves[position - 1] && !$0.isChordMember }.map(\.durationDivisions).reduce(0, +)
                 lines.append("      <backup><duration>\(length)</duration></backup>")
             }
-            for note in measure.notes where note.staffNumber == staff { lines += noteLines(note, staffCount: part.staffCount) }
+            lines += staffLines(measure, staff: staff, staffCount: part.staffCount)
         }
+        lines += barlineLines(measure, location: "right", previousEndings: previousEndings, nextEndings: nextEndings)
         lines.append("    </measure>")
         return lines
+    }
+
+    /// One staff's notes in time order, with the directions (loudness, hairpins, pedal, words) at their places. A direction
+    /// that falls inside a note is written after it, between a backup and a forward that return to the note's end.
+    private static func staffLines(_ measure: MusicMeasure, staff: Int, staffCount: Int) -> [String] {
+        let notes = measure.notes.filter { $0.staffNumber == staff }
+        var directions = measure.directions.filter { $0.staffNumber == staff }.sorted { $0.startDivision < $1.startDivision }
+        var lines: [String] = []
+        var index = 0
+        while index < notes.count {
+            // A note and the chord members that follow it.
+            var group = [notes[index]]
+            index += 1
+            while index < notes.count, notes[index].isChordMember { group.append(notes[index]); index += 1 }
+            let start = group[0].startDivision
+            let end = start + group[0].durationDivisions
+            while let direction = directions.first, direction.startDivision <= start {
+                lines += directionLines(direction, staffCount: staffCount)
+                directions.removeFirst()
+            }
+            for note in group { lines += noteLines(note, staffCount: staffCount) }
+            while let direction = directions.first, direction.startDivision < end {
+                let back = end - direction.startDivision
+                lines.append("      <backup><duration>\(back)</duration></backup>")
+                lines += directionLines(direction, staffCount: staffCount)
+                lines.append("      <forward><duration>\(back)</duration></forward>")
+                directions.removeFirst()
+            }
+        }
+        for direction in directions { lines += directionLines(direction, staffCount: staffCount) }
+        return lines
+    }
+
+    private static func directionLines(_ direction: MusicDirection, staffCount: Int) -> [String] {
+        let type: String
+        switch direction.kind {
+        case .dynamic(let name): type = "<dynamics><\(name)/></dynamics>"
+        case .pedalStart: type = #"<pedal type="start" line="yes"/>"#
+        case .pedalChange: type = #"<pedal type="change" line="yes"/>"#
+        case .pedalStop: type = #"<pedal type="stop" line="yes"/>"#
+        case .wedgeStart(let isCrescendo): type = #"<wedge type="\#(isCrescendo ? "crescendo" : "diminuendo")"/>"#
+        case .wedgeStop: type = #"<wedge type="stop"/>"#
+        case .octaveShiftStart(let label, let offset):
+            let size = label.hasPrefix("22") ? 22 : (label.hasPrefix("15") ? 15 : 8)
+            type = #"<octave-shift type="\#(offset < 0 ? "down" : "up")" size="\#(size)"/>"#
+        case .octaveShiftStop: type = #"<octave-shift type="stop" size="8"/>"#
+        case .words(let text): type = "<words>\(escaped(text))</words>"
+        case .rehearsal(let text): type = "<rehearsal>\(escaped(text))</rehearsal>"
+        case .metronome, .segno, .coda: return []
+        }
+        let staff = staffCount > 1 ? "<staff>\(direction.staffNumber)</staff>" : ""
+        return ["      <direction><direction-type>\(type)</direction-type>\(staff)</direction>"]
+    }
+
+    /// Repeat signs, endings and the barline style. Left: a repeat start and the start of a first/second ending.
+    /// Right: the end of an ending, a repeat end and double or final barlines.
+    private static func barlineLines(_ measure: MusicMeasure, location: String, previousEndings: [Int], nextEndings: [Int]) -> [String] {
+        var inner: [String] = []
+        if location == "left" {
+            if measure.startsRepeat { inner.append("<bar-style>heavy-light</bar-style>") }
+            if !measure.endingNumbers.isEmpty, measure.endingNumbers != previousEndings {
+                inner.append(#"<ending number="\#(measure.endingNumbers.map(String.init).joined(separator: ","))" type="start"/>"#)
+            }
+            if measure.startsRepeat { inner.append(#"<repeat direction="forward"/>"#) }
+        } else {
+            switch measure.endBarStyle {
+            case .regular: break
+            case .double: inner.append("<bar-style>light-light</bar-style>")
+            case .final: inner.append("<bar-style>light-heavy</bar-style>")
+            }
+            if !measure.endingNumbers.isEmpty, measure.endingNumbers != nextEndings {
+                inner.append(#"<ending number="\#(measure.endingNumbers.map(String.init).joined(separator: ","))" type="stop"/>"#)
+            }
+            if measure.endsRepeat { inner.append(#"<repeat direction="backward" times="\#(measure.repeatPlayCount)"/>"#) }
+        }
+        return inner.isEmpty ? [] : [#"      <barline location="\#(location)">\#(inner.joined())</barline>"#]
     }
 
     private static func noteLines(_ note: MusicNote, staffCount: Int) -> [String] {
@@ -75,8 +167,49 @@ nonisolated enum MusicXMLWriter {
         if let type = note.noteType { parts.append("<type>\(type.rawValue)</type>") }
         parts += Array(repeating: "<dot/>", count: note.dotCount)
         if staffCount > 1 { parts.append("<staff>\(note.staffNumber)</staff>") }
+        parts += notationLines(note)
         parts.append("</note>")
         return ["      " + parts.joined()]
+    }
+
+    /// Slurs, ornaments, articulations, fingering and the other marks on one note.
+    private static func notationLines(_ note: MusicNote) -> [String] {
+        var inner: [String] = []
+        if note.tiedFromPrevious { inner.append(#"<tied type="stop"/>"#) }
+        if note.tiesToNext { inner.append(#"<tied type="start"/>"#) }
+        for _ in 0..<note.slurStopCount { inner.append(#"<slur type="stop"/>"#) }
+        for _ in 0..<note.slurStartCount { inner.append(#"<slur type="start"/>"#) }
+        var ornaments: [String] = []
+        for ornament in note.ornaments {
+            switch ornament {
+            case .trill: ornaments.append("<trill-mark/>")
+            case .invertedMordent: ornaments.append("<inverted-mordent/>")
+            case .mordent: ornaments.append("<mordent/>")
+            case .turn: ornaments.append("<turn/>")
+            case .fermata: break
+            }
+        }
+        if note.tremoloSlashes > 0 { ornaments.append(#"<tremolo type="single">\#(note.tremoloSlashes)</tremolo>"#) }
+        if !ornaments.isEmpty { inner.append("<ornaments>\(ornaments.joined())</ornaments>") }
+        if note.ornaments.contains(.fermata) { inner.append("<fermata/>") }
+        var articulations: [String] = []
+        for articulation in note.articulations {
+            switch articulation {
+            case .staccato: articulations.append("<staccato/>")
+            case .staccatissimo: articulations.append("<staccatissimo/>")
+            case .accent: articulations.append("<accent/>")
+            case .tenuto: articulations.append("<tenuto/>")
+            case .marcato: articulations.append("<strong-accent/>")
+            case .breathMark: articulations.append("<breath-mark/>")
+            case .caesura: articulations.append("<caesura/>")
+            }
+        }
+        if !articulations.isEmpty { inner.append("<articulations>\(articulations.joined())</articulations>") }
+        if note.isArpeggiated { inner.append("<arpeggiate/>") }
+        if note.glissandoStops { inner.append(#"<glissando type="stop" line-type="wavy"/>"#) }
+        if note.glissandoStarts { inner.append(#"<glissando type="start" line-type="wavy"/>"#) }
+        if let fingering = note.fingering, !fingering.isEmpty { inner.append("<technical><fingering>\(escaped(fingering))</fingering></technical>") }
+        return inner.isEmpty ? [] : ["<notations>\(inner.joined())</notations>"]
     }
 
     private static func escaped(_ text: String) -> String {

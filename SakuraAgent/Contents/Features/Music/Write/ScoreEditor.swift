@@ -248,6 +248,19 @@ nonisolated struct ScoreEditor: Equatable, Sendable {
         for index in score.parts[0].measures.indices { score.parts[0].measures[index].clefsByStaff[staff] = clef }
     }
 
+    /// Runs a change on a copy of the score and keeps it only when it succeeds and changes something, as one undo step.
+    /// Compose's edits all go through here, so a refused edit leaves the piece (and the undo list) untouched.
+    @discardableResult
+    mutating func edit(_ change: (inout MusicScore) -> Result<Void, ScoreEditError>) -> Result<Void, ScoreEditError> {
+        var working = score
+        let result = change(&working)
+        if case .success = result, working != score {
+            remember()
+            score = working
+        }
+        return result
+    }
+
     mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(score)
@@ -271,7 +284,7 @@ nonisolated struct ScoreEditor: Equatable, Sendable {
     private mutating func replace(measure: MusicMeasure, at index: Int) { score.parts[0].measures[index] = measure }
 
     /// The staff's notes with every gap between them filled with rests.
-    private static func refilled(_ notes: [MusicNote], staff: Int, measureLength: Int) -> [MusicNote] {
+    static func refilled(_ notes: [MusicNote], staff: Int, measureLength: Int) -> [MusicNote] {
         let sorted = notes.filter { !$0.isRest || $0.durationDivisions > 0 }.sorted { ($0.startDivision, $0.isChordMember ? 1 : 0) < ($1.startDivision, $1.isChordMember ? 1 : 0) }
         // Old rests are rebuilt from the gaps, so they never pile up or go stale.
         let sounding = sorted.filter { !$0.isRest }
