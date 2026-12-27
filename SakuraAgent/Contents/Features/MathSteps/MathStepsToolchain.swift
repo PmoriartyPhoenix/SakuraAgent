@@ -123,12 +123,12 @@ nonisolated struct NodeCommandRunner: Sendable {
         return node
     }
 
-    /// The Homebrew prefixes, in the order they're checked.
+    /// The Homebrew prefixes, in the order they're checked, unless a source was chosen
+    /// (`RuntimeLocator` then uses the app's own copy or the location the person picked).
+    static let systemNodeCandidates = ["/opt/homebrew/bin/node", "/usr/local/bin/node"]
+
     static func defaultLocateNode() -> URL? {
-        for path in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        return nil
+        RuntimeLocator().locate(.node, systemCandidates: systemNodeCandidates)
     }
 
     /// npm's entry script sits at `<prefix>/lib/node_modules/npm/bin/npm-cli.js`,

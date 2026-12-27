@@ -98,15 +98,13 @@ nonisolated struct PythonEnvironmentCommandRunner {
     /// Checks the standard locations for `python3` on macOS: the system
     /// one (ships with Xcode Command Line Tools) and both Homebrew
     /// prefixes, same lookup style as `AllowlistedCommandRunner.defaultLocateExecutable`.
+    static let systemPython3Candidates = [
+        "/usr/bin/python3",
+        "/opt/homebrew/bin/python3",
+        "/usr/local/bin/python3",
+    ]
+
     static func defaultLocatePython3() -> URL? {
-        let candidates = [
-            "/usr/bin/python3",
-            "/opt/homebrew/bin/python3",
-            "/usr/local/bin/python3",
-        ]
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        return nil
+        RuntimeLocator().locate(.python, systemCandidates: systemPython3Candidates)
     }
 }

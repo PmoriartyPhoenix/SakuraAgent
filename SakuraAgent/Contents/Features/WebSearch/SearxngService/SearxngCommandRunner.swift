@@ -93,11 +93,9 @@ nonisolated struct SearxngCommandRunner: Sendable {
     /// `/usr/bin/python3`, which on many machines is still 3.9 — too old
     /// for current SearXNG. `PythonEnvironmentCommandRunner` (used for
     /// sympy) checks the opposite order, since any python3 is fine there.
+    static let systemPython3Candidates = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
+
     static func defaultLocateSystemPython3() -> URL? {
-        let candidates = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
-        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
-            return URL(fileURLWithPath: path)
-        }
-        return nil
+        RuntimeLocator().locate(.python, systemCandidates: systemPython3Candidates)
     }
 }
